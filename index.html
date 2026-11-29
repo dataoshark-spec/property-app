@@ -2957,7 +2957,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.11.29A";
+const APP_VERSION = "2026.11.29B";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -11808,6 +11808,12 @@ function handleQuickLinkClick(event){
   let timer,focusGroup=0;
   const session=uid();
   document.addEventListener('focusin',e=>{if(e.target.closest('input,textarea,[contenteditable=true]'))focusGroup++;},true);
+  function historySubject(step,back){
+    if(step.length!==1)return step.length+' 筆物件';
+    const d=step[0],target=(back?d.before:d.after)||d.before||d.after;
+    const row=d.fields.includes('name')?target:(items.find(it=>it.id===d.id)||target);
+    return row.name||'未填案名';
+  }
   function resultRows(step,back){
     const d=step[0],from=back?d.after:d.before,to=back?d.before:d.after;
     if(step.length>1 || !from || !to){
@@ -11828,17 +11834,24 @@ function handleQuickLinkClick(event){
       }
       if(result.length)rows.push([name+'連結',result.join('，')]);
     }
+    // History snapshots contain only edited fields. Read unchanged titles from the current record.
+    const live=items.find(it=>it.id===d.id)||to;
+    const segmentTitle=sg=>needTitle(d.fields.includes('t'+sg)?to:live,sg);
     for(const key of d.fields){
       if(/^(url|linkName|linkBaseName|linkNone)/.test(key))continue;
-      if(/^noteFont[123]$/.test(key)){rows.push([needTitle(to,+key.slice(-1))+'字級',(to[key]||100)+'%']);continue;}
+      if(/^noteFont[123]$/.test(key)){rows.push([segmentTitle(+key.slice(-1))+'字級',(to[key]||100)+'%']);continue;}
       if(key==='priorityMark'){rows.push(['重點標記',to[key]?'已標記':'已取消標記']);continue;}
-      if(key==='noteOrder'){rows.push(['段落順序',needOrder(to).map(s=>needTitle(to,s)).join('、')]);continue;}
+      if(key==='noteOrder'){rows.push(['段落順序',needOrder(to).map(segmentTitle).join('、')]);continue;}
       if(!Object.hasOwn(labels,key))continue;
       let value=to[key];
       if(key==='price' && value!=='' && value!=null)value=Number(value).toLocaleString('zh-TW')+' 萬';
       if(key==='due')value=tableDueLabel(dueValue(to));
       const full=String(value??'').trim();
-      rows.push([labels[key],full.length>100?full.slice(0,100)+'…':full||'已清空']);
+      const segment=/^note([23]?)$/.exec(key);
+      let label=labels[key];
+      if(segment)label=segmentTitle(Number(segment[1]||1));
+      else if(/^t[123]$/.test(key))label=segmentTitle(Number(key[1]))+'標題';
+      rows.push([label,full.length>100?full.slice(0,100)+'…':full||'已清空']);
     }
     return rows.length?rows:[['物件','顯示內容相同']];
   }
@@ -11847,7 +11860,7 @@ function handleQuickLinkClick(event){
     for(const [id,list,action] of [['tryUndo',undo,'還原'],['tryRedo',redo,'重做']]){
       const button=$(id),step=list.at(-1)?.changes;
       button.disabled=!step;
-      const subject=step?.length===1?(step[0].after||step[0].before).name:'';
+      const subject=step?historySubject(step,id==='tryUndo'):'';
       button.title=step?action+' '+subject+' · '+resultRows(step,id==='tryUndo').map(([name])=>name).join('、'):'目前沒有可'+action+'的操作';
       button.setAttribute('aria-label',action);
     }
@@ -11867,16 +11880,17 @@ function handleQuickLinkClick(event){
     feedback.setPointerCapture(e.pointerId);heldPointers.add(e.pointerId);
     clearTimeout(timer);
   });
+  // The toast may disappear on pointerup. Suppress the touch's later click on the card below it.
+  feedback.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault();},{passive:false});
   for(const event of ['pointerup','pointercancel','lostpointercapture']){
     feedback.addEventListener(event,e=>{if(heldPointers.delete(e.pointerId))dismissWhenReady();});
   }
   function signal(step, rev){
     clearTimeout(timer);
     document.getElementById('toast')?.classList.remove('show');
-    const d=step[0];
     const part=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;};
     const badge=part('span','history-action',rev?'已還原':'已重做');
-    const subject=part('span','history-object',step.length===1?(d.after||d.before).name:step.length+' 筆物件');
+    const subject=part('span','history-object',historySubject(step,rev));
     const details=document.createElement('div');
     details.className='history-result';
     for(const [name,value] of resultRows(step,rev)){
