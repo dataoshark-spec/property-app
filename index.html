@@ -1044,7 +1044,11 @@
   .mode-btn.quick-edit:not(.on){background:#d1d5db;border-color:#d1d5db;color:#16222a;}
   .ptable.ro [data-quick-edit] .tcell[contenteditable="true"]{cursor:text;user-select:text;-webkit-user-select:text;box-shadow:var(--focus-ring-inset);background:var(--card);color:var(--ink);}
   .mode-btn.on{background:var(--ink);border-color:var(--ink);color:#fff;}
-  @media (hover:hover){ .mode-btn:not(.on):hover{border-color:var(--border-2);color:var(--ink);} }
+  [data-theme="dark"] .mode-btn.on{background:var(--accent);border-color:var(--accent);}
+  @media (hover:hover){
+    .mode-btn:not(.on):hover{border-color:var(--border-2);}
+    .mode-btn:not(.on):not(.quick-edit):hover{color:var(--ink);}
+  }
   .mode-btn:active{transform:scale(.94);}
 
   /* ===== editable table ===== */
@@ -2953,7 +2957,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.11.27R";
+const APP_VERSION = "2026.11.29A";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
