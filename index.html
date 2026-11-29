@@ -1309,7 +1309,16 @@
   .dtl-cell > svg{width:13px;height:13px;color:var(--text-faint);flex:none;}
   .dtl-cell.dtl-wide{grid-column:1 / -1;}   /* 地址等長欄位橫跨整列 */
   /* 基本資料專用三欄佈局:售價|格局|樓層 一排,地址(跨前兩欄)|到期 一排;到期左線與樓層左線垂直對齊 */
-  .dtl-card3{border:1px solid var(--line);border-radius:12px;background:var(--card);display:grid;grid-template-columns:1fr 1fr 1fr;overflow:hidden;}
+  .dtl-card3{border:1px solid var(--line);border-radius:12px;background:var(--card);display:grid;grid-template-columns:1fr repeat(2,minmax(0,1fr));overflow:hidden;}
+  .dtl-card3 > .dtl-price{min-width:max-content;}
+  .dtl-price .dtl-v{white-space:nowrap;}
+  @media(max-width:420px){
+    .dtl-card3 > .dtl-cell:not(.dtl-addr){padding-inline:7px;gap:4px;}
+  }
+  @media(max-width:360px){
+    .dtl-card3 > .dtl-cell:not(.dtl-addr){padding-inline:3px;gap:3px;}
+    .dtl-card3 > .dtl-cell:not(.dtl-addr) .dtl-copy{padding-inline:2px;margin-inline:-2px;}
+  }
   .dtl-card3 > .dtl-cell:nth-child(2),
   .dtl-card3 > .dtl-cell:nth-child(3){border-left:1px solid var(--line);}   /* 格局、樓層 左線 */
   .dtl-card3 > .dtl-cell:nth-child(n+4){border-top:1px solid var(--line);}   /* 第二排(地址)上線 */
@@ -2957,7 +2966,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.11.29K";
+const APP_VERSION = "2026.11.29L";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -6850,7 +6859,7 @@ function openDetail(id){
   const cellC = (k, v, extraClass) => `<div class="dtl-cell ${extraClass||""}"><span class="dtl-k">${esc(k)}</span>${v ? `<span class="dtl-v dtl-copy" data-copy="${esc(v)}">${esc(v)}</span>` : `<span class="dtl-v dtl-empty" aria-hidden="true"></span>`}</div>`;
   const basic = `<div class="dtl-sec">
     <div class="dtl-h">${IC_INFO}基本資料</div>
-    <div class="dtl-card3">${cellC("售價", _price)}${cellC("格局", d.layout)}${cellC("樓層", d.floor)}${cellC("地址", d.addr, "dtl-addr")}</div>
+    <div class="dtl-card3">${cellC("售價", _price, "dtl-price")}${cellC("格局", d.layout)}${cellC("樓層", d.floor)}${cellC("地址", d.addr, "dtl-addr")}</div>
   </div>`;
   const detailSlots=linkSlotIds();
   const _hasLink = detailSlots.some(slot=>safeUrl(d[linkUrlField(slot)])||linkIsNone(d,slot));
