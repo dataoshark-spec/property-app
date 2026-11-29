@@ -1312,6 +1312,8 @@
   .dtl-card3{border:1px solid var(--line);border-radius:12px;background:var(--card);display:grid;grid-template-columns:1fr repeat(2,minmax(0,1fr));overflow:hidden;}
   .dtl-card3 > .dtl-price{min-width:max-content;}
   .dtl-price .dtl-v{white-space:nowrap;}
+  .dtl-card3.tight > .dtl-cell:not(.dtl-addr) .dtl-k{font-size:.7rem;}
+  .dtl-card3.tight > .dtl-cell:not(.dtl-addr) .dtl-v{font-size:.82rem;}
   @media(max-width:420px){
     .dtl-card3 > .dtl-cell:not(.dtl-addr){padding-inline:7px;gap:4px;}
   }
@@ -2966,7 +2968,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.11.29L";
+const APP_VERSION = "2026.11.29M";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -6836,6 +6838,22 @@ function closeForm(){
 
 // ===== 物件明細(唯讀,卡片檢視正常模式點卡片開啟) =====
 const detailBg = document.getElementById("detailBg");
+function fitDetailFacts(){
+  if(!detailBg.classList.contains("open")) return;
+  const grid=detailBg.querySelector(".dtl-card3");
+  grid.classList.remove("tight");
+  if(!window.matchMedia("(max-width:526px)").matches) return;
+  const range=document.createRange();
+  const crowded=[...grid.querySelectorAll(".dtl-cell:not(.dtl-addr) .dtl-v")].some(value=>{
+    range.selectNodeContents(value);
+    const rects=Array.from(range.getClientRects());
+    const cell=value.parentElement.getBoundingClientRect();
+    return rects.some(r=>r.right>cell.right+.5 || r.top>=rects[0].bottom);
+  });
+  grid.classList.toggle("tight",crowded);
+}
+window.addEventListener("resize",fitDetailFacts);
+document.fonts?.addEventListener("loadingdone",fitDetailFacts);
 function openDetail(id){
   window.applyPropertyRefresh?.(true);
   const d = items.find(x => x.id === id); if (!d) return;
@@ -6884,6 +6902,7 @@ function openDetail(id){
   initNeedOrderControls(document.querySelector("#detailBody .dtl-notes"),()=>items.find(x=>x.id===id),order=>commitNeedOrder(id,order));
   detailBg.classList.add("open");
   lockOverlay();
+  fitDetailFacts();
 }
 function closeDetail(){
   closeNeedOrderUI();
