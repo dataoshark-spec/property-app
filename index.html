@@ -2957,7 +2957,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.11.29B";
+const APP_VERSION = "2026.11.29K";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -4444,7 +4444,7 @@ function trowHTML(d){
   const ce = "false";
   const tTab = editMode ? ' tabindex="0"' : "";
   const catCell = editMode
-    ? `<td class="tcat"><button type="button" class="tcat-trigger" data-field="cat" style="border-color:${safeColor(color)}"><span class="tcat-label">${esc(d.cat)}</span></button>${tableDuplicateButton()}</td>`
+    ? `<td class="tcat"><button type="button" aria-keyshortcuts="F2" class="tcat-trigger" data-field="cat" style="border-color:${safeColor(color)}"><span class="tcat-label">${esc(d.cat)}</span></button>${tableDuplicateButton()}</td>`
     : `<td class="tcat"><span class="tcat-badge" style="border-color:${safeColor(color)}"><span class="tcat-label">${esc(d.cat)}</span></span>${tableDuplicateButton()}</td>`;
   const delCell = editMode
     ? `<td class="tdel"><button data-act="del" title="刪除此列">${ICON_TRASH}</button></td>`
@@ -4454,7 +4454,7 @@ function trowHTML(d){
   const fullDue=dueValue(d), dueText=esc(tableDueLabel(fullDue)), dueTitle=esc(fullDue);
   const dueAttrs=`data-full-due="${dueTitle}" aria-label="到期日 ${dueTitle}" title="${dueTitle}"`;
   const dueInner = editMode
-    ? `<button type="button" class="tdue-btn ${ds}" data-duecal="1" ${dueAttrs}>${dueText}</button>`
+    ? `<button type="button" aria-keyshortcuts="F2" class="tdue-btn ${ds}" data-duecal="1" ${dueAttrs}>${dueText}</button>`
     : `<div class="tcell tdue ${ds}" contenteditable="false" data-field="due" ${dueAttrs}>${dueText}</div>`;
   const _trCls = (((openNeedId===d.id) ? ("exp-open" + (editMode ? " exp-editing" : "") + " ") : "") + (ds ? "due-"+ds : "") + ((tselMode && selected.has(d.id)) ? " tsel-row" : "") + ((d.id===duplicateHighlightId && Date.now()<duplicateHighlightUntil) ? " duplicate-new" : "")).trim();
   return `<tr data-id="${esc(d.id)}"${_trCls ? ` class="${_trCls}"` : ""}>`+
@@ -5147,6 +5147,13 @@ tableWrap.addEventListener("keydown", e => {
 // 類別觸發鈕:Enter/空白開選單(避免在可捲動表單內按 Enter 造成整表亂捲)
 tableWrap.addEventListener("keydown", e => {
   if (!editMode) return;
+  if (e.key === "F2"){
+    const picker = e.target.closest(".tcat-trigger,.tdue-btn[data-duecal]");
+    if (!picker || tselMode || picker.closest(".exp-open") || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (!e.repeat) picker.click();
+    return;
+  }
   const trig = e.target.closest(".tcat-trigger");
   if (!trig || (e.key !== "Enter" && e.key !== " ")) return;
   if (catmenu.classList.contains("show")) return;
