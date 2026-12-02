@@ -1263,7 +1263,9 @@
   .ptable tbody tr.exp-open.exp-editing td:first-child{box-shadow:inset 3px 0 0 var(--border-2);}
   .table-wrap.edit-mode tr.needexp > td,
   tr.needexp.editing > td{background:var(--surface-3) !important;border-bottom-color:var(--line) !important;box-shadow:inset 3px 0 0 var(--border-2), 0 18px 26px -12px rgba(22,34,42,.1) !important;}
-  .needexp-wrap{position:sticky;left:0;box-sizing:border-box;padding:13px 16px 15px;}
+  .needexp-wrap{position:sticky;left:var(--mark-width);box-sizing:border-box;padding:13px 16px 15px;container-type:inline-size;}
+  @container (max-width:828px){.needexp-wrap .nseg-grid{grid-template-columns:minmax(0,1fr);}}
+  .needexp-wrap .nseg-btns{flex-wrap:wrap;max-width:100%;}
   /* 展開聚焦模式:有展開列時,其他列淡化,視線集中在展開區塊 */
   /* opacity on <tr> is ignored by Chromium table layout — fade cells instead */
   .exp-focus-on .tbody-wrap table:has(tr.exp-open) tbody tr:not(.exp-open):not(.needexp) > td{opacity:.32;transition:opacity .2s;}
@@ -2974,7 +2976,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.02E";
+const APP_VERSION = "2026.12.02F";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7892,6 +7894,10 @@ function openNeedExp(tr, doFocus){
   if (!tr) return;
   closeOtherOverlays("exp");   // 只留展開,關掉類別/下拉/篩選/懸浮
   const id = tr.dataset.id;
+  if (!tr.isConnected){
+    tr = tableWrap.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
+    if (!tr) return;
+  }
   tableWrap.querySelectorAll(".needexp").forEach(ex => {
     commitAllSegs(ex);
     const orow = tableWrap.querySelector(`tr[data-id="${ex.dataset.for}"]`); if (orow) orow.classList.remove("exp-open", "exp-editing");
@@ -7920,8 +7926,7 @@ function openNeedExp(tr, doFocus){
   initNeedOrderControls(exp.querySelector(".nseg-grid"),()=>items.find(x=>x.id===id),order=>{commitAllSegs(exp);return commitNeedOrder(id,order)});
   if (typeof hideNeedHover === "function") hideNeedHover();   // 展開時收掉可能還開著的懸浮預覽
   // 建立當下就同步設定寬度,避免「先錯誤寬度排版、下一影格才跳正」的一影格閃動;rAF 保留作保險
-  { const bw0 = tableWrap.querySelector(".tbody-wrap");
-    if (bw0 && bw0.clientWidth > 40){ const wr0 = exp.querySelector(".needexp-wrap"); if (wr0) wr0.style.width = bw0.clientWidth + "px"; } }
+  sizeNeedExp();
   requestAnimationFrame(sizeNeedExp);
   [1,2,3].forEach(sg => {
     const ed = exp.querySelector(`.nseg-ed[data-seg="${sg}"]`);
@@ -8532,9 +8537,11 @@ function toggleNeedExp(tr){
 }
 // 展開內容寬度=表身可視寬;集中重算,量到異常小(版面未就緒)就不套,避免變窄柱
 function sizeNeedExp(){
-  const bw = tableWrap.querySelector(".tbody-wrap"); if (!bw) return;
-  const w = bw.clientWidth; if (w < 40) return;
-  tableWrap.querySelectorAll(".needexp-wrap").forEach(wr => { wr.style.width = w + "px"; });
+  const panel = tableWrap.querySelector(".needexp-wrap");
+  if (!panel) return;
+  const width = panel.closest(".tbody-wrap").clientWidth;
+  // The scroller includes the sticky mark column; only the data area is available for notes.
+  if (width >= 40) panel.style.width = `calc(${width}px - var(--mark-width))`;
 }
 if (window.ResizeObserver){ try { new ResizeObserver(() => requestAnimationFrame(sizeNeedExp)).observe(tableWrap); } catch(e){} }
 function needToPlain(t){ return (t||"").split("\n").map(ln => ln.replace(/^#\s+/,"")).join("\n"); }
