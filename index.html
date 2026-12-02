@@ -1466,6 +1466,23 @@
   .category-custom input{width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--card);}
   .category-custom button{font:inherit;font-weight:700;min-height:36px;border:0;border-radius:8px;background:var(--accent);color:white;cursor:pointer;}
   #catSelMenu,#catmenu{min-width:min(210px,calc(100vw - 24px));}
+  .category-custom [data-close-category]{display:none;}
+  #categorySheet{position:fixed;inset:auto;margin:0;transform:translate(-50%,-50%);box-sizing:border-box;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);overflow:hidden;}
+  #categorySheet[open]{display:flex;flex-direction:column;}
+  #categorySheet::backdrop{background:#10192366;}
+  #categorySheet header{display:flex;flex:none;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);}
+  #categorySheet header button{width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui;}
+  #categorySheet :is(#catmenu,#catSelMenu){display:block;position:static;box-sizing:border-box;min-height:0;width:100%;max-width:none;min-width:0;padding:4px 8px 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;border:0;box-shadow:none;}
+  #categorySheet .category-option-row button:first-child::before{content:"";width:14px;height:14px;border-radius:50%;border:1px solid var(--ink-soft);flex:none;box-sizing:border-box;}
+  #categorySheet .category-option-row button.sel::before{background:var(--accent);border:3px solid var(--card);outline:1px solid var(--accent);}
+  #categorySheet .category-option-row .dot{order:1;margin-inline-start:auto;flex:none;}
+  #categorySheet .category-option-row .sel:not(:active){background:transparent;}
+  #categorySheet .category-option-row button:active{background:var(--surface-2);}
+  #categorySheet .chk{display:none;}
+  #categorySheet .category-custom{grid-template-columns:1fr 1fr;margin:4px -8px 0;}
+  #categorySheet .category-custom input{grid-column:1/-1;font-size:16px;}
+  #categorySheet [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
+  html:has(#categorySheet[open]){overflow:hidden;}
   .catmenu.show{display:block;}
   .catmenu-opt{display:flex;align-items:center;gap:9px;width:100%;font-family:inherit;font-size:.9rem;font-weight:600;
     color:var(--ink);background:none;border:none;border-radius:7px;padding:9px 10px;cursor:pointer;text-align:left;transition:background .12s;}
@@ -2107,6 +2124,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 <!-- ===== Category dropdown menu (table view) ===== -->
 <div id="needHover" role="tooltip" aria-hidden="true"></div>
 <div class="catmenu" id="catmenu" role="listbox"></div>
+<dialog id="categorySheet" aria-labelledby="categorySheetTitle"><header><strong id="categorySheetTitle">類別</strong><button type="button" data-close-category aria-label="關閉類別選單" autofocus>×</button></header></dialog>
 
 <!-- ===== Link paste popover (table view) ===== -->
 <!-- link-filter:start -->
@@ -2972,7 +2990,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.02A";
+const APP_VERSION = "2026.12.02B";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -4228,13 +4246,18 @@ function syncTableMode(){
   const tableActive=viewMode==="table" && listView.classList.contains("active");
   app.classList.toggle("table-mode",tableActive);
 }
+let cardReturnPosition=null;
 function setViewMode(vm){
+  if(viewMode==="card" && vm==="table")cardReturnPosition={top:window.scrollY,key:tableDuplicateViewKey()};
   viewMode = (vm==="table") ? "table" : "card"; saveViewMode();
   if (viewMode !== "table"){                                     // 離開表格:收合展開,避免殘留的隱藏展開之後把舊內容寫回
     if (typeof closeNeedExp === "function") closeNeedExp();
     if (typeof hideNeedHover === "function") hideNeedHover();
   }
   applyFilter("switchView");
+  if(viewMode==="card" && cardReturnPosition?.key===tableDuplicateViewKey()){
+    window.scrollTo({top:cardReturnPosition.top,behavior:"instant"});
+  }
 }
 
 // ---- table rendering ----
@@ -4454,23 +4477,27 @@ if(!tableLinkObserver)window.addEventListener("resize",queueTableLinkFit);
 let duplicatePendingId=null,duplicatePendingView=null,duplicateHighlightId=null,duplicateHighlightUntil=0,duplicateLastAt=0;
 const DUPLICATE_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" stroke-width="1.8"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
 function tableDuplicateButton(){return `<button type="button" class="dup-btn" tabindex="-1" title="複製物件" aria-label="複製物件">${DUPLICATE_ICON}<span class="gen-label">複製</span></button>`;}
+function tableCategoryControl(d){
+  const border='style="border-color:'+safeColor(catColor(d.cat))+'"';
+  const label='<span class="tcat-label">'+esc(d.cat)+'</span>';
+  return editMode
+    ? '<button type="button" aria-keyshortcuts="F2" class="tcat-trigger" data-field="cat" '+border+'>'+label+'</button>'
+    : '<span class="tcat-badge" '+border+'>'+label+'</span>';
+}
+function tableDueControl(d,ds){
+  const full=dueValue(d),title=esc(full),text=esc(tableDueLabel(full));
+  const attrs=`data-full-due="${title}" aria-label="到期日 ${title}" title="${title}"`;
+  return editMode
+    ? `<button type="button" aria-keyshortcuts="F2" class="tdue-btn ${ds}" data-duecal="1" ${attrs}>${text}</button>`
+    : `<div class="tcell tdue ${ds}" contenteditable="false" data-field="due" ${attrs}>${text}</div>`;
+}
+function tableDeleteCell(){return '<td class="tdel"><button data-act="del" title="刪除此列">'+ICON_TRASH+'</button></td>';}
 function trowHTML(d){
-  const color = catColor(d.cat);
-  const ce = "false";
-  const tTab = editMode ? ' tabindex="0"' : "";
-  const catCell = editMode
-    ? `<td class="tcat"><button type="button" aria-keyshortcuts="F2" class="tcat-trigger" data-field="cat" style="border-color:${safeColor(color)}"><span class="tcat-label">${esc(d.cat)}</span></button>${tableDuplicateButton()}</td>`
-    : `<td class="tcat"><span class="tcat-badge" style="border-color:${safeColor(color)}"><span class="tcat-label">${esc(d.cat)}</span></span>${tableDuplicateButton()}</td>`;
-  const delCell = editMode
-    ? `<td class="tdel"><button data-act="del" title="刪除此列">${ICON_TRASH}</button></td>`
-    : "";   // 查看時不留刪除空欄，備註吸收右側空間。
-  const ds = dueStatus(d.due);   // 方案 D:整列依到期狀態上底色閃爍
-  const nameInner = editMode ? esc(d.name) : nameSegmentsHTML(d.name);   // 正常模式:案名依符號分段可點複製;編輯模式維持純文字可編輯
-  const fullDue=dueValue(d), dueText=esc(tableDueLabel(fullDue)), dueTitle=esc(fullDue);
-  const dueAttrs=`data-full-due="${dueTitle}" aria-label="到期日 ${dueTitle}" title="${dueTitle}"`;
-  const dueInner = editMode
-    ? `<button type="button" aria-keyshortcuts="F2" class="tdue-btn ${ds}" data-duecal="1" ${dueAttrs}>${dueText}</button>`
-    : `<div class="tcell tdue ${ds}" contenteditable="false" data-field="due" ${dueAttrs}>${dueText}</div>`;
+  const ce="false",tTab=editMode?' tabindex="0"':"";
+  const catCell='<td class="tcat">'+tableCategoryControl(d)+tableDuplicateButton()+'</td>';
+  const delCell=editMode?tableDeleteCell():"";
+  const ds=dueStatus(d.due),dueInner=tableDueControl(d,ds);
+  const nameInner=editMode?esc(d.name):nameSegmentsHTML(d.name);
   const _trCls = (((openNeedId===d.id) ? ("exp-open" + (editMode ? " exp-editing" : "") + " ") : "") + (ds ? "due-"+ds : "") + ((tselMode && selected.has(d.id)) ? " tsel-row" : "") + ((d.id===duplicateHighlightId && Date.now()<duplicateHighlightUntil) ? " duplicate-new" : "")).trim();
   return `<tr data-id="${esc(d.id)}"${_trCls ? ` class="${_trCls}"` : ""}>`+
     `<td class="duewrap"><span class="gen-edge"></span><button type="button" class="gen-btn" tabindex="-1" data-gen="1" title="生成檔名" aria-label="生成檔名">${GEN_ICON}<span class="gen-label">生成</span></button>${dueInner}</td>`+
@@ -4527,23 +4554,40 @@ function reorderList(list){
 let renderedTable = null;
 let lastCardMarkup = null;
 let coverTableTimer = 0;
-function tableContentKey(list, head, cols){
-  return JSON.stringify([head, cols, cats, linkPreferences, new Date().toDateString(), list]);
+let modeSource=null;
+function updateTableModeRows(rows,list){
+  for(let i=0;i<rows.length;i++){
+    const tr=rows[i],d=list[i];
+    tr.querySelector("[data-full-due]").outerHTML=tableDueControl(d,dueStatus(d.due));
+    tr.querySelector(".tcat-label").parentElement.outerHTML=tableCategoryControl(d);
+    const name=tr.querySelector(".tname");
+    if(editMode)name.textContent=d.name||"";else name.innerHTML=nameSegmentsHTML(d.name);
+    for(const el of tr.querySelectorAll(".tcell:not(.tdue)")){
+      if(editMode)el.tabIndex=0;else el.removeAttribute("tabindex");
+    }
+    for(const chip of tr.querySelectorAll(".tchip")){
+      if(editMode||chip.classList.contains("on")){
+        chip.setAttribute("role",editMode?"button":"link");chip.tabIndex=0;
+      }else{chip.removeAttribute("role");chip.removeAttribute("tabindex");}
+    }
+    if(editMode)tr.insertAdjacentHTML("beforeend",tableDeleteCell());else tr.lastElementChild.remove();
+    tr.classList.remove("row-actions-open","table-row-hover");
+  }
 }
 function endCoverTableReturn(){
   clearTimeout(coverTableTimer);
   coverTableTimer = 0;
   listView.classList.remove("returning-table");
 }
-tableWrap.addEventListener("contextmenu", () => { renderedTable = null; }, true);
-tableWrap.addEventListener("input", () => { renderedTable = null; }, true);
-function renderTable(list, reopening){
+tableWrap.addEventListener("contextmenu", () => { renderedTable = null; modeSource=null; }, true);
+tableWrap.addEventListener("input", () => { renderedTable = null; modeSource=null; }, true);
+function renderTable(list, reopening, modeSwitch){
   hideNeedHover();
   const head = tHeadHTML();
   const cols = colGroupHTML();
-  const remember = !editMode && !openNeedId && !tselMode && !duplicateHighlightId &&
-    list.length && matchMedia("(min-width:820px)").matches;
-  const key = remember ? tableContentKey(list, head, cols) : null;
+  const remember = !editMode && !openNeedId && !tselMode && !duplicateHighlightId && list.length;
+  const dataKey=JSON.stringify([cats,linkPreferences,new Date().toDateString(),list]);
+  const key=remember?head+cols+dataKey:null;
   if (reopening && key && renderedTable?.key === key && renderedTable.body.isConnected &&
       renderedTable.body.children.length === list.length &&
       list.every((item,i) => renderedTable.body.children[i].dataset.id === item.id)) {
@@ -4563,6 +4607,23 @@ function renderTable(list, reopening){
   const sTop = wasHidden ? hiddenTablePosition.top : oldScroll?.scrollTop || 0;
   const sLeft = wasHidden ? hiddenTablePosition.left : oldScroll?.scrollLeft || 0;
   const mw = colSumMinWidth();
+  const body=oldScroll?.querySelector("tbody");
+  if(modeSwitch && !openNeedId && !tselMode && !duplicateHighlightId && list.length &&
+     modeSource && modeSource.body===body && modeSource.edit!==editMode && modeSource.dataKey===dataKey &&
+     body.rows.length===list.length && list.every((item,i)=>body.rows[i].dataset.id===item.id) &&
+     !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row')){
+    const headWrap=tableWrap.querySelector(".thead-wrap");
+    headWrap.querySelector("thead tr").innerHTML=head;
+    for(const table of tableWrap.querySelectorAll(".ptable")){
+      table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);table.style.minWidth=mw+"px";
+    }
+    updateTableModeRows(body.rows,list);
+    lastListMarkup.clear();modeSource.edit=editMode;
+    oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;headWrap.scrollLeft=oldScroll.scrollLeft;
+    if(key)renderedTable={key,body};
+    syncTableChrome();queueTableLinkFit();
+    return;
+  }
   const rows = list.length ? listMarkup(list,trowHTML)
     : `<tr><td colspan="${tableFields().length + (editMode ? 1 : 0)}" class="tempty">${items.length ? "找不到符合的物件" : "還沒有物件，點右上「＋ 新增物件」開始建立。"}</td></tr>`;
   const cls = editMode ? "" : "ro";
@@ -4576,7 +4637,8 @@ function renderTable(list, reopening){
   if (bodyWrap){ bodyWrap.scrollTop = sTop; bodyWrap.scrollLeft = sLeft; }
   if (headWrap) headWrap.scrollLeft = sLeft;
   if (headWrap && bodyWrap) bindTableScrollSync(headWrap, bodyWrap);
-  if (key) renderedTable = {body:bodyWrap.querySelector("tbody"), key};
+  modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode};
+  if (key) renderedTable = {body:modeSource.body, key};
   // 重繪後還原展開中的備註列(搜尋/同步/切換造成重繪時,展開狀態不消失)
   if (openNeedId){
     const otr = tableWrap.querySelector(`tr[data-id="${openNeedId}"]`);
@@ -5423,7 +5485,7 @@ function setEditMode(on){
   if (!editMode) exitSelectMode();       // 離開編輯模式時取消卡片多選
   closeCatMenu();closeTableMoreLinks();
   if(lpTableTarget)commitLink(false);else closeLinkPop();
-  applyFilter();                          // 重繪當前檢視並更新切換鈕狀態
+  applyFilter("toggleMode");
 }
 
 // ---- 類別下拉選單 ----
@@ -5451,6 +5513,7 @@ function catMenuSyncIdx(){
   catMenuHighlight();
 }
 function onCatMenuKey(e){
+  if(e.target.closest("#categorySheet") && (e.key==="Tab" || e.target.closest("[data-close-category]")))return;
   if(e.target.closest(".category-rename-dialog,[data-rename-category]") || (e.target.closest(".category-custom") && e.key!=="Escape"))return;
   if (!catmenu.classList.contains("show")) return;
   const opts = catmenu.querySelectorAll(".catmenu-opt");
@@ -5543,6 +5606,7 @@ function installCategoryAdd(menu,form){
   menu.addEventListener("click",e=>{
     if(!e.target.closest("."+footerClass))return;
     e.stopPropagation();
+    if(e.target.closest("[data-close-category]")){dismissCategorySheet();return;}
     if(!e.target.closest("[data-add-category]"))return;
     const input=menu.querySelector("[data-new-category]");
     const name=input.value.trim();
@@ -5599,6 +5663,7 @@ function positionTableCategoryMenu(){
     catTrigger=id ? tableWrap.querySelector('tr[data-id="'+CSS.escape(id)+'"] .tcat-trigger') : null;
     if(!catTrigger) return closeCatMenu();
   }
+  if(positionCategorySheet(catmenu))return;
   const rect=catTrigger.getBoundingClientRect();
   const up=fitCategoryMenu(catmenu,rect,5);
   const viewport=window.visualViewport;
@@ -5622,7 +5687,7 @@ function openCatMenu(trigger){
   setTimeout(()=>document.addEventListener("click", catMenuOutside), 0);
 }
 function catMenuOutside(e){ if (e.target.closest("#catmenu") || e.target.closest(".tcat-trigger")) return; closeCatMenu(); }
-function closeCatMenu(){ document.removeEventListener("click", catMenuOutside); catmenu.classList.remove("show"); catTrigger = null; if (window.refreshLed) window.refreshLed(); }
+function closeCatMenu(){ document.removeEventListener("click", catMenuOutside); releaseCategorySheet(catmenu);catmenu.classList.remove("show"); catTrigger = null; if (window.refreshLed) window.refreshLed(); }
 catmenu.addEventListener("click", e=>{
   const opt = e.target.closest(".catmenu-opt"); if (!opt || !catTrigger) return;
   applyCatChoice(opt.dataset.key);
@@ -5999,7 +6064,7 @@ function applyFilter(reason){
   if (viewMode === "table"){
     cardsEl.style.display = "none";
     syncTableMode();
-    renderTable(list,reason==="reopenTable" || reason==="switchView");
+    renderTable(list,reason==="reopenTable" || reason==="switchView",reason==="toggleMode");
   } else {
     if (tableWrap.style.display !== "none"){
       const body = tableWrap.querySelector(".tbody-wrap");
@@ -6029,6 +6094,7 @@ function updateLH(){
 }
 window.addEventListener("resize", function(){ requestAnimationFrame(updateLH); });
 function openList(cat){
+  cardReturnPosition=null;
   listCounter.firstPage();
   /* search-help:start */ closeSearchHelp(); /* search-help:end */
   exitSelectMode();
@@ -6433,6 +6499,7 @@ window.addEventListener("keydown", e => {
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
+  if(e.target.closest("#columnTextDialog[open],#categorySheet[open]"))return;
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && tabModeToggleAllowed()){
     e.preventDefault();
@@ -6710,7 +6777,34 @@ const catSel = document.getElementById("catSel");
 const catSelBtn = document.getElementById("catSelBtn");
 const catSelTxt = document.getElementById("catSelTxt");
 const catSelMenu = document.getElementById("catSelMenu");
-const categoryFooter="<div class=\"category-custom\"><input data-new-category aria-label=\"自訂類別名稱\" placeholder=\"自訂…\" autocomplete=\"off\"><button type=\"button\" data-add-category>加入</button></div>";
+const categoryFooter='<div class="category-custom"><input data-new-category aria-label="自訂類別名稱" placeholder="自訂…" autocomplete="off"><button type="button" data-close-category>關閉</button><button type="button" data-add-category>加入</button></div>';
+const categorySheet=document.getElementById("categorySheet");
+let categoryMenuOrigin=null;
+function releaseCategorySheet(menu){
+  if(!categorySheet.contains(menu))return;
+  categorySheet.close();
+  categoryMenuOrigin.replaceWith(menu);
+  categoryMenuOrigin=null;
+}
+function positionCategorySheet(menu){
+  if(!matchMedia("(max-width:819px)").matches){releaseCategorySheet(menu);return false;}
+  const v=window.visualViewport,w=v?.width??innerWidth,h=v?.height??innerHeight;
+  Object.assign(categorySheet.style,{left:((v?.offsetLeft??0)+w/2)+"px",top:((v?.offsetTop??0)+h/2)+"px",width:Math.min(380,w-24)+"px",maxHeight:(h-16)+"px"});
+  if(!categorySheet.contains(menu)){
+    categoryMenuOrigin=document.createComment("類別選單原位");
+    menu.before(categoryMenuOrigin);menu.style.maxHeight="";categorySheet.append(menu);
+    categorySheet.showModal();
+  }
+  return true;
+}
+function dismissCategorySheet(){
+  if(categorySheet.contains(catmenu))closeCatMenu();else closeCatSel();
+}
+categorySheet.addEventListener("cancel",e=>{e.preventDefault();dismissCategorySheet();});
+categorySheet.addEventListener("click",e=>{
+  if(e.target===categorySheet||e.target.closest("[data-close-category]"))dismissCategorySheet();
+  e.stopPropagation();
+});
 installCategoryAdd(catSelMenu,true);
 installCategoryAdd(catmenu,false);
 let formCat = "";
@@ -6730,6 +6824,7 @@ function setFormCat(key){
 }
 const categoryFormBody=catSel.closest(".modal-body");
 function positionFormCategoryMenu(){
+  if(positionCategorySheet(catSelMenu))return;
   const anchor=catSel.getBoundingClientRect(),bounds=categoryFormBody.getBoundingClientRect(),v=window.visualViewport;
   const up=fitCategoryMenu(catSelMenu,anchor,6,bounds);
   const top=Math.max(bounds.top,v?.offsetTop??0),bottom=Math.min(bounds.bottom,v?v.offsetTop+v.height:innerHeight);
@@ -6752,7 +6847,7 @@ function openCatSel(){
   catSelBtn.setAttribute("aria-expanded","true");
   positionFormCategoryMenu();
 }
-function closeCatSel(){ catSel.classList.remove("open"); catSelBtn.setAttribute("aria-expanded","false"); }
+function closeCatSel(){ releaseCategorySheet(catSelMenu);catSel.classList.remove("open"); catSelBtn.setAttribute("aria-expanded","false"); }
 catSelBtn.addEventListener("click", e => { e.stopPropagation(); catSel.classList.contains("open") ? closeCatSel() : openCatSel(); });
 catSelMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ setFormCat(o.dataset.key); closeCatSel(); } });
 document.addEventListener("click", e => { if (!catSel.contains(e.target)) closeCatSel(); });
@@ -10472,7 +10567,7 @@ document.addEventListener("pointercancel", endCatDrag);
   const H_MIN = 70;     // 觸發返回所需的最小水平距離(px)
   const RATIO = 1.5;    // 水平位移須明顯大於垂直(避免和上下捲動衝突)
   const T_MAX = 800;    // 手勢最長時間(ms)
-  let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false;
+  let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureDialog = null;
 
   function overlayOpen(){
     return modalBg.classList.contains("open")
@@ -10515,6 +10610,11 @@ document.addEventListener("pointercancel", endCatDrag);
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true;
     detailWasOpen = detailBg.classList.contains("open");
     const el = e.target;
+    gestureDialog=el.closest("#columnTextDialog[open],#categorySheet[open],.category-rename-dialog[open]");
+    if(gestureDialog){
+      skip=!!el.closest("input,textarea,select,.clcp-inline,[role=slider]");
+      return;
+    }
     // 起點若在橫向捲動列 / 輸入框 / 下拉選單 / 表格 / 連結視窗上，則不攔截(讓它們正常運作)
     /* search-help:start */
     skip = !!(el.closest && el.closest("#mark-outside, #mark-color-dialog, #tabs, #listCount, input, textarea, .cselect, .table-wrap, #linkpop, #tableMoreLinks, #catmenu, .palette-pop, select, #searchHelpBtn, #searchHelpPop"));
@@ -10535,6 +10635,13 @@ document.addEventListener("pointercancel", endCatDrag);
     const dx = t.clientX - sx, dy = t.clientY - sy, dt = Date.now() - st;
     const ax = Math.abs(dx), ay = Math.abs(dy);
     if (ax >= H_MIN && ax > ay * RATIO && dt <= T_MAX){
+      if(gestureDialog){
+        if(gestureDialog.open){
+          if(e.cancelable)e.preventDefault();
+          if(gestureDialog.id==="categorySheet")dismissCategorySheet();else gestureDialog.close();
+        }
+        return;
+      }
       // 詳情頁開啟時橫滑 = 只關閉詳情,留在列表(避免連帶觸發 goBack 跳回封面)
       if (detailWasOpen){
         e.preventDefault();
@@ -12027,7 +12134,10 @@ function handleQuickLinkClick(event){
 #columnTextDialog [data-save]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);}
 #columnTextDialog .ct-error{color:var(--danger);font-size:13px;margin:10px 0 0;}
 #columnTextDialog .ct-error:empty{display:none;}
-#columnTextDialog .ct-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+#columnTextDialog .ct-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+#columnTextDialog .ct-pair{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:10px;}
+#columnTextDialog .ct-pair .ct-line{margin:4px 0;gap:5px;min-width:0;}
+#tableWrap thead th[data-col]{-webkit-touch-callout:none;user-select:none;}
 #columnTextDialog fieldset{min-width:0;margin:0;padding:10px 14px 14px;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;}
 #columnTextDialog legend{padding:0 5px;font-size:14px;font-weight:700;color:var(--ink);}
 #columnTextDialog .ct-line{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:6px 0;color:var(--ink-soft);font-size:13px;}
@@ -12042,6 +12152,19 @@ function handleQuickLinkClick(event){
 #columnTextDialog .ct-weights button{justify-content:center;padding:2px;min-height:28px;border:0;border-radius:6px;background:transparent;}
 #columnTextDialog .ct-weights button[aria-pressed="true"]{color:var(--card);background:var(--ink);}
 #columnTextDialog .ct-palette:not(:empty){margin-top:10px;}
+#columnTextDialog[open]{display:flex;flex-direction:column;overflow:hidden;}
+#columnTextDialog header,#columnTextDialog footer{flex:none;}
+#columnTextDialog .ct-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;}
+#columnTextDialog :is(footer button,.ct-color-label){white-space:nowrap;}
+@media(max-width:480px){
+  #columnTextDialog{max-width:none;width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:12px;}
+  #columnTextDialog fieldset{padding:6px 8px 8px;}
+  #columnTextDialog .ct-pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;}
+  #columnTextDialog .ct-pair .ct-line{gap:4px;}
+  #columnTextDialog .ct-pair :is(select,button){padding-inline:4px;gap:4px;width:100%;}
+  #columnTextDialog footer{gap:6px;margin-top:10px;}
+  #columnTextDialog footer button{padding:6px 3px;}
+}
 .clcp-inline{box-sizing:border-box;width:100%;min-width:0;padding:0 2px 2px;color:var(--ink,#27353D);font-family:inherit;}
 .clcp-inline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
 .clcp-inline-head h3{margin:0;font:inherit;font-size:13px;font-weight:700;}
@@ -12077,10 +12200,10 @@ function handleQuickLinkClick(event){
 </style>
 <dialog id="columnTextDialog" aria-labelledby="columnTextTitle" tabindex="-1">
   <header><h2 id="columnTextTitle"></h2><button type="button" data-close aria-label="關閉">×</button></header>
-  <p class="ct-preview-label"></p>
+  <div class="ct-scroll"><p class="ct-preview-label"></p>
   <div class="ct-preview" inert><table class="ptable ro"><thead><tr></tr></thead><tbody><tr></tr></tbody></table></div>
   <div class="ct-controls"></div><div class="ct-palette" id="columnTextPalette"></div><p class="ct-error" role="alert"></p>
-  <footer><button type="button" data-reset>回復原始預設</button><button type="button" data-close>取消</button><button type="button" data-save>儲存</button></footer>
+  </div><footer><button type="button" data-reset>恢復預設</button><button type="button" data-close>取消</button><button type="button" data-save>儲存</button></footer>
 </dialog>
 <script>
 const mountPropertyColorPicker = (() => {
@@ -12211,13 +12334,13 @@ const mountPropertyColorPicker = (() => {
     try { saved.set(field,read(field)); } catch { saved.delete(field); }
   }
   function paint(){
-    rules.textContent = "@media "+desktop.media+"{"+Array.from(saved,([field,looks])=>css(field,looks,"#tableWrap")).join("")+"}";
+    rules.textContent = Array.from(saved,([field,looks])=>css(field,looks,"#tableWrap")).join("");
     if (viewMode==="table") queueTableDueFit(true);
   }
   fields.forEach(load);paint();
   for (const part of parts){
     const label = part==="head"?"表頭":"內容";
-    dialog.querySelector(".ct-controls").insertAdjacentHTML("beforeend",'<fieldset data-part="'+part+'"><legend>'+label+'</legend><label class="ct-line">字級<select aria-label="'+label+'字級"></select></label><div class="ct-line">字色<button type="button" data-color aria-label="'+label+'字色" aria-expanded="false" aria-controls="columnTextPalette"><span class="ct-swatch" aria-hidden="true"></span><span class="ct-color-label"></span></button></div></fieldset>');
+    dialog.querySelector(".ct-controls").insertAdjacentHTML("beforeend",'<fieldset data-part="'+part+'"><legend>'+label+'</legend><div class="ct-pair"><label class="ct-line">字級<select aria-label="'+label+'字級"></select></label><div class="ct-line">字色<button type="button" data-color aria-label="'+label+'字色" aria-expanded="false" aria-controls="columnTextPalette"><span class="ct-swatch" aria-hidden="true"></span><span class="ct-color-label"></span></button></div></div></fieldset>');
     const buttons=Array.from(weights,([weight,name])=>'<button type="button" data-weight="'+weight+'" style="font-weight:'+weight+'" aria-pressed="false">'+name+'</button>').join("");
     dialog.querySelector('[data-part="'+part+'"]').insertAdjacentHTML("beforeend",'<div class="ct-line">粗細<div class="ct-weights" role="group" aria-label="'+label+'字體粗細">'+buttons+'</div></div>');
   }
@@ -12356,7 +12479,51 @@ const mountPropertyColorPicker = (() => {
     preview.querySelectorAll("tr").forEach(tr=>tr.replaceChildren());
   });
   dialog.addEventListener("keydown",e=>e.stopPropagation());
-  desktop.addEventListener("change",()=>{if(!desktop.matches && dialog.open)dialog.close();});
+  let hold=null, consumeRelease=false;
+  function cancelHold(){
+    if(hold)clearTimeout(hold.timer);
+    hold=null;
+  }
+  function touchHeading(target){
+    if(viewMode!=='table'||tselMode||dialog.open||window._saveBlocked||target.closest('.col-resize'))return null;
+    const th=target.closest('.thead-wrap th[data-col]');
+    return th&&tableWrap.contains(th)&&fields.includes(th.dataset.col)?th:null;
+  }
+  window.addEventListener('pointerdown',e=>{
+    cancelHold();consumeRelease=false;
+    if(e.pointerType!=='touch'||!e.isPrimary||e.button!==0)return;
+    const th=touchHeading(e.target);
+    if(!th)return;
+    hold={id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+      cancelHold();
+      if(!th.isConnected||!th.getClientRects().length||touchHeading(th)!==th)return;
+      consumeRelease=true;
+      open(th);
+    },500)};
+  },{capture:true,passive:true});
+  window.addEventListener('pointermove',e=>{
+    if(hold&&hold.id===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>8)cancelHold();
+  },{capture:true,passive:true});
+  for(const type of ['pointerup','pointercancel']){
+    window.addEventListener(type,e=>{if(hold?.id===e.pointerId)cancelHold();},{capture:true,passive:true});
+  }
+  window.addEventListener('scroll',cancelHold,{capture:true,passive:true});
+  window.addEventListener('blur',cancelHold);
+  // Android may open a native select on the compatibility mousedown, before click.
+  function consumeHeadingRelease(e){
+    if(!consumeRelease)return;
+    if(e.cancelable)e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener('touchend',consumeHeadingRelease,{capture:true,passive:false});
+  window.addEventListener('mousedown',consumeHeadingRelease,true);
+  tableWrap.addEventListener('contextmenu',e=>{
+    if((hold||consumeRelease||e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents)&&e.target.closest('.thead-wrap th[data-col]')&&!e.target.closest('.col-resize'))e.preventDefault();
+  });
+  window.addEventListener('click',e=>{
+    if(consumeRelease&&e.detail){consumeRelease=false;e.preventDefault();e.stopImmediatePropagation();}
+  },true);
+
   window.addEventListener("storage",e=>{
     if(e.key===null){fields.forEach(load);paint();}
     else if(e.key.startsWith(prefix)){const field=e.key.slice(prefix.length);if(fields.includes(field)){load(field);paint();}}
