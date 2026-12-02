@@ -1890,20 +1890,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     </div>
     <div class="settings-body">
 
-      <div class="set-card" id="androidBrowserCard" hidden>
-        <label class="set-card-title" for="androidBrowserSelect">外部網站使用的瀏覽器</label>
-        <p class="set-card-desc" id="androidBrowserHint">請選擇這支手機已安裝的瀏覽器。若網站仍在物件總覽內開啟，可改選另一款瀏覽器。</p>
-        <div class="set-actions">
-          <select class="s-btn" id="androidBrowserSelect" aria-describedby="androidBrowserHint">
-            <option value="">自動（沿用目前瀏覽器）</option>
-            <option value="com.android.chrome">Chrome</option>
-            <option value="com.microsoft.emmx">Microsoft Edge</option>
-            <option value="org.mozilla.firefox">Firefox</option>
-            <option value="com.sec.android.app.sbrowser">Samsung Internet</option>
-          </select>
-        </div>
-      </div>
-
       <div class="set-card" id="syncCard">
         <div class="set-card-title">Google 雲端同步</div>
         <p class="set-card-desc">連結 Google 帳號後，物件資料會自動同步至你的應用程式資料夾。不同欄位的修改會合併；同一欄位以較新的修改為準。所有裝置請使用同一新版，並定期匯出備份。</p>
@@ -2990,7 +2976,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.02C";
+const APP_VERSION = "2026.12.02D";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -3032,53 +3018,9 @@ const safeUrl = u => {
   if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return "";
   return "https://" + s.replace(/^\/+/, "");
 };
-// Android installed apps can present ordinary _blank web links as an in-app Custom Tab.
-const androidBrowserPrefKey="property_external_browser_android_v1";
-const androidBrowserSelect=document.getElementById("androidBrowserSelect");
-function isAndroidStandalone(){
-  return /android/i.test(navigator.userAgent)&&matchMedia("(display-mode: standalone)").matches;
-}
-function showAndroidBrowserPreference(){
-  if(!isAndroidStandalone())return;
-  document.getElementById("androidBrowserCard").hidden=false;
-  try{androidBrowserSelect.value=localStorage.getItem(androidBrowserPrefKey)||"";}
-  catch{androidBrowserSelect.value="";}
-  if(androidBrowserSelect.selectedIndex<0)androidBrowserSelect.value="";
-}
-showAndroidBrowserPreference();
-window.addEventListener("storage",event=>{
-  if(event.key===androidBrowserPrefKey||event.key===null)showAndroidBrowserPreference();
-});
-androidBrowserSelect.addEventListener("change",()=>{
-  try{
-    if(androidBrowserSelect.value)localStorage.setItem(androidBrowserPrefKey,androidBrowserSelect.value);
-    else localStorage.removeItem(androidBrowserPrefKey);
-  }catch{toast("此設定只在這次開啟期間有效");}
-});
-function androidBrowserIntent(href){
-  if(!isAndroidStandalone())return "";
-  let url;
-  try{url=new URL(href);}catch(_){return "";}
-  if(!["https:","http:"].includes(url.protocol)||url.origin===location.origin)return "";
-  const ua=navigator.userAgent;
-  const browserPackage=androidBrowserSelect.value||(/SamsungBrowser/i.test(ua)?"com.sec.android.app.sbrowser"
-    : /EdgA\//i.test(ua)?"com.microsoft.emmx"
-    : /Firefox\//i.test(ua)?"org.mozilla.firefox":"com.android.chrome");
-  return "intent:"+url.href.slice(url.protocol.length)+"#Intent;scheme="+url.protocol.slice(0,-1)
-    +";action=android.intent.action.VIEW;package="+browserPackage+";B.create_new_tab=true;S.browser_fallback_url="+encodeURIComponent(url.href)+";end";
-}
 function openExtUrl(value){
   const href=safeUrl(value);
-  if(href)window.open(androidBrowserIntent(href)||href,"_blank","noopener");
-}
-function openAndroidPlatformAnchor(event){
-  if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-  const anchor=event.target.closest("a.property-link[href]");
-  if(!anchor)return;
-  const intent=androidBrowserIntent(anchor.href);
-  if(!intent)return;
-  event.preventDefault();
-  window.open(intent,"_blank","noopener");
+  if(href)window.open(href,"_blank","noopener");
 }
 const normUrl = u => safeUrl(u);
 // 欄位識別碼不隨名稱或順序改變。舊欄位沿用原本儲存的網址名稱。
@@ -7032,7 +6974,6 @@ detailBg.addEventListener("pointerdown", e => { _dtlDownOnBg = (e.target === det
 detailBg.addEventListener("click", e => { if (e.target === detailBg && _dtlDownOnBg) closeDetail(); _dtlDownOnBg = false; });
 // 明細頁內點欄位值 → 複製
 document.getElementById("detailBody").addEventListener("click", e => {
-  openAndroidPlatformAnchor(e);
   const cp = e.target.closest(".dtl-copy"); if (cp) copyFieldText(cp);
 });
 
@@ -9667,7 +9608,7 @@ cardsEl.addEventListener("click", e => {
   }
   const more=e.target.closest(".more-links");
   if(more){e.stopPropagation();openMoreLinks(more);return;}
-  if (isLink(e.target)){openAndroidPlatformAnchor(e);return;}
+  if (isLink(e.target))return;
   if (editMode){
     openForm(id);                 // 編輯模式:點卡片進編輯表單
   } else {
