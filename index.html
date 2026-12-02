@@ -1892,7 +1892,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 
       <div class="set-card" id="syncCard">
         <div class="set-card-title">Google 雲端同步</div>
-        <p class="set-card-desc">連結 Google 帳號後，物件資料會自動同步至你的應用程式資料夾。不同欄位的修改會合併；同一欄位以較新的修改為準。所有裝置請使用同一新版，並定期匯出備份。</p>
         <div id="syncBoxOff" style="display:none">
           <div class="set-actions"><button class="s-btn s-btn-primary" id="gConnect">連結 Google 帳號</button></div>
         </div>
@@ -1914,7 +1913,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
           <button class="s-btn" id="importBtn">匯入備份檔</button>
           <button class="s-btn" id="cloudBtn">備份到 Google 雲端</button>
           <button class="s-btn" id="cloudImportBtn">從 Google 雲端匯入</button>
-          <button class="s-btn s-btn-danger" id="resetBtn">還原預設資料</button>
         </div>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
@@ -2735,7 +2733,7 @@ function historyMove(latest,h,request){
 function createStore(storage){
  let history=emptyHistory(0);
  const prefix=KEY+":pending:";
- let current=null,blocked=false,seedState=null,compacting=null;
+ let current=null,blocked=false,initialState=null,compacting=null;
  const stable=v=>JSON.stringify((function order(x){if(Array.isArray(x))return x.map(order);if(x&&typeof x==="object"){const y={};for(const k of Object.keys(x).sort())y[k]=order(x[k]);return y;}return x})(v));
  const prefValue=s=>{const v=clone(s);delete v._updatedAt;return v};
  const content=s=>{const v=validateState(s);delete v.revision;v.settings=prefValue(v.settings);v.items.sort((a,b)=>String(a.id).localeCompare(String(b.id)));return stable(v)};
@@ -2778,20 +2776,20 @@ function createStore(storage){
   const unresolved=bad.filter(e=>!replaced.some(r=>r.key===e.key&&r.raw===e.raw));
   if(unresolved.length&&!allowCorrupt)throw new Error("本機資料無法安全讀取："+unresolved[0].error.message);
   let state=null;for(const s of valid)state=join(state,s);
-  if(!state)state=seedState?clone(seedState):null;
+  if(!state)state=initialState?clone(initialState):null;
   const epoch=state?.resetAt||0;
   history=headHistory?.epoch===epoch && Array.isArray(headHistory.undo) && Array.isArray(headHistory.redo) && Array.isArray(headHistory.order)?headHistory:emptyHistory(epoch);
   events.sort((a,b)=>a.revision-b.revision||a.key.localeCompare(b.key));
   for(const e of events)if(!seen.has(e.key))foldHistory(history,e.event);
   return {state,entries,bad:unresolved,eventKeys:events.map(e=>e.key)};
  }
- function load(seed){
+ function load(){
   if(current)return clone(current);
   try{
    // Legacy data is used only when neither a head nor a pending write exists.
    if(!rawEntries().length){
     const raw=storage.getItem("property_app_data_v4");
-    seedState=validateState({items:raw!=null?JSON.parse(raw):(seed||[]).map((r,i)=>({...r,id:"seed"+i,updatedAt:1700000000000})),
+    initialState=validateState({items:raw!=null?JSON.parse(raw):[],
      cats:JSON.parse(storage.getItem("property_app_cats_v4")||JSON.stringify(defaults)),
      deleted:JSON.parse(storage.getItem("property_app_deleted_v1")||"{}"),settings:{}});
    }
@@ -2976,14 +2974,8 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.02D";
+const APP_VERSION = "2026.12.02E";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
-// ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
-const SEED = [
-  {name:"示範社區・A棟／3F", cat:"大樓", layout:"322", addr:"台中市西屯區示範路一段 100 號", floor:"3/14", price:1288, due:"1150915", agent:"王小明", tel:"0900000001", store:"示範門市（範例資料）", url591:"", urlLeju:"", urlI:""},
-  {name:"示範店面・臨路角間", cat:"店面", layout:"開放", addr:"台中市南屯區範例大道 8 號", floor:"1/6", price:3680, due:"1150715", agent:"陳大文", tel:"0900000002", store:"示範門市（範例資料）", url591:"", urlLeju:"", urlI:""},
-];
-
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
 const layoutText = g => ({"322":"3房2廳2衛","221":"2房2廳1衛","3改2/22":"3改2房2廳2衛"}[g]) || (g==="開放"?"開放空間":g||"");
@@ -3213,7 +3205,6 @@ const STORE_KEY = "property_app_data_v4";
 const DELETED_KEY = "property_app_deleted_v1";
 const DEVICE_KEY = "property_app_deviceid_v1";
 const BASE_TS = 1700000000000;
-const SEED_VERSION = "seed2-20260720";
 const storageOK = (() => {
   try { localStorage.setItem("__probe","1"); localStorage.removeItem("__probe"); return true; }
   catch (e) { return false; }
@@ -3234,7 +3225,7 @@ function loadDeviceId(){
 const deviceId = loadDeviceId();
 
 function loadItems(){
-  try { const state=PropertyCore.local().load(SEED); window._resetAt=state.resetAt; return state.items; }
+  try { const state=PropertyCore.local().load(); window._resetAt=state.resetAt; return state.items; }
   catch(e){ window._storageCorrupt=true; PropertyCore.showRecovery(e); throw e; }
 }
 let items = loadItems();
@@ -9779,12 +9770,6 @@ importFile.addEventListener("change", e => {
   }catch(err){readFailed();}
 });
 document.getElementById("importBtn").addEventListener("click", () => importFile.click());
-document.getElementById("resetBtn").addEventListener("click",()=>{
-  askConfirm("還原預設資料？","目前資料將以示範物件取代；已連結 Google 時也會同步此還原。",()=>{
-    if(applyBackup({app:"property",items:SEED,cats,settings:collectSettings()})) toast("已還原預設資料");
-  });
-});
-
 // ---- Settings page ----
 const settingsView = document.getElementById("settings");
 const listGear=document.getElementById("coverGear").cloneNode(true);
@@ -12325,7 +12310,8 @@ const mountPropertyColorPicker = (() => {
       }
     }
     // Use the same formatter as the table, including date widths and platform badges.
-    const example={...SEED[0],id:"",note:"備註範例"};
+    const example={id:"",name:"案名範例／3F",cat:"大樓",layout:"322",addr:"範例路一段 100 號",floor:"3/14",
+      price:1288,due:"1150915",agent:"承辦姓名",tel:"0900000000",store:"門市名稱",note:"備註範例"};
     const slot=linkSlotIds()[0];
     if(slot!=null)example[linkUrlField(slot)]="https://example.com/";
     const tbody=document.createElement("tbody");
