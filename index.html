@@ -1449,6 +1449,8 @@
   .catmenu{position:fixed;z-index:210;display:none;min-width:150px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:var(--card);
     border:1px solid var(--line);border-radius:11px;box-shadow:0 14px 36px rgba(22,34,42,.2);padding:5px;}
   .category-option-row{display:flex;align-items:center;gap:4px;padding:1px 0;}
+  #catmenu .category-option-row{gap:0;padding:0;}
+  #catmenu .catmenu-opt{align-self:stretch;padding-block:10px;}
   .category-option-row>:first-child{flex:1;min-width:0;overflow-wrap:anywhere;}
   .category-rename{flex:none;cursor:pointer;font-weight:600;line-height:1.3;font-family:inherit;font-size:.72rem;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px;}
   .category-rename-dialog{box-sizing:border-box;width:min(340px,calc(100vw - 28px));border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:18px;}
@@ -1687,6 +1689,8 @@
 
   /* 2026.11.06B: preserve row height; category badge stays centered at narrow widths. */
   .ptable tbody td.tcat{padding:0 4px;text-align:center;}
+  /* 類別膠囊維持原尺寸；整格都是同一顆按鈕的點按範圍。 */
+  .ptable .tcat-trigger::after{content:"";position:absolute;inset:0;}
   .ptable .tcat-trigger,.ptable .tcat-badge{height:29px;max-width:100%;padding:0 4px;line-height:1.2;vertical-align:middle;}
   .ptable .tcat-label{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .ptable thead th[data-col="note"]{padding-left:8px;padding-right:8px;}
@@ -2968,7 +2972,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.11.29M";
+const APP_VERSION = "2026.12.02A";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Seed data (示範資料;實際資料請用「設定→匯入備份檔」或雲端同步帶入) ----
 const SEED = [
@@ -7311,11 +7315,12 @@ function toggleTselRow(tr){
   updateSelbar();
 }
 // 瀏覽器可能把列線上的接觸派給附近的按鈕；只接受實際在同一顆按鈕內起落的觸控。
-const tableActionSelector = '.tchip, .more-links, button[data-act="del"], .gen-btn, .dup-btn';
+const tableActionSelector = '.tchip, .more-links, button[data-act="del"], .gen-btn, .dup-btn, .tcat-trigger, .catmenu-opt';
 let tableActionTouch = null;
 function insideTableAction(button, point){
   if (!button || !button.isConnected) return false;
-  const r = button.getBoundingClientRect();
+  const area = button.matches(".tcat-trigger") ? button.closest("td.tcat") : button;
+  const r = area.getBoundingClientRect();
   return point.clientX >= r.left && point.clientX < r.right &&
          point.clientY >= r.top && point.clientY < r.bottom;
 }
@@ -7331,16 +7336,17 @@ document.addEventListener("pointerdown", e => {
     }
     return;
   }
-  if (!tableWrap.contains(e.target)) return;
+  const inCategoryMenu = catmenu.contains(e.target);
+  if (!inCategoryMenu && !tableWrap.contains(e.target)) return;
   tableActionTouch = null;
   _tselSwallow = false; // 上一次長按放手後，瀏覽器可能沒有產生 click。
   const actionCell=e.target.closest("td.duewrap,td.tcat");
   const rowActionsVisible=actionCell && !actionCell.closest("tr.exp-open") &&
     (tableWrap.classList.contains("gen-open") || actionCell.closest("tr.row-actions-open") ||
      actionCell.closest("tr").matches(":has(.gen-btn:focus-visible,.dup-btn:focus-visible)"));
-  if (e.pointerType !== "touch" || tselMode || (!e.target.closest("td.tlinks, td.tdel") && !rowActionsVisible)) return;
+  if (e.pointerType !== "touch" || tselMode || (!e.target.closest("td.tlinks, td.tdel, .tcat-trigger, .catmenu-opt") && !rowActionsVisible)) return;
   const button = e.target.closest(tableActionSelector);
-  const scroller = e.target.closest(".tbody-wrap");
+  const scroller = inCategoryMenu ? catmenu : e.target.closest(".tbody-wrap");
   tableActionTouch = {id:e.pointerId, button, x:e.clientX, y:e.clientY, scroller,
     top:scroller.scrollTop, left:scroller.scrollLeft, blocked:!insideTableAction(button,e),
     moved:false, held:false, released:false};
@@ -7362,12 +7368,7 @@ function trackTableActionTouch(e){
     t.scroller.scrollBy(dx,dy);
   }
 }
-tableWrap.addEventListener("pointermove", trackTableActionTouch, true);
-tableWrap.addEventListener("pointerup", trackTableActionTouch, true);
-tableWrap.addEventListener("pointercancel", e => {
-  if (tableActionTouch?.id === e.pointerId) tableActionTouch.blocked = true;
-}, true);
-tableWrap.addEventListener("click", e => {
+function guardTableActionClick(e){
   const t = tableActionTouch;
   // 真正的滑鼠按下會先清空 t；鍵盤或輔助操作的 click 沒有點擊次數。
   if (!t || e.detail === 0) return;
@@ -7377,7 +7378,15 @@ tableWrap.addEventListener("click", e => {
     e.stopImmediatePropagation();
     if (t.held) _tselSwallow = false;
   }
-}, true);
+}
+for (const surface of [tableWrap, catmenu]){
+  surface.addEventListener("pointermove", trackTableActionTouch, true);
+  surface.addEventListener("pointerup", trackTableActionTouch, true);
+  surface.addEventListener("pointercancel", e => {
+    if (tableActionTouch?.id === e.pointerId) tableActionTouch.blocked = true;
+  }, true);
+  surface.addEventListener("click", guardTableActionClick, true);
+}
 // 選取模式下,所有點擊在 capture 階段統一接管(同時阻斷原本的單筆刪除/編輯/生成處理器)
 tableWrap.addEventListener("click", e => {
   if (!tselMode) return;
