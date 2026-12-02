@@ -2976,7 +2976,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.02F";
+const APP_VERSION = "2026.12.02G";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -11440,6 +11440,7 @@ function paintPropertyState(state){
    }
   }finally{closing=false;indicator();}
   pendingRefresh=true;window.queuePropertyRefresh?.();
+  if(!pointerHeld)window.refreshLed?.();
   return true;
  }
  function mountCell(info){
@@ -11804,7 +11805,10 @@ function handleQuickLinkClick(event){
  function inside(target){
   if(quickLinkInside(target))return true;
   if(current?.td?.contains(target))return true;
-  if(current?.field==='note'&&(current.seg?.contains(target)||target.closest('#linkpop')))return true;
+  if(current?.field==='note'){
+   const editor=current.title?current.titleEl:current.ed;
+   if(editor.contains(target)||current.seg.contains(target)&&target.closest('button'))return true;
+  }
   if(current?.field==='cat'&&target.closest('#catmenu'))return true;
   if(current?.field==='due'&&target.closest('#calBg'))return true;
   return false;
@@ -11836,8 +11840,13 @@ function handleQuickLinkClick(event){
   if(handleQuickLinkClick(event))return;
   if(current?.td?.contains(event.target)&&event.target.closest('.tcell[contenteditable="true"]'))event.stopImmediatePropagation();
  },true);
- window.addEventListener('pointerup',()=>{pointerHeld=false;},true);
- window.addEventListener('pointercancel',()=>{pencilEnds=false;pointerHeld=false;rejectedClick=false;},true);
+ function releaseQuickPointer(){
+  if(!pointerHeld)return;
+  pointerHeld=false;
+  if(!current)window.refreshLed?.();
+ }
+ window.addEventListener('pointerup',releaseQuickPointer,true);
+ window.addEventListener('pointercancel',()=>{pencilEnds=false;rejectedClick=false;releaseQuickPointer();},true);
  window.addEventListener('keydown',event=>{
   if(!current||event.isComposing||event.keyCode===229||event.target.closest('#dataSafetyPanel')||!ready())return;
   if(current.field==='note'&&current.seg?.contains(event.target)&&(event.key==='Escape'||event.key==='Tab'&&!event.shiftKey||current.title&&event.key==='Enter')){
