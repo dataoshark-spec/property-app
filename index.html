@@ -812,8 +812,9 @@
   #catBg .modal-body{flex:0 1 auto;min-height:0;overscroll-behavior:contain;}
   #catBg button,.category-change-dialog button{touch-action:manipulation;}
   .cat-add{flex:none;display:flex;gap:10px;padding:14px 20px 0;}
-  .cat-add input{flex:1;min-width:0;font-family:inherit;font-size:1rem;color:var(--ink);background:var(--card);
-    border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none;transition:border-color .15s ease,box-shadow .15s ease;}
+  .cat-new-box{position:relative;display:flex;flex:1;min-width:0;}
+  .cat-add input{width:100%;min-width:0;font-family:inherit;font-size:1rem;color:var(--ink);background:var(--card);
+    border:1px solid var(--line);border-radius:10px;padding:11px 38px 11px 13px;outline:none;transition:border-color .15s ease,box-shadow .15s ease;}
   .cat-add input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,122,95,.12);}
   .cat-add .btn-primary{flex:none;padding:11px 18px;}
   .cat-list{display:flex;flex-direction:column;gap:9px;}
@@ -2102,7 +2103,10 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <button class="x" id="catCloseX" aria-label="關閉">✕</button>
       </div>
       <div class="cat-add">
-        <input id="catNew" type="text" aria-label="新增類別名稱" placeholder="新增類別名稱">
+        <div class="cat-new-box">
+          <input id="catNew" type="text" aria-label="新增類別名稱" placeholder="新增類別名稱">
+          <button type="button" class="search-clear" id="catNewClear" aria-label="清除類別名稱" title="清除類別名稱">✕</button>
+        </div>
         <button class="btn-primary" id="catAdd">新增</button>
       </div>
       <div class="modal-body">
@@ -3048,7 +3052,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03J";
+const APP_VERSION = "2026.12.03K";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10335,6 +10339,20 @@ visiblePreferences=PropertyCore.clone(collectSettings());
 const catBg = document.getElementById("catBg");
 const catListEl = document.getElementById("catList");
 const catNewEl = document.getElementById("catNew");
+const catNewClear = document.getElementById("catNewClear");
+
+function updateCatNewClear(){
+  catNewClear.classList.toggle("show",catNewEl.value!=="");
+}
+function resetCatNew(){
+  catNewEl.value="";
+  updateCatNewClear();
+}
+catNewEl.addEventListener("input",updateCatNewClear);
+catNewClear.addEventListener("click",()=>{
+  resetCatNew();
+  catNewEl.focus({preventScroll:true});
+});
 
 function renderCatList(){
   catListEl.innerHTML = cats.map(c => `
@@ -10362,7 +10380,7 @@ window.visualViewport?.addEventListener("resize",sizeCatManager);
 window.visualViewport?.addEventListener("scroll",sizeCatManager);
 function openCatManager(){
   renderCatList();
-  catNewEl.value = "";
+  resetCatNew();
   catBg.classList.add("open");
   lockOverlay();
   sizeCatManager();
@@ -10671,7 +10689,7 @@ function addCategory(){
   cats.push(newCategory(name));
   refreshCategories();
   renderCatList();
-  catNewEl.value = "";
+  resetCatNew();
   toast("已新增類別");
 }
 document.getElementById("catAdd").addEventListener("click", addCategory);
