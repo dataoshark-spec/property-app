@@ -1148,7 +1148,7 @@
   .tcell[data-field="layout"],.tcell[data-field="floor"],.tcell[data-field="agent"],.tcell[data-field="store"],.tcell[data-field="tel"]{font-size:.72rem;}
   /* 外圈焦框(勿用 inset:易被相鄰格/gen-edge 蓋成「缺一邊」);z-index 高於 gen-edge(3) */
   /* 內縮焦框:外圈會被 overflow／下一列 hover 裁掉;聚焦時藏 gen-edge */
-  .tcell:focus{background:var(--card);box-shadow:inset 0 0 0 2px var(--accent);border-radius:5px;overflow:hidden;white-space:normal;position:relative;z-index:6;}
+  .tcell:not(.tneed):focus,.tcell.tneed:focus-visible{background:var(--card);box-shadow:inset 0 0 0 2px var(--accent);border-radius:5px;overflow:hidden;white-space:normal;position:relative;z-index:6;}
   @media (hover:hover) and (pointer:fine){
     #tableWrap .ptable .tcell[data-field]:focus{white-space:nowrap;}
   }
@@ -1165,7 +1165,7 @@
   td.duewrap:has(.tcell:focus) .gen-edge,td.datewrap:has(.tcell:focus) .gen-edge{visibility:hidden;}
   .ptable :where(.topt-trigger,.tcat-trigger,.tdel button,.tdue-btn):focus-visible{box-shadow:var(--focus-ring-inset);}
   .ptable tbody tr:has(:focus-visible),
-  .ptable tbody tr:has(.tcell:focus){position:relative;z-index:5;}
+  .ptable tbody tr:has(.tcell:not(.tneed):focus,.tcell.tneed:focus-visible){position:relative;z-index:5;}
 
   .ptable:not(.ro) .tcell[contenteditable="false"][data-field]:focus{cursor:default;user-select:none;-webkit-user-select:none;}
   .ptable:not(.ro) .tcell[contenteditable="true"][data-field]{cursor:text;user-select:text;-webkit-user-select:text;}
@@ -1249,6 +1249,14 @@
   .tneed-has{color:var(--ink);font-weight:400;}   /* 內容預覽使用正文色，深色主題跟隨正文色。 */
   .tneed .tneed-has{display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .tneed .tneed-ph{display:block;text-align:center;font-size:.85rem;font-weight:300;}
+  .tneed-close,#tableWrap .tbody-wrap tr.exp-open .tneedcell>.tneed{display:none;}
+  #tableWrap .tbody-wrap tr.exp-open .tneedcell>.tneed-close{
+    display:grid;place-items:center;width:100%;min-height:calc(var(--table-row-height) - 1px);
+    padding:0;border:0;background:transparent;color:var(--accent-deep);cursor:pointer;touch-action:manipulation;
+  }
+  .tneed-close::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:translateY(2px) rotate(45deg);pointer-events:none;}
+  .tneed-close:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+  @media (hover:hover){.tneed-close:hover{background:color-mix(in srgb,currentColor 7%,transparent);}}
   @media (hover:hover){ .tneed:hover{color:var(--accent-deep);} }   /* 展開時「備註」欄不再加粗/加深(展開重點在下方三個框,上面這欄回原本字重);只保留 hover 的深色當可點提示 */
   /* 展開中:父列與展開區同用淡藍底,連成一塊聚焦區;用 !important 鎖定,任何 hover 都不會蓋掉 */
   .ptable tbody tr.exp-open td{background:var(--accent-tint) !important;border-bottom:none;}
@@ -2990,7 +2998,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03B";
+const APP_VERSION = "2026.12.03C";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4460,7 +4468,7 @@ function trowHTML(d){
     `<td><div class="tcell" contenteditable="${ce}"${tTab} data-field="agent" title="${esc(d.agent)}">${esc(d.agent)}</div></td>`+
     `<td><div class="tcell" contenteditable="${ce}"${tTab} data-field="tel" title="${esc(d.tel)}">${esc(d.tel)}</div></td>`+
     `<td><div class="tcell" contenteditable="${ce}"${tTab} data-field="store" title="${esc(d.store)}">${esc(d.store)}</div></td>`+
-    `<td class="tneedcell"><div class="tcell tneed" data-need="1"${editMode ? ' tabindex="0"' : ""}>${notePreviewHTML(d)}</div></td>`+
+    `<td class="tneedcell"><div class="tcell tneed" data-need="1" role="button" aria-expanded="false"${editMode ? ' tabindex="0"' : ""}>${notePreviewHTML(d)}</div><button class="tneed-close" type="button" aria-label="收合備註、注意與其它" aria-expanded="true" title="收合"></button></td>`+
     delCell +
   `</tr>`;
 }
@@ -4985,7 +4993,7 @@ function tNavFieldFromEl(el){
   if (el.classList.contains("tcat-trigger")) return "cat";
   if (el.classList.contains("tdue-btn") && el.dataset.duecal) return "due";
   if (el.classList.contains("tchip")) return "links";
-  if (el.classList.contains("tneed") && el.dataset.need) return "note";
+  if (el.matches(".tneed[data-need],.tneed-close")) return "note";
   return null;
 }
 function tGetFieldEl(tr, field){
@@ -4993,7 +5001,7 @@ function tGetFieldEl(tr, field){
   if (field === "due") return tr.querySelector(".tdue-btn[data-duecal]");
   if (field === "cat") return tr.querySelector(".tcat-trigger");
   if (field === "links") return tr.querySelector(".tchip");
-  if (field === "note") return tr.querySelector(".tneed[data-need]");
+  if (field === "note") return tr.querySelector(tr.classList.contains("exp-open") ? ".tneed-close" : ".tneed[data-need]");
   return tr.querySelector(`.tcell[data-field="${field}"]`);
 }
 function tDataRowSibling(tr, dir){
@@ -5192,6 +5200,11 @@ tableWrap.addEventListener("keydown",e=>{
   if(!chip||tselMode||e.isComposing||e.repeat||(e.key!=="Enter"&&e.key!==" "))return;
   e.preventDefault();chip.click();
 });
+tableWrap.addEventListener("keydown",e=>{
+  const note=e.target.closest(".tneed[data-need]");
+  if(!note||tselMode||e.isComposing||e.repeat||(e.key!=="Enter"&&e.key!==" "))return;
+  e.preventDefault();note.click();
+});
 // 貼上時只保留純文字,剝掉來源的顏色/字體/樣式,避免欄位變形(多行/定位點轉空白)
 // 選取狀態(contenteditable=false)也支援 Ctrl+V 覆寫整格並進入編輯(類 Excel)
 tableWrap.addEventListener("paste", e => {
@@ -5340,6 +5353,19 @@ tableWrap.addEventListener("pointerout",e=>{
 
 tableWrap.addEventListener("click", e=>{
   // 備註展開中:點空白區收合;同列上的按鈕/欄位/連結仍可操作
+  const noteClose = e.target.closest(".tneed-close");
+  if(noteClose){
+    e.stopPropagation();
+    const id=noteClose.closest("tr.exp-open")?.dataset.id;
+    if(id && closeNeedExp()!==false && e.detail===0){
+      const summary=tableWrap.querySelector(`tr[data-id="${CSS.escape(id)}"] .tneed`);
+      if(summary){
+        if(!summary.hasAttribute("tabindex"))summary.tabIndex=-1;
+        summary.focus({preventScroll:true});
+      }
+    }
+    return;
+  }
   const more=e.target.closest(".more-links");
   if(more){
     e.stopPropagation();
@@ -5388,7 +5414,12 @@ tableWrap.addEventListener("click", e=>{
   }
   // 備註:點欄位往下展開三段(正常/編輯皆可)
   const needTrig = e.target.closest(".tneed[data-need]");
-  if (needTrig){ e.stopPropagation(); hideNeedHover(); toggleNeedExp(needTrig.closest("tr")); return; }
+  if (needTrig){
+    e.stopPropagation();hideNeedHover();
+    const row=needTrig.closest("tr");
+    if(toggleNeedExp(row)!==false && e.detail===0 && !editMode)row.querySelector(".tneed-close")?.focus({preventScroll:true});
+    return;
+  }
   // 正常模式:點欄位自動複製內容(連結除外;類別欄不再生成檔名,改用到期日的生成面板)
   if (!editMode){
     const seg = e.target.closest(".tcell [data-copy]");   // 案名依符號分段:點哪段複製哪段
@@ -6058,6 +6089,32 @@ renderTabs();
 // ---- View switching ----
 const cover = document.getElementById("cover");
 const listView = document.getElementById("list");
+(function(){
+  const emptySurface=".list-header,.topbar,.tabs-row,.tabs,.search,.controls,.ctrl-right,.table-wrap,.tbody-wrap";
+  const interactive="button,a,input,select,textarea,label,[contenteditable='true'],[role='button'],[role='link'],.tchip,.col-resize";
+  let press=null;
+  function isOutside(target){
+    if(target.matches(emptySurface))return true;
+    if(!target.closest(".tbody-wrap tr[data-id]:not(.exp-open)") || target.closest(interactive))return false;
+    return target.matches("td") || tableWrap.classList.contains("exp-focus-on");
+  }
+  document.addEventListener("pointerdown",e=>{
+    if(!e.isPrimary){if(e.pointerType==="touch"&&press)press.moved=true;return;}
+    press=openNeedId && e.button===0 && listView.contains(e.target) && isOutside(e.target)
+      ? {id:e.pointerId,x:e.clientX,y:e.clientY,moved:false} : null;
+  },{capture:true,passive:true});
+  function trackPress(e){
+    if(press?.id===e.pointerId && (e.type==="pointercancel"||Math.hypot(e.clientX-press.x,e.clientY-press.y)>=6))press.moved=true;
+  }
+  for(const type of ["pointermove","pointerup","pointercancel"]) document.addEventListener(type,trackPress,{capture:true,passive:true});
+  listView.addEventListener("click",e=>{
+    if(viewMode!=="table"||!openNeedId||tselMode||!isOutside(e.target)||window.getSelection()?.toString())return;
+    if(e.detail && (!press || press.moved)){e.stopPropagation();return;}
+    press=null;
+    e.stopPropagation();
+    closeNeedExp();
+  },true);
+})();
 function updateLH(){
   const h = document.querySelector(".list-header");
   if (h && listView.classList.contains("active")) document.documentElement.style.setProperty("--lh", h.offsetHeight + "px");
@@ -7379,7 +7436,7 @@ function toggleTselRow(tr){
   updateSelbar();
 }
 // 瀏覽器可能把列線上的接觸派給附近的按鈕；只接受實際在同一顆按鈕內起落的觸控。
-const tableActionSelector = '.tchip, .more-links, button[data-act="del"], .gen-btn, .dup-btn, .tcat-trigger, .catmenu-opt';
+const tableActionSelector = '.tchip, .more-links, button[data-act="del"], .gen-btn, .dup-btn, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close';
 let tableActionTouch = null;
 function insideTableAction(button, point){
   if (!button || !button.isConnected) return false;
@@ -7408,7 +7465,7 @@ document.addEventListener("pointerdown", e => {
   const rowActionsVisible=actionCell && !actionCell.closest("tr.exp-open") &&
     (tableWrap.classList.contains("gen-open") || actionCell.closest("tr.row-actions-open") ||
      actionCell.closest("tr").matches(":has(.gen-btn:focus-visible,.dup-btn:focus-visible)"));
-  if (e.pointerType !== "touch" || tselMode || (!e.target.closest("td.tlinks, td.tdel, .tcat-trigger, .catmenu-opt") && !rowActionsVisible)) return;
+  if (e.pointerType !== "touch" || tselMode || (!e.target.closest("td.tlinks, td.tdel, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close") && !rowActionsVisible)) return;
   const button = e.target.closest(tableActionSelector);
   const scroller = inCategoryMenu ? catmenu : e.target.closest(".tbody-wrap");
   tableActionTouch = {id:e.pointerId, button, x:e.clientX, y:e.clientY, scroller,
@@ -7925,18 +7982,14 @@ function commitAllSegs(ex){
 }
 
 function openNeedExp(tr, doFocus){
-  if (!tr) return;
+  if (!tr || window._saveBlocked) return false;
   closeOtherOverlays("exp");   // 只留展開,關掉類別/下拉/篩選/懸浮
   const id = tr.dataset.id;
+  if(window._saveBlocked || (tableWrap.querySelector("tr.needexp") && closeNeedExp()===false))return false;
   if (!tr.isConnected){
     tr = tableWrap.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
     if (!tr) return;
   }
-  tableWrap.querySelectorAll(".needexp").forEach(ex => {
-    commitAllSegs(ex);
-    const orow = tableWrap.querySelector(`tr[data-id="${ex.dataset.for}"]`); if (orow) orow.classList.remove("exp-open", "exp-editing");
-    ex.remove();
-  });
   const it = items.find(x => x.id === id); if (!it) return;
   const nCols = tr.cells.length;   // 依目前實際欄數展開，含編輯時才有的刪除欄。
   const exp = document.createElement("tr");
@@ -8547,11 +8600,13 @@ function toggleNeedHeading(exp){
 // 收合目前展開的客戶需求(供 ESC 使用):先提交編輯,再移除展開列並清狀態
 // 收合目前展開的客戶需求(供 ESC 使用):先提交編輯,再移除展開列並清狀態
 function closeNeedExp(){
+  if(window._saveBlocked)return false;
   closeNeedOrderUI();
   const ex = tableWrap.querySelector("tr.needexp");
   if (!ex){ openNeedId = null; return; }
   const tr = tableWrap.querySelector(`tr[data-id="${ex.dataset.for}"]`);
   commitAllSegs(ex);
+  if(window._saveBlocked)return false;
   ex.remove();
   if (tr) tr.classList.remove("exp-open", "exp-editing");
   openNeedId = null;
@@ -8562,10 +8617,7 @@ function toggleNeedExp(tr){
   const id = tr.dataset.id;
   const nx = tr.nextElementSibling;
   if (nx && nx.classList.contains("needexp") && nx.dataset.for === id){
-    commitAllSegs(nx);
-    nx.remove(); tr.classList.remove("exp-open", "exp-editing"); openNeedId = null;
-    if (window.refreshLed) window.refreshLed();
-    return;
+    return closeNeedExp();
   }
   openNeedExp(tr, true);
 }
@@ -11566,7 +11618,7 @@ function paintPropertyState(state){
    const link=target.closest('.need-link');
    return {id:exp.dataset.for,field:'note',sg:+part.dataset.seg,title:part.classList.contains('nseg-t'),linkIndex:link?[...part.querySelectorAll('.need-link')].indexOf(link):-1};
   }
-  const tr=target.closest('tr[data-id]');if(!tr||!target.closest('.tneed'))return null;
+  const tr=target.closest('tr[data-id]');if(!tr||!target.closest('.tneed,.tneed-close'))return null;
   const item=getItem(tr.dataset.id);if(!item)return null;
   const sg=[1,2,3].find(sg=>notePreviewHTML({note:needSeg(item,sg)}).includes('tneed-has'))||1;
   return {id:item.id,field:'note',sg,title:false,linkIndex:-1};
