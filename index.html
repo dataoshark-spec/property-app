@@ -1197,7 +1197,8 @@
   @media (hover:hover) and (pointer:fine){
     #tableWrap .ptable .tcell[data-field]:focus{white-space:nowrap;}
   }
-  #tableWrap .ptable .tcell[data-desktop-draft][contenteditable="true"]:focus{
+  #tableWrap .ptable:not(.ro) .tcell[data-field][contenteditable="false"]:focus{white-space:nowrap;}
+  #tableWrap .ptable .tcell[data-field][contenteditable="true"]:focus{
     outline:none;box-shadow:inset 0 0 0 1px var(--accent);white-space:pre;text-overflow:clip;
   }
   #tableWrap .ptable td:has(> .tcell[data-expanded-editor][contenteditable="true"]){position:relative;overflow:visible;}
@@ -3082,7 +3083,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.04C";
+const APP_VERSION = "2026.12.04D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4935,7 +4936,7 @@ function caretEnd(el){ try{ const r=document.createRange(); r.selectNodeContents
 function caretStart(el){ try{ const r=document.createRange(); r.selectNodeContents(el); r.collapse(true); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} }
 function tCellIsEditing(cell){ return !!(cell && cell.classList && cell.classList.contains("tcell") && cell.dataset.field && cell.getAttribute("contenteditable") === "true"); }
 function sizeTableEditor(cell){
-  if (!tCellIsEditing(cell) || !cell.hasAttribute("data-desktop-draft")) return;
+  if (!tCellIsEditing(cell)) return;
   const td = cell.parentElement, viewport = td.closest(".tbody-wrap");
   if (!viewport) return;
   const rect = td.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
@@ -4956,21 +4957,22 @@ function sizeTableEditor(cell){
 let editorSizeFrame = 0;
 function queueEditorSize(){
   const active = document.activeElement;
-  if (editorSizeFrame || !tCellIsEditing(active) || !active.hasAttribute("data-desktop-draft")) return;
+  if (editorSizeFrame || !tCellIsEditing(active)) return;
   editorSizeFrame = requestAnimationFrame(()=>{editorSizeFrame=0;sizeTableEditor(document.activeElement);});
 }
 tableWrap.addEventListener("scroll",queueEditorSize,true);
 window.addEventListener("resize",queueEditorSize);
+window.visualViewport?.addEventListener("resize",queueEditorSize);
 // The scrollport can finish resizing after the window event or when its scrollbar appears.
 const editorBoundsObserver = new ResizeObserver(queueEditorSize);
 function watchEditorBounds(cell){
   editorBoundsObserver.disconnect();
-  if (!tCellIsEditing(cell) || !cell.hasAttribute("data-desktop-draft")) return;
+  if (!tCellIsEditing(cell)) return;
   editorBoundsObserver.observe(cell.closest(".tbody-wrap"));
   editorBoundsObserver.observe(cell.parentElement);
 }
 tableWrap.addEventListener("blur",event=>{
-  if (event.target.hasAttribute("data-desktop-draft")) editorBoundsObserver.disconnect();
+  if (tCellIsEditing(event.target)) editorBoundsObserver.disconnect();
 },true);
 function startTableTextDraft(cell){
   cell.toggleAttribute("data-desktop-draft",cell.closest("[data-quick-edit]") !== null || matchMedia("(hover:hover) and (pointer:fine)").matches);
@@ -4979,8 +4981,8 @@ function startTableTextDraft(cell){
 }
 function tableTextChanged(cell){
   clearTimeout(cell._saveT);
-  if (cell.hasAttribute("data-desktop-draft")) sizeTableEditor(cell);
-  else cell._saveT = setTimeout(()=>{if(cell.isConnected) tCommitCell(cell);},200);
+  sizeTableEditor(cell);
+  if (!cell.hasAttribute("data-desktop-draft")) cell._saveT = setTimeout(()=>{if(cell.isConnected) tCommitCell(cell);},200);
 }
 function tCellExitEdit(cell, opts){
   if (!tCellIsEditing(cell)) return;
@@ -4988,6 +4990,7 @@ function tCellExitEdit(cell, opts){
   clearTimeout(cell._saveT);
   editorBoundsObserver.disconnect();
   cell.setAttribute("contenteditable", "false");
+  cell.removeAttribute("data-expanded-editor");
   if (opts.commit === false) return;
   const run = () => {
     if (!cell.isConnected) return;
