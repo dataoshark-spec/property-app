@@ -2990,7 +2990,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03A";
+const APP_VERSION = "2026.12.03B";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12882,12 +12882,14 @@ track.className='mark-track';gutter.append(track);
 const touchView=matchMedia('(hover:none)');
 let recordList=null,records=new Map(),rowBody=null,rows=[];
 
-function isBlocked(){return viewMode!=='table'||!listView.classList.contains('active')||tselMode||window._saveBlocked||document.body.matches('.col-resizing,.picker-open')||!!document.querySelector('#columnTextDialog[open]')||window.isTableBusy?.()}
+function shouldHideGutter(){return viewMode!=='table'||!listView.classList.contains('active')||tselMode||window._saveBlocked||document.body.matches('.col-resizing,.picker-open')||window.isTableBusy?.()}
+// 欄位文字用原生模態視窗：標記留在遮罩後方，操作仍封鎖。
+function isBlocked(){return !!document.querySelector('#columnTextDialog[open]')||shouldHideGutter()}
 function styleIfChanged(el,key,value){if(el.style[key]!==value)el.style[key]=value}
 function layout(){
  frame=0;
  const scroll=table.querySelector('.tbody-wrap'),body=scroll?.querySelector('tbody');
- if(!body||isBlocked()||!scroll.clientHeight){gutter.hidden=true;return}
+ if(!body||shouldHideGutter()||!scroll.clientHeight){gutter.hidden=true;return}
  if(gutter.parentNode!==scroll)scroll.prepend(gutter);
  if(rowBody!==body){
    rowBody=body;resize.observe(body);
