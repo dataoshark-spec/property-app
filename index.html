@@ -877,6 +877,17 @@
     #catBg .category-rename{padding-inline:4px;}
     .cat-item .cat-del{width:30px;}
   }
+  @supports(grid-template-columns:subgrid){
+    .cat-list{display:grid;grid-template-columns:auto minmax(0,max-content) minmax(max-content,1fr) auto auto auto;
+      column-gap:10px;}
+    .cat-item{display:grid;grid-column:1/-1;grid-template-columns:subgrid;}
+    .cat-item .cat-color{max-width:none;margin-inline-end:0;}
+    .cat-item .cat-ink{width:62px;}
+    @media(max-width:400px){
+      .cat-list{column-gap:4px;}
+      .cat-item .cat-ink{width:55px;}
+    }
+  }
   @media(max-height:500px){
     #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body{padding-block:8px;}
     .cat-add{padding-top:8px;}
@@ -3071,7 +3082,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03P";
+const APP_VERSION = "2026.12.03Q";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
