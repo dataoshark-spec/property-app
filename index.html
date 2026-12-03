@@ -3083,7 +3083,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.04D";
+const APP_VERSION = "2026.12.04E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5179,14 +5179,15 @@ tableWrap.addEventListener("blur", e=>{
   if (c.classList && c.classList.contains("tcell") && c.dataset.field && tCellIsEditing(c)) tCellExitEdit(c);
 }, true);
 let _tCellTap = { cell: null, t: 0 };
+const tableTextTapSelector = '.tcell[data-field][contenteditable="false"]';
 function tCellEnterEdit(cell, x, y, opts){
   if (!cell) return;
   clearTimeout(cell._tSelDelay);
   tCellEdit(cell, x, y, opts);
 }
-// 類 Excel:單擊選取整格、雙擊進入文字編輯(手動偵測雙擊+dblclick 備援;第一下 preventDefault 會讓 detail>=2 失效)
-tableWrap.addEventListener("pointerdown", e => {
-  if (!editMode) return;
+// 單擊選取、雙擊編輯。觸控等表格確認沒有移動後才處理。
+function handleTableCellPress(e){
+  if (!editMode || tselMode) return;
   const cell = e.target.closest(".tcell[data-field]");
   if (!cell || e.button !== 0) return;
   const now = Date.now();
@@ -5200,9 +5201,16 @@ tableWrap.addEventListener("pointerdown", e => {
   if (tCellIsEditing(cell)) return;
   e.preventDefault();
   tCellSelect(cell);
+}
+tableWrap.addEventListener("pointerdown", e => {
+  if (e.pointerType === "touch"){
+    if (editMode && !tselMode && e.target.closest(tableTextTapSelector)) e.preventDefault();
+    return;
+  }
+  handleTableCellPress(e);
 }, true);
 tableWrap.addEventListener("dblclick", e => {
-  if (!editMode) return;
+  if (!editMode || tselMode || e.pointerType === "touch" || e.sourceCapabilities?.firesTouchEvents) return;
   const cell = e.target.closest(".tcell[data-field]");
   if (!cell) return;
   e.preventDefault();
@@ -7605,6 +7613,9 @@ function toggleTselRow(tr){
 // 瀏覽器可能把列線上的接觸派給附近的按鈕；只接受實際在同一顆按鈕內起落的觸控。
 const tableActionSelector = '.tchip, .more-links, button[data-act="del"], .gen-btn, .dup-btn, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close';
 let tableActionTouch = null;
+function tableActionAt(target){
+  return target.closest(tableActionSelector) || (editMode ? target.closest(tableTextTapSelector) : null);
+}
 function insideTableAction(button, point){
   if (!button || !button.isConnected) return false;
   const area = button.matches(".tcat-trigger") ? button.closest("td.tcat") : button;
@@ -7620,6 +7631,10 @@ document.addEventListener("pointerdown", e => {
     // 第二指即使落在表格外，也要中止第一指待判定的點按或長按。
     if (e.pointerType === "touch" && tableActionTouch){
       tableActionTouch.blocked = true;
+      if (tableActionTouch.text){
+        tableActionTouch.released = true;
+        _tCellTap.cell = null;
+      }
       if (_tdelLp.t) _tdelLpCancel();
     }
     return;
@@ -7632,12 +7647,15 @@ document.addEventListener("pointerdown", e => {
   const rowActionsVisible=actionCell && !actionCell.closest("tr.exp-open") &&
     (tableWrap.classList.contains("gen-open") || actionCell.closest("tr.row-actions-open") ||
      actionCell.closest("tr").matches(":has(.gen-btn:focus-visible,.dup-btn:focus-visible)"));
-  if (e.pointerType !== "touch" || tselMode || (!e.target.closest("td.tlinks, td.tdel, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close") && !rowActionsVisible)) return;
-  const button = e.target.closest(tableActionSelector);
+  if (e.pointerType !== "touch" || tselMode) return;
+  const button = tableActionAt(e.target);
+  const text = !!button?.matches(tableTextTapSelector);
+  if (!text && !rowActionsVisible && !e.target.closest("td.tlinks, td.tdel, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close")) return;
   const scroller = inCategoryMenu ? catmenu : e.target.closest(".tbody-wrap");
+  if (!scroller) return;
   // Preserve the touch target until the tap passes the same movement checks as other table actions.
   if(button?.matches(".tcat-trigger") && tCellIsEditing(document.activeElement))e.preventDefault();
-  tableActionTouch = {id:e.pointerId, button, x:e.clientX, y:e.clientY, scroller,
+  tableActionTouch = {id:e.pointerId, button, text, x:e.clientX, y:e.clientY, scroller,
     top:scroller.scrollTop, left:scroller.scrollLeft, blocked:!insideTableAction(button,e),
     moved:false, held:false, released:false};
 }, true);
@@ -7647,6 +7665,7 @@ function trackTableActionTouch(e){
   const dx = t.x - e.clientX, dy = t.y - e.clientY;
   if (!t.moved && Math.hypot(dx,dy) >= 3){
     t.moved = true;
+    if (t.text) _tCellTap.cell = null;
     if (_tdelLp.t) _tdelLpCancel();
   }
   if (e.type !== "pointerup") return;
@@ -7663,17 +7682,22 @@ function guardTableActionClick(e){
   // 真正的滑鼠按下會先清空 t；鍵盤或輔助操作的 click 沒有點擊次數。
   if (!t || e.detail === 0) return;
   tableActionTouch = null;
-  if (t.blocked || t.held || !t.released || e.target.closest(tableActionSelector) !== t.button){
+  if (t.blocked || t.held || !t.released || tableActionAt(e.target) !== t.button){
     e.preventDefault();
     e.stopImmediatePropagation();
     if (t.held) _tselSwallow = false;
+    if (t.text) _tCellTap.cell = null;
+  } else if (t.text){
+    handleTableCellPress(e);
   }
 }
 for (const surface of [tableWrap, catmenu]){
   surface.addEventListener("pointermove", trackTableActionTouch, true);
   surface.addEventListener("pointerup", trackTableActionTouch, true);
   surface.addEventListener("pointercancel", e => {
-    if (tableActionTouch?.id === e.pointerId) tableActionTouch.blocked = true;
+    if (tableActionTouch?.id !== e.pointerId) return;
+    tableActionTouch.blocked = true;
+    if (tableActionTouch.text) _tCellTap.cell = null;
   }, true);
   surface.addEventListener("click", guardTableActionClick, true);
 }
