@@ -225,7 +225,7 @@
   /* 深色底(全部／選中類別):白邊要夠亮,外加主題色柔光才看得出焦點 */
   .tab.active:focus-visible{background:var(--ink);color:#fff;border-color:transparent;
     box-shadow:inset 0 0 0 2px #fff,0 0 0 3px rgba(15,122,95,.42);}
-  .cat-tab.active:focus-visible{background:var(--tc);color:var(--tctext,#fff);border-color:transparent;
+  .cat-tab.active:focus-visible{background:var(--tc);color:var(--tctext,#fff);border-color:var(--tc-edge,transparent);
     box-shadow:inset 0 0 0 2px #fff,0 0 0 3px color-mix(in srgb, var(--tc) 55%, transparent);}
   .cat-btn:focus-visible{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28);box-shadow:var(--focus-ring-inset-on-dark);}
   .cat-btn:focus-visible .arrow{opacity:0;transform:none;width:0;margin:0;overflow:hidden;}
@@ -516,8 +516,8 @@
   .tab:hover{border-color:var(--border-2);}
   .tab.active{background:var(--ink);color:#fff;border-color:var(--ink);}
   /* 類別篩選膠囊:未選純文字、選中=類別色實心+自適應字;「全部」維持中性 */
-  .cat-tab.active{background:var(--tc);color:var(--tctext,#fff);border-color:var(--tc);}
-  [data-theme="dark"] .cat-tab.active{background:var(--tc);color:var(--tctext,#fff);border-color:var(--tc);}
+  .cat-tab.active{background:var(--tc);color:var(--tctext,#fff);border-color:var(--tc-edge,var(--tc));}
+  [data-theme="dark"] .cat-tab.active{background:var(--tc);color:var(--tctext,#fff);border-color:var(--tc-edge,var(--tc));}
 
   .cards{padding:14px 18px 40px;display:flex;flex-direction:column;gap:14px;}
 
@@ -826,7 +826,7 @@
   .cat-item.dragging{transition:none;background:var(--card);border-color:var(--border-2);position:relative;z-index:5;
     box-shadow:0 10px 24px rgba(22,34,42,.16);}
   .cat-item .cat-color{flex:0 1 auto;min-width:0;max-width:96px;margin-inline-end:auto;
-    background:var(--tc);color:var(--tctext);border-color:var(--tc);transition:none;}
+    background:var(--tc);color:var(--tctext);border-color:var(--tc-edge,var(--tc));transition:none;}
   .cat-item .cat-name{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
   .cat-ink.cselect-btn{flex:0 0 62px;height:34px;padding:0 7px;gap:4px;border-radius:8px;font-size:.78rem;color:var(--ink-soft);}
   .cat-ink .cselect-chev{width:6px;height:3px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
@@ -3071,7 +3071,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03O";
+const APP_VERSION = "2026.12.03P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3218,7 +3218,8 @@ function categoryButtonInk(fill,mode){
 }
 function categoryButtonStyle(cat,color=cat.color){
   const fill=categoryButtonFill(color);
-  return "--tc:"+fill+";--tctext:"+categoryButtonInk(fill,cat.ink);
+  const whiteEdge=/^#(?:fff|ffffff)$/i.test(fill)?";--tc-edge:#8A939C":"";
+  return "--tc:"+fill+";--tctext:"+categoryButtonInk(fill,cat.ink)+whiteEdge;
 }
 function normalizeName(name){
   let s = String(name == null ? "" : name).toUpperCase();
