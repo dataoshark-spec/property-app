@@ -1928,7 +1928,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <div class="cselect sortsel" id="sortSel">
           <button type="button" class="cselect-btn" id="sortBtn" aria-haspopup="listbox" aria-expanded="false">
             <span class="sort-ic">⇅</span>
-            <span class="cselect-txt" id="sortTxt">－預設順序－</span>
+            <span class="cselect-txt" id="sortTxt">到期日 遠→近</span>
             <span class="cselect-chev">▾</span>
           </button>
           <div class="cselect-menu" id="sortMenu" role="listbox"></div>
@@ -2469,12 +2469,17 @@ function trackSlotSettings(next,previous,previousTime,now){
  }
  next.linkSlotMeta={order:slotOrderChanged(before,next.linkSlots)?now:(previous.linkSlotMeta?.order??previousTime),fields};
 }
+const DEFAULT_SORT="due_desc";
+function normalizeSort(value){
+ return ["price_desc","price_asc","due_asc","due_desc"].includes(value)?value:DEFAULT_SORT;
+}
 function settings(value){
  if(!obj(value)) fail("設定格式不正確");
  const s={};
- for(const [key,allowed] of [["theme",["light","dark"]],["density",["normal","compact"]],["sort",["default","price_desc","price_asc","due_asc","due_desc"]]]){
+ for(const [key,allowed] of [["theme",["light","dark"]],["density",["normal","compact"]]]){
   if(value[key]!=null){if(!allowed.includes(value[key])) fail("設定 "+key+" 不正確");s[key]=value[key];}
  }
+ if(own(value,"sort"))s.sort=normalizeSort(value.sort);
  if(value.expfocus!=null){if(typeof value.expfocus!=="boolean") fail("聚焦設定不正確");s.expfocus=value.expfocus;}
  if(value.colw!=null){
   if(!obj(value.colw)) fail("欄寬設定不正確");s.colw={};
@@ -2978,7 +2983,7 @@ function createStore(storage){
  return {load,commit,readLatest,acknowledge,compact,rawBackup,get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
 }
 
-const api={KEY,FIELDS,naturalOrder,UNKNOWN_DUE,dueValue,setDueValue,recordFields,linkSlots,rebaseLinkSlots,price,floorBound,floorInfo,floorRange,matchesFloorRange,fontSize,noteOrder,draftValues,mergeDraft,deleteStamp,record,records,categories,settings,validateState,backup,fieldMerge,track,merge,restore,mainFrom,stateFromMain,createStore,clone,defaults,ready:false};
+const api={KEY,FIELDS,naturalOrder,UNKNOWN_DUE,DEFAULT_SORT,normalizeSort,dueValue,setDueValue,recordFields,linkSlots,rebaseLinkSlots,price,floorBound,floorInfo,floorRange,matchesFloorRange,fontSize,noteOrder,draftValues,mergeDraft,deleteStamp,record,records,categories,settings,validateState,backup,fieldMerge,track,merge,restore,mainFrom,stateFromMain,createStore,clone,defaults,ready:false};
 if(typeof module==="object"&&module.exports) module.exports=api;
 root.PropertyCore=api;
 if(!root.document) return;
@@ -3052,8 +3057,8 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03K";
-const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
+const APP_VERSION = "2026.12.03L";
+const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
 const layoutText = g => ({"322":"3房2廳2衛","221":"2房2廳1衛","3改2/22":"3改2房2廳2衛"}[g]) || (g==="開放"?"開放空間":g||"");
@@ -3421,13 +3426,12 @@ let needOrderBusy=false;
 let closeNeedOrderUI=()=>{};
 let openNeedId = null;  // 目前展開「備註」的列 id(同上,trowHTML 讀它決定 exp-open,必須前置宣告避免 TDZ)
 const SORTS = [
-  {key:"default",    label:"－預設順序－"},
   {key:"price_desc", label:"售價額 高→低"},
   {key:"price_asc",  label:"售價額 低→高"},
   {key:"due_asc",    label:"到期日 近→遠"},
   {key:"due_desc",   label:"到期日 遠→近"},
 ];
-function loadSort(){ if (storageOK){ try { return localStorage.getItem("property_app_sort_v1") || "default"; } catch (e) {} } return "default"; }
+function loadSort(){ if (storageOK){ try { return normalizeSort(localStorage.getItem("property_app_sort_v1")); } catch (e) {} } return DEFAULT_SORT; }
 function saveSort(){ if (storageOK){ try { localStorage.setItem("property_app_sort_v1", currentSort); } catch (e) {} } }
 let currentSort = loadSort();
 // BEGIN WINDOWS FILENAME SORT
@@ -6409,12 +6413,19 @@ function renderSortOptions(){
       <span class="nm">${s.label}</span>
       <span class="chk">✓</span>
     </button>`).join("");
-  sortMenu.querySelectorAll(".cselect-opt").forEach(o => o.classList.toggle("sel", o.dataset.key === currentSort));
+  reflectSortChoice();
+}
+function reflectSortChoice(){
+  sortTxt.textContent = SORTS.find(s => s.key === currentSort).label;
+  sortMenu.querySelectorAll(".cselect-opt").forEach(o=>{
+    const selected=o.dataset.key===currentSort;
+    o.classList.toggle("sel",selected);
+    o.setAttribute("aria-selected",String(selected));
+  });
 }
 function setSort(key){
-  currentSort = SORTS.some(s => s.key === key) ? key : "default";
-  sortTxt.textContent = (SORTS.find(s => s.key === currentSort) || SORTS[0]).label;
-  sortMenu.querySelectorAll(".cselect-opt").forEach(o => o.classList.toggle("sel", o.dataset.key === currentSort));
+  currentSort = normalizeSort(key);
+  reflectSortChoice();
   saveSort();
   applyFilter("sort");
   onLocalChange("settings");
@@ -6425,7 +6436,6 @@ sortBtn.addEventListener("click", e => { e.stopPropagation(); sortSel.classList.
 sortMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ setSort(o.dataset.key); closeSortSel(); } });
 document.addEventListener("click", e => { if (!sortSel.contains(e.target)) closeSortSel(); });
 renderSortOptions();
-sortTxt.textContent = (SORTS.find(s => s.key === currentSort) || SORTS[0]).label;
 
 // ---- Toast + confirm dialog (native alert/confirm are blocked in the sandbox) ----
 const toastEl = document.getElementById("toast");
@@ -9921,7 +9931,7 @@ function applyBackup(parsed){
   if(typeof hideNeedHover==="function") hideNeedHover();
   items=next.items;cats=next.cats;deleted=next.deleted;window._resetAt=next.resetAt;
   window.__catsTs=next.catsTs;window.__settingsTs=next.settingsTs;
-  applySettings(next.settings);resetListFilters();visiblePreferences=PropertyCore.clone(collectSettings());
+  applySettings(next.settings,DEFAULT_SORT);resetListFilters();visiblePreferences=PropertyCore.clone(collectSettings());
   renderCover();renderTabs();renderCatOptions();applyFilter();
   onLocalChange("data");toast("已匯入 "+items.length+" 筆物件");
   return true;
@@ -10267,7 +10277,7 @@ function collectSettings(){
   const fs = serializeColFilterState();
   return { density: density, sort: currentSort, theme: theme, colw: colW, fltorder: ensureFltOrder(), expfocus: expFocus, colFilter: fs.colFilter, fltP: fs.fltP, fltF:fs.fltF, ...PropertyCore.clone(linkPreferences) };
 }
-function applySettings(s){
+function applySettings(s,missingSort=currentSort){
   if (!s || typeof s !== "object") return;
   s=PropertyCore.settings(s);
   linkPreferences=platformSettings(s);
@@ -10277,10 +10287,9 @@ function applySettings(s){
     density = s.density; saveDensity();
     if (cardsEl) cardsEl.classList.toggle("compact", density === "compact");
   }
-  if (typeof s.sort === "string" && SORTS.some(x => x.key === s.sort)){
-    currentSort = s.sort; saveSort();
-    if (typeof sortTxt !== "undefined" && sortTxt) sortTxt.textContent = (SORTS.find(x => x.key === currentSort) || SORTS[0]).label;
-  }
+  currentSort = normalizeSort(s.sort??missingSort);
+  reflectSortChoice();
+  saveSort();
   // s.dueDays:舊版備份檔可能仍帶此欄位,一律忽略(到期提醒已固定 7 天)
   if (s.theme === "dark" || s.theme === "light"){
     theme = s.theme; saveTheme(); applyTheme();
@@ -10291,6 +10300,7 @@ function applySettings(s){
   if (s.colFilter || s.fltP || s.fltF){ applyColFilterState(s); saveColFilterState(); }
   applyFilter();
 }
+// Older installs may only have the separate local sort preference.
 applySettings(PropertyCore.local().current.settings);
 visiblePreferences=PropertyCore.clone(collectSettings());
 // ===== 外觀主題設定結束 =====
