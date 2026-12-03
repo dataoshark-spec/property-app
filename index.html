@@ -805,9 +805,10 @@
     padding:calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));}
   #catBg > .modal{max-width:480px;height:auto;max-height:100%;padding-bottom:0;border-radius:20px;}
   #catBg .modal-head,#catBg .modal-foot{flex:none;}
-  #catBg .cat-manager-heading{display:flex;align-items:center;gap:4px;flex:1;min-width:0;}
-  #catBg .cat-manager-heading h2{flex:none;}
-  #catHelpPop{width:340px;overflow-wrap:anywhere;}
+  .cat-manager-notes{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 6px;flex:1;min-width:0;
+    color:var(--ink-soft);font-size:12px;line-height:18px;font-weight:400;overflow-wrap:anywhere;}
+  .cat-manager-notes dt{font-weight:600;white-space:nowrap;}
+  #catDone{flex:none;white-space:nowrap;}
   #catBg .modal-body{flex:0 1 auto;min-height:0;overscroll-behavior:contain;}
   #catBg button,.category-change-dialog button{touch-action:manipulation;}
   .cat-add{flex:none;display:flex;gap:10px;padding:14px 20px 0;}
@@ -2097,10 +2098,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
   <div class="modal-bg" id="catBg" role="dialog" aria-modal="true" aria-labelledby="catManagerTitle">
     <div class="modal">
       <div class="modal-head">
-        <div class="cat-manager-heading">
-          <h2 id="catManagerTitle">管理類別</h2>
-          <button type="button" class="search-help-btn" id="catHelpBtn" aria-label="類別管理說明" aria-expanded="false" aria-controls="catHelpPop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.5" r=".75" fill="currentColor" stroke="none"/></svg></button>
-        </div>
+        <h2 id="catManagerTitle">管理類別</h2>
         <button class="x" id="catCloseX" aria-label="關閉">✕</button>
       </div>
       <div class="cat-add">
@@ -2111,13 +2109,12 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <div class="cat-list" id="catList"></div>
       </div>
       <div class="modal-foot">
-        <span class="spacer"></span>
+        <dl class="cat-manager-notes">
+          <dt>排序</dt><dd>拖曳可調整篩選按鈕順序</dd>
+          <dt>顏色</dt><dd>設定表格中類別的外框顏色</dd>
+        </dl>
         <button class="btn-primary" id="catDone">完成</button>
       </div>
-    </div>
-    <div class="search-help-pop" id="catHelpPop" role="region" aria-label="類別管理說明" hidden>
-      <p><strong>排序：</strong>拖曳類別，可調整上方類別篩選按鈕的順序。</p>
-      <p><strong>顏色：</strong>色塊決定表格中該類別的外框顏色。</p>
     </div>
   </div>
 
@@ -3051,7 +3048,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03G";
+const APP_VERSION = "2026.12.03H";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6659,7 +6656,6 @@ document.addEventListener("keydown", e => {
   if (isOn("linkpop","show")){ e.preventDefault(); finishLinkEditor(false); return; }          // 連結編輯框(只關面板,不收合備註展開)
   /* search-help:start */ if (!searchHelpPop.hidden){ e.preventDefault(); closeSearchHelp(); searchHelpBtn.focus(); return; } /* search-help:end */
   if (palettePop && palettePop.classList.contains("open")){ if (typeof closePalette === "function") closePalette(); return; }
-  if (!catHelpPop.hidden){ e.preventDefault(); catHelpBtn.focus({preventScroll:true}); closeCategoryHelp(); return; }
   if (typeof tselMode !== "undefined" && tselMode){ exitTselMode(); return; }         // 表格批次選取(Esc=取消)
   if (typeof selectMode !== "undefined" && selectMode){ exitSelectMode(); return; }   // 卡片多選(Esc=取消)
   if (typeof openNeedId !== "undefined" && openNeedId && viewMode === "table" && listView.classList.contains("active")){ closeNeedExp(); return; }   // 備註展開(Esc=收合,排最後)
@@ -10340,64 +10336,6 @@ visiblePreferences=PropertyCore.clone(collectSettings());
 const catBg = document.getElementById("catBg");
 const catListEl = document.getElementById("catList");
 const catNewEl = document.getElementById("catNew");
-const catHelpBtn = document.getElementById("catHelpBtn");
-const catHelpPop = document.getElementById("catHelpPop");
-let catHelpTimer, catHelpPinned=false;
-
-function positionCategoryHelp(){
-  if(catHelpPop.hidden)return;
-  const viewport=window.visualViewport,edge=12,gap=6;
-  const leftEdge=(viewport?.offsetLeft||0)+edge,topEdge=(viewport?.offsetTop||0)+edge;
-  const width=viewport?.width??innerWidth,height=viewport?.height??innerHeight;
-  const rightEdge=leftEdge+width-edge*2,bottomEdge=topEdge+height-edge*2;
-  catHelpPop.style.maxWidth=Math.max(0,width-edge*2)+"px";
-  catHelpPop.style.maxHeight=Math.max(0,height-edge*2)+"px";
-  const anchor=catHelpBtn.getBoundingClientRect(),pop=catHelpPop.getBoundingClientRect();
-  const left=Math.max(leftEdge,Math.min(anchor.left,rightEdge-pop.width));
-  const below=anchor.bottom+gap;
-  const top=below+pop.height<=bottomEdge?below:Math.max(topEdge,anchor.top-gap-pop.height);
-  catHelpPop.style.left=left+"px";
-  catHelpPop.style.top=top+"px";
-}
-function openCategoryHelp(pinned=false){
-  clearTimeout(catHelpTimer);
-  catHelpPinned=catHelpPinned||pinned;
-  catHelpPop.hidden=false;
-  catHelpBtn.setAttribute("aria-expanded","true");
-  catHelpBtn.setAttribute("aria-describedby",catHelpPop.id);
-  positionCategoryHelp();
-}
-function closeCategoryHelp(){
-  clearTimeout(catHelpTimer);
-  catHelpPinned=false;
-  catHelpPop.hidden=true;
-  catHelpBtn.setAttribute("aria-expanded","false");
-  catHelpBtn.removeAttribute("aria-describedby");
-}
-function scheduleCategoryHelpClose(){
-  clearTimeout(catHelpTimer);
-  catHelpTimer=setTimeout(()=>{
-    if(!catHelpPinned && !catHelpBtn.matches(":hover,:focus-visible") && !catHelpPop.matches(":hover"))closeCategoryHelp();
-  },120);
-}
-catHelpBtn.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")openCategoryHelp();});
-catHelpBtn.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")scheduleCategoryHelpClose();});
-catHelpPop.addEventListener("pointerenter",()=>clearTimeout(catHelpTimer));
-catHelpPop.addEventListener("pointerleave",scheduleCategoryHelpClose);
-catHelpBtn.addEventListener("focus",()=>{if(catHelpBtn.matches(":focus-visible"))openCategoryHelp();});
-catHelpBtn.addEventListener("blur",()=>{
-  catHelpPinned=false;
-  scheduleCategoryHelpClose();
-});
-catHelpBtn.addEventListener("click",()=>{
-  if(catHelpPop.hidden)openCategoryHelp(true);
-  else closeCategoryHelp();
-});
-catBg.addEventListener("pointerdown",e=>{
-  if(!catHelpPop.hidden && !catHelpBtn.contains(e.target) && !catHelpPop.contains(e.target))closeCategoryHelp();
-},true);
-catListEl.parentElement.addEventListener("scroll",closeCategoryHelp,{passive:true});
-window.addEventListener("resize",positionCategoryHelp);
 
 function renderCatList(){
   catListEl.innerHTML = cats.map(c => `
@@ -10420,7 +10358,6 @@ function sizeCatManager(){
     catBg.style.setProperty("--cat-viewport-top",viewport.offsetTop+"px");
     catBg.style.setProperty("--cat-viewport-height",viewport.height+"px");
   }
-  positionCategoryHelp();
 }
 window.visualViewport?.addEventListener("resize",sizeCatManager);
 window.visualViewport?.addEventListener("scroll",sizeCatManager);
@@ -10433,7 +10370,7 @@ function openCatManager(){
   catListEl.parentElement.scrollTop=0;
   document.getElementById("catCloseX").focus({preventScroll:true});
 }
-function closeCatManager(){ closeCategoryHelp(); closePalette(); catBg.classList.remove("open"); unlockOverlay(); applyPendingMergeIfAny(); }
+function closeCatManager(){ closePalette(); catBg.classList.remove("open"); unlockOverlay(); applyPendingMergeIfAny(); }
 
 function openCategoryDelete(oldKey,anchor){
   const snapshot=readCategoryChange(oldKey);
