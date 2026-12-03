@@ -825,11 +825,10 @@
   .cat-item .cat-drag:active{cursor:grabbing;}
   .cat-item.dragging{transition:none;background:var(--card);border-color:var(--border-2);position:relative;z-index:5;
     box-shadow:0 10px 24px rgba(22,34,42,.16);}
-  .cat-appearance{display:grid;grid-template-columns:minmax(0,96px) 62px;align-items:center;gap:8px;flex:1;min-width:0;}
-  .cat-item .cat-color{width:max-content;max-width:100%;min-width:0;justify-self:start;
+  .cat-item .cat-color{flex:0 1 auto;min-width:0;max-width:96px;margin-inline-end:auto;
     background:var(--tc);color:var(--tctext);border-color:var(--tc);transition:none;}
   .cat-item .cat-name{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
-  .cat-ink.cselect-btn{height:34px;padding:0 7px;gap:4px;border-radius:8px;font-size:.78rem;color:var(--ink-soft);}
+  .cat-ink.cselect-btn{flex:0 0 62px;height:34px;padding:0 7px;gap:4px;border-radius:8px;font-size:.78rem;color:var(--ink-soft);}
   .cat-ink .cselect-chev{width:6px;height:3px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
   .cat-ink[aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint);}
   .cat-ink[aria-expanded=true] .cselect-chev{transform:rotate(180deg);}
@@ -872,8 +871,8 @@
     #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body,.cat-add{padding-inline:12px;}
     .cat-item{gap:4px;padding-inline:6px;}
     .cat-item .cat-drag{width:16px;}
-    .cat-appearance{grid-template-columns:minmax(0,82px) 55px;gap:4px;}
-    .cat-item .cat-color{padding-inline:clamp(4px,calc(20vw - 55px),16px);}
+    .cat-ink.cselect-btn{flex-basis:55px;}
+    .cat-item .cat-color{max-width:82px;padding-inline:clamp(4px,calc(20vw - 55px),16px);}
     .cat-item .cat-count{min-width:0;}
     #catBg .category-rename{padding-inline:4px;}
     .cat-item .cat-del{width:30px;}
@@ -3072,7 +3071,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03N";
+const APP_VERSION = "2026.12.03O";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10403,11 +10402,9 @@ function renderCatList(){
   catListEl.innerHTML = cats.map(c => `
     <div class="cat-item" data-key="${esc(c.key)}">
       <span class="cat-drag" aria-label="拖曳排序" title="拖曳排序"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="4" r="1.25"/><circle cx="10" cy="4" r="1.25"/><circle cx="6" cy="8" r="1.25"/><circle cx="10" cy="8" r="1.25"/><circle cx="6" cy="12" r="1.25"/><circle cx="10" cy="12" r="1.25"/></g></svg></span>
-      <div class="cat-appearance">
-        <button type="button" class="tab cat-color" data-color="${c.color}" style="${categoryButtonStyle(c)}" aria-label="選擇「${esc(c.key)}」底色" title="${esc(c.key)}"><span class="cat-name">${esc(c.key)}</span></button>
-        <button type="button" class="cselect-btn cat-ink" data-ink="${c.ink||'auto'}" aria-label="「${esc(c.key)}」字色" aria-haspopup="listbox" aria-controls="catInkMenu" aria-expanded="false"><span class="cselect-txt">${CAT_INK_LABELS[c.ink||'auto']}</span><span class="cselect-chev" aria-hidden="true"></span></button>
-      </div>
+      <button type="button" class="tab cat-color" data-color="${c.color}" style="${categoryButtonStyle(c)}" aria-label="選擇「${esc(c.key)}」底色" title="${esc(c.key)}"><span class="cat-name">${esc(c.key)}</span></button>
       <span class="cat-count">${catCount(c.key)} 筆</span>
+      <button type="button" class="cselect-btn cat-ink" data-ink="${c.ink||'auto'}" aria-label="「${esc(c.key)}」字色" aria-haspopup="listbox" aria-controls="catInkMenu" aria-expanded="false"><span class="cselect-txt">${CAT_INK_LABELS[c.ink||'auto']}</span><span class="cselect-chev" aria-hidden="true"></span></button>
       ${categoryRenameButton(c.key)}
       <button type="button" class="cat-del" aria-label="刪除類別「${esc(c.key)}」">${ICON_TRASH}</button>
     </div>`).join("");
