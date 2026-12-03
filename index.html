@@ -825,15 +825,19 @@
   .cat-item .cat-drag:active{cursor:grabbing;}
   .cat-item.dragging{transition:none;background:var(--card);border-color:var(--border-2);position:relative;z-index:5;
     box-shadow:0 10px 24px rgba(22,34,42,.16);}
-  .cat-item .cat-color{flex:1;min-width:0;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:999px;
-    background:var(--tc);color:var(--tctext);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;}
-  .cat-item .cat-name{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
-  .cat-ink-wrap{position:relative;flex:none;width:62px;}
-  .cat-ink-wrap::after{content:"";position:absolute;right:7px;top:50%;width:5px;height:5px;
-    border:solid var(--ink-soft);border-width:0 1px 1px 0;transform:translateY(-75%) rotate(45deg);pointer-events:none;}
-  .cat-item .cat-ink{appearance:none;width:100%;height:34px;padding:0 15px 0 6px;border:1px solid var(--line);border-radius:8px;
-    background:var(--card);color:var(--ink);font:inherit;font-size:.78rem;cursor:pointer;}
-  .cat-ink:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .cat-appearance{display:grid;grid-template-columns:minmax(0,96px) 62px;align-items:center;gap:8px;flex:1;min-width:0;}
+  .cat-item .cat-color{width:max-content;max-width:100%;min-width:0;justify-self:start;
+    background:var(--tc);color:var(--tctext);border-color:var(--tc);transition:none;}
+  .cat-item .cat-name{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  .cat-ink.cselect-btn{height:34px;padding:0 7px;gap:4px;border-radius:8px;font-size:.78rem;color:var(--ink-soft);}
+  .cat-ink .cselect-chev{width:6px;height:3px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
+  .cat-ink[aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint);}
+  .cat-ink[aria-expanded=true] .cselect-chev{transform:rotate(180deg);}
+  #catInkMenu{position:fixed;inset:auto;width:120px;min-width:0;overflow:auto;overscroll-behavior:contain;padding:4px;}
+  #catInkMenu:not([hidden]){display:flex;}
+  #catInkMenu .cselect-opt{flex:none;min-height:36px;padding:7px 8px;border:1px solid transparent;font-size:.82rem;color:var(--ink-soft);}
+  #catInkMenu .cselect-opt.sel{background:var(--surface-2);border-color:var(--border-2);color:var(--ink);}
+  #catInkMenu .cselect-opt:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
   /* 類別調色:進階調色盤(色域拖曳 + 色相/深淺滑桿(%) + 顏色編號 + 快選色票) */
   .palette-pop{position:fixed;z-index:340;display:none;width:280px;padding:14px;
     background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(15,30,40,.26);}
@@ -868,11 +872,11 @@
     #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body,.cat-add{padding-inline:12px;}
     .cat-item{gap:4px;padding-inline:6px;}
     .cat-item .cat-drag{width:16px;}
-    .cat-item .cat-color{padding-inline:4px;}
+    .cat-appearance{grid-template-columns:minmax(0,82px) 55px;gap:4px;}
+    .cat-item .cat-color{padding-inline:clamp(4px,calc(20vw - 55px),16px);}
     .cat-item .cat-count{min-width:0;}
     #catBg .category-rename{padding-inline:4px;}
     .cat-item .cat-del{width:30px;}
-    .cat-ink-wrap{width:55px;}
   }
   @media(max-height:500px){
     #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body{padding-block:8px;}
@@ -2128,6 +2132,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <button class="btn-primary" id="catDone">完成</button>
       </div>
     </div>
+    <div class="cselect-menu" id="catInkMenu" role="listbox" hidden></div>
   </div>
 
   <!-- ===== 到期日日曆(卡片表單 / 表格編輯模式 共用) ===== -->
@@ -3067,7 +3072,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03M";
+const APP_VERSION = "2026.12.03N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6660,6 +6665,7 @@ window.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
   if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open]"))return;
+  if(catInkAnchor)closeCatInkMenu(true);
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && tabModeToggleAllowed()){
     e.preventDefault();
@@ -6676,6 +6682,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Tab") return;   // Tab 已由 capture 階段 trapFocusKey 處理
   if (e.key !== "Escape" || document.getElementById("mark-color-dialog")?.open) return;
   if (document.getElementById("dataSafetyPanel")){ e.preventDefault(); return; }
+  if(catInkAnchor){e.preventDefault();closeCatInkMenu(true);return;}
   const ib = document.getElementById("installBar");
   if (ib && ib.classList.contains("show")){ ib.classList.remove("show"); try { localStorage.setItem("property_app_install_dismiss_v1", "1"); } catch(err){} return; }
   const isOn = (id, cls) => { const el = document.getElementById(id); return el && el.classList.contains(cls); };
@@ -10374,6 +10381,9 @@ const catBg = document.getElementById("catBg");
 const catListEl = document.getElementById("catList");
 const catNewEl = document.getElementById("catNew");
 const catNewClear = document.getElementById("catNewClear");
+const catInkMenu = document.getElementById("catInkMenu");
+const CAT_INK_LABELS={auto:"自動",black:"黑字",white:"白字"};
+let catInkAnchor=null;
 
 function updateCatNewClear(){
   catNewClear.classList.toggle("show",catNewEl.value!=="");
@@ -10389,20 +10399,80 @@ catNewClear.addEventListener("click",()=>{
 });
 
 function renderCatList(){
+  closeCatInkMenu();
   catListEl.innerHTML = cats.map(c => `
     <div class="cat-item" data-key="${esc(c.key)}">
       <span class="cat-drag" aria-label="拖曳排序" title="拖曳排序"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="4" r="1.25"/><circle cx="10" cy="4" r="1.25"/><circle cx="6" cy="8" r="1.25"/><circle cx="10" cy="8" r="1.25"/><circle cx="6" cy="12" r="1.25"/><circle cx="10" cy="12" r="1.25"/></g></svg></span>
-      <button type="button" class="cat-color" data-color="${c.color}" style="${categoryButtonStyle(c)}" aria-label="選擇「${esc(c.key)}」底色" title="${esc(c.key)}"><span class="cat-name">${esc(c.key)}</span></button>
-      <span class="cat-ink-wrap"><select class="cat-ink" aria-label="「${esc(c.key)}」字色">
-        <option value="auto"${!c.ink?' selected':''}>自動</option>
-        <option value="black"${c.ink==='black'?' selected':''}>黑字</option>
-        <option value="white"${c.ink==='white'?' selected':''}>白字</option>
-      </select></span>
+      <div class="cat-appearance">
+        <button type="button" class="tab cat-color" data-color="${c.color}" style="${categoryButtonStyle(c)}" aria-label="選擇「${esc(c.key)}」底色" title="${esc(c.key)}"><span class="cat-name">${esc(c.key)}</span></button>
+        <button type="button" class="cselect-btn cat-ink" data-ink="${c.ink||'auto'}" aria-label="「${esc(c.key)}」字色" aria-haspopup="listbox" aria-controls="catInkMenu" aria-expanded="false"><span class="cselect-txt">${CAT_INK_LABELS[c.ink||'auto']}</span><span class="cselect-chev" aria-hidden="true"></span></button>
+      </div>
       <span class="cat-count">${catCount(c.key)} 筆</span>
       ${categoryRenameButton(c.key)}
       <button type="button" class="cat-del" aria-label="刪除類別「${esc(c.key)}」">${ICON_TRASH}</button>
     </div>`).join("");
 }
+function positionCatInkMenu(){
+  if(!catInkAnchor)return;
+  const anchor=catInkAnchor.getBoundingClientRect(),list=catListEl.parentElement.getBoundingClientRect();
+  if(!catInkAnchor.isConnected || anchor.bottom<=list.top || anchor.top>=list.bottom){closeCatInkMenu();return;}
+  const viewport=window.visualViewport,edge=8,gap=5;
+  const left=(viewport?.offsetLeft||0)+edge,top=(viewport?.offsetTop||0)+edge;
+  const right=left+(viewport?.width??innerWidth)-edge*2,bottom=top+(viewport?.height??innerHeight)-edge*2;
+  catInkMenu.style.maxWidth=Math.max(0,right-left)+"px";
+  catInkMenu.style.maxHeight="";
+  const below=bottom-anchor.bottom-gap,above=anchor.top-top-gap;
+  const opensUp=catInkMenu.offsetHeight>below && above>below;
+  catInkMenu.style.maxHeight=Math.max(0,opensUp?above:below)+"px";
+  catInkMenu.style.left=Math.max(left,Math.min(anchor.left,right-catInkMenu.offsetWidth))+"px";
+  catInkMenu.style.top=(opensUp?anchor.top-gap-catInkMenu.offsetHeight:anchor.bottom+gap)+"px";
+}
+function closeCatInkMenu(restoreFocus=false){
+  const anchor=catInkAnchor;
+  if(!anchor)return;
+  catInkAnchor=null;
+  catInkMenu.hidden=true;
+  anchor.setAttribute("aria-expanded","false");
+  if(restoreFocus && anchor.isConnected)anchor.focus({preventScroll:true});
+}
+function openCatInkMenu(anchor){
+  closeCatInkMenu();
+  closePalette();
+  catInkAnchor=anchor;
+  const current=anchor.dataset.ink;
+  catInkMenu.innerHTML=Object.entries(CAT_INK_LABELS).map(([mode,label])=>`
+    <button type="button" class="cselect-opt${mode===current?' sel':''}" data-mode="${mode}" role="option" aria-selected="${mode===current}" tabindex="-1"><span class="nm">${label}</span><span class="chk" aria-hidden="true">✓</span></button>`).join("");
+  catInkMenu.setAttribute("aria-label",anchor.getAttribute("aria-label"));
+  anchor.setAttribute("aria-expanded","true");
+  catInkMenu.hidden=false;
+  positionCatInkMenu();
+  if(catInkAnchor)catInkMenu.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
+}
+catInkMenu.addEventListener("keydown",e=>{
+  const keys=["ArrowDown","ArrowUp","Home","End"];
+  if(!keys.includes(e.key))return;
+  e.preventDefault();
+  const options=Array.from(catInkMenu.children),index=options.indexOf(document.activeElement);
+  const next=e.key==="Home"?0:e.key==="End"?options.length-1:Math.max(0,Math.min(options.length-1,index+(e.key==="ArrowDown"?1:-1)));
+  options[next].focus();
+});
+catInkMenu.addEventListener("click",e=>{
+  const option=e.target.closest("[data-mode]"),anchor=catInkAnchor;
+  if(!option||!anchor)return;
+  const row=anchor.closest(".cat-item"),key=row.dataset.key;
+  const current=cats.find(c=>c.key===key),mode=option.dataset.mode;
+  closeCatInkMenu(true);
+  if(!current || !Object.hasOwn(CAT_INK_LABELS,mode) || (current.ink||"auto")===mode)return;
+  const saved=saveCategoryAppearance(key,{ink:mode});
+  if(!saved)return;
+  anchor.dataset.ink=saved.ink||"auto";
+  anchor.querySelector(".cselect-txt").textContent=CAT_INK_LABELS[anchor.dataset.ink];
+  paintCategoryPreview(row.querySelector(".cat-color"),saved);
+});
+catBg.addEventListener("pointerdown",e=>{
+  if(catInkAnchor && !catInkAnchor.contains(e.target) && !catInkMenu.contains(e.target))closeCatInkMenu();
+},true);
+catListEl.parentElement.addEventListener("scroll",positionCatInkMenu,{passive:true});
 function paintCategoryPreview(button,cat){
   button.dataset.color=cat.color;
   button.style.cssText=categoryButtonStyle(cat);
@@ -10442,6 +10512,7 @@ function sizeCatManager(){
     catBg.style.setProperty("--cat-viewport-top",viewport.offsetTop+"px");
     catBg.style.setProperty("--cat-viewport-height",viewport.height+"px");
   }
+  positionCatInkMenu();
 }
 window.visualViewport?.addEventListener("resize",sizeCatManager);
 window.visualViewport?.addEventListener("scroll",sizeCatManager);
@@ -10454,7 +10525,7 @@ function openCatManager(){
   catListEl.parentElement.scrollTop=0;
   document.getElementById("catCloseX").focus({preventScroll:true});
 }
-function closeCatManager(){ closePalette(); catBg.classList.remove("open"); unlockOverlay(); applyPendingMergeIfAny(); }
+function closeCatManager(){ closeCatInkMenu(); closePalette(); catBg.classList.remove("open"); unlockOverlay(); applyPendingMergeIfAny(); }
 
 function openCategoryDelete(oldKey,anchor){
   const snapshot=readCategoryChange(oldKey);
@@ -10768,17 +10839,15 @@ catNewEl.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) addCategory();
 });
 
-catListEl.addEventListener("change",e=>{
-  const select=e.target.closest(".cat-ink");
-  if(!select)return;
-  const row=select.closest(".cat-item"),key=row.dataset.key;
-  const current=cats.find(c=>c.key===key);
-  if(!current)return;
-  const saved=saveCategoryAppearance(key,{ink:select.value});
-  select.value=(saved||current).ink||"auto";
-  paintCategoryPreview(row.querySelector(".cat-color"),saved||current);
+catListEl.addEventListener("keydown",e=>{
+  const trigger=e.target.closest(".cat-ink");
+  if(!trigger||!(e.key==="ArrowDown"||e.key==="ArrowUp"))return;
+  e.preventDefault();
+  openCatInkMenu(trigger);
 });
 catListEl.addEventListener("click", e => {
+  const ink=e.target.closest(".cat-ink");
+  if(ink){if(catInkAnchor===ink)closeCatInkMenu(true);else openCatInkMenu(ink);return;}
   const cbtn = e.target.closest(".cat-color");
   if (cbtn){ openPalette(cbtn); return; }
   const rename = e.target.closest("[data-rename-category]");
