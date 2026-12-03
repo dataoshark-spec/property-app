@@ -2998,7 +2998,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03C";
+const APP_VERSION = "2026.12.03D";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12581,8 +12581,8 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #tableWrap>.tbody-wrap>.ptable{grid-column:2;grid-row:1;align-self:start}
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
-@media(hover:hover){#mark-outside .mark-action:hover{opacity:1}}
-#mark-outside .mark-action:focus-visible{opacity:1}
+@media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
+#mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
 html[data-mark-style=combo] #mark-outside .mark-action::after{content:'';position:absolute;right:1px;top:18%;bottom:18%;width:2px;background:currentColor;border-radius:2px}
 #mark-outside .mark-track{position:absolute;inset:0;pointer-events:none}
 #mark-color-dialog{width:min(340px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--line);border-radius:15px;padding:16px;background:var(--card);color:var(--ink);box-shadow:0 10px 35px #13283130}
@@ -12889,7 +12889,7 @@ function finishHold(){if(hold)clearTimeout(hold.timer);hold=null;}
 gutter.addEventListener('pointerdown',e=>{
  finishHold();ignoreTap=false;
  const b=e.target.closest('[data-mark-id]'),scroll=table.querySelector('.tbody-wrap');
- if(!b||!scroll||!e.isPrimary||e.pointerType!=='touch')return;
+ if(!b||!scroll||!e.isPrimary||e.pointerType!=='touch'||isBlocked())return;
  const g=hold={id:e.pointerId,x:e.clientX,y:e.clientY};
  gutter.setPointerCapture(e.pointerId);
  g.timer=setTimeout(()=>{if(hold===g){ignoreTap=true;openMark(b)}},550);
@@ -12934,12 +12934,17 @@ track.className='mark-track';gutter.append(track);
 const touchView=matchMedia('(hover:none)');
 let recordList=null,records=new Map(),rowBody=null,rows=[];
 
-function shouldHideGutter(){return viewMode!=='table'||!listView.classList.contains('active')||tselMode||window._saveBlocked||document.body.matches('.col-resizing,.picker-open')||window.isTableBusy?.()}
-// 欄位文字用原生模態視窗：標記留在遮罩後方，操作仍封鎖。
-function isBlocked(){return !!document.querySelector('#columnTextDialog[open]')||shouldHideGutter()}
+function shouldHideGutter(){return viewMode!=='table'||!listView.classList.contains('active')||tselMode||document.body.matches('.col-resizing,.picker-open')}
+// 文字輸入或欄位文字視窗期間只暫停標記操作，保留原列的標記和位置。
+function isBlocked(){return shouldHideGutter()||window._saveBlocked||!!document.querySelector('#columnTextDialog[open]')||window.isTableBusy?.()}
+function syncMarkInput(){
+ const blocked=!!isBlocked();
+ if(gutter.inert!==blocked)gutter.inert=blocked;
+}
 function styleIfChanged(el,key,value){if(el.style[key]!==value)el.style[key]=value}
 function layout(){
  frame=0;
+ syncMarkInput();
  const scroll=table.querySelector('.tbody-wrap'),body=scroll?.querySelector('tbody');
  if(!body||shouldHideGutter()||!scroll.clientHeight){gutter.hidden=true;return}
  if(gutter.parentNode!==scroll)scroll.prepend(gutter);
@@ -12967,19 +12972,27 @@ function layout(){
 }
 const observe=new MutationObserver(changes=>{
  if(changes.every(m=>gutter.contains(m.target)))return;
+ const bodyReplaced=rowBody&&!rowBody.isConnected;
  if(rowBody&&changes.some(m=>m.type==='childList'&&(m.target===rowBody||!rowBody.isConnected))){
    resize.unobserve(rowBody);rowBody=null;
  }
- schedule();
+ // 表身被替換時，同一畫面更新內把標記接回新表身。
+ if(bodyReplaced){
+   if(frame)cancelAnimationFrame(frame);
+   layout();
+ }else schedule();
 });
-observe.observe(table,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class']});
+observe.observe(table,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','contenteditable']});
 touchView.addEventListener('change',schedule);
 const resize=new ResizeObserver(schedule);resize.observe(table);
 window.addEventListener('resize',schedule);
-document.addEventListener('focusin',schedule);
+document.addEventListener('focusin',syncMarkInput);
 schedule();
-for(const node of [listView,document.body,document.getElementById('app')])observe.observe(node,{attributes:true,attributeFilter:['class']});
-document.addEventListener('focusout',schedule);
+for(const node of [listView,document.body,document.getElementById('app')])observe.observe(node,{attributes:true,attributeFilter:['class','inert']});
+const refreshMarkInput=()=>queueMicrotask(syncMarkInput);
+document.addEventListener('focusout',refreshMarkInput);
+window.addEventListener('pointerup',refreshMarkInput,true);
+window.addEventListener('pointercancel',refreshMarkInput,true);
 window.addEventListener('pageshow',schedule);
 gutter.addEventListener('click',e=>{
  if(ignoreTap&&e.detail)return;
