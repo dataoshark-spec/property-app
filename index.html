@@ -825,9 +825,15 @@
   .cat-item .cat-drag:active{cursor:grabbing;}
   .cat-item.dragging{transition:none;background:var(--card);border-color:var(--border-2);position:relative;z-index:5;
     box-shadow:0 10px 24px rgba(22,34,42,.16);}
-  .cat-item .cat-color{flex:none;width:34px;height:34px;padding:4px;border:1px solid var(--line);border-radius:9px;
-    background:var(--card);cursor:pointer;}
-  .cat-item .cat-color::before{content:"";display:block;width:100%;height:100%;border-radius:5px;background:var(--cc,#8494A0);}
+  .cat-item .cat-color{flex:1;min-width:0;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:999px;
+    background:var(--tc);color:var(--tctext);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;}
+  .cat-item .cat-name{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  .cat-ink-wrap{position:relative;flex:none;width:62px;}
+  .cat-ink-wrap::after{content:"";position:absolute;right:7px;top:50%;width:5px;height:5px;
+    border:solid var(--ink-soft);border-width:0 1px 1px 0;transform:translateY(-75%) rotate(45deg);pointer-events:none;}
+  .cat-item .cat-ink{appearance:none;width:100%;height:34px;padding:0 15px 0 6px;border:1px solid var(--line);border-radius:8px;
+    background:var(--card);color:var(--ink);font:inherit;font-size:.78rem;cursor:pointer;}
+  .cat-ink:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
   /* 類別調色:進階調色盤(色域拖曳 + 色相/深淺滑桿(%) + 顏色編號 + 快選色票) */
   .palette-pop{position:fixed;z-index:340;display:none;width:280px;padding:14px;
     background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(15,30,40,.26);}
@@ -851,8 +857,6 @@
   .cpk-presets button{aspect-ratio:1;border-radius:6px;border:1px solid rgba(0,0,0,.10);background:var(--pc);cursor:pointer;padding:0;}
   .cpk-presets button:active{transform:scale(.9);}
   [data-theme="dark"] .cpk-presets button{border-color:rgba(255,255,255,.16);}
-  .cat-item .cat-name{flex:1;min-width:0;font-size:1rem;font-weight:600;color:var(--ink);
-    overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
   .cat-item .cat-count{flex:none;min-width:3.5em;text-align:right;white-space:nowrap;
     font-size:.76rem;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
   #catBg .category-rename{min-height:34px;white-space:nowrap;}
@@ -862,9 +866,13 @@
   .cat-item .cat-del:hover{border-color:var(--danger-tint-bd);color:var(--danger);background:var(--danger-tint);}
   @media(max-width:400px){
     #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body,.cat-add{padding-inline:12px;}
-    .cat-item{gap:5px;padding-inline:6px;}
-    .cat-item .cat-drag{width:20px;}
-    .cat-item .cat-count{min-width:2.9em;}
+    .cat-item{gap:4px;padding-inline:6px;}
+    .cat-item .cat-drag{width:16px;}
+    .cat-item .cat-color{padding-inline:4px;}
+    .cat-item .cat-count{min-width:0;}
+    #catBg .category-rename{padding-inline:4px;}
+    .cat-item .cat-del{width:30px;}
+    .cat-ink-wrap{width:55px;}
   }
   @media(max-height:500px){
     #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body{padding-block:8px;}
@@ -2415,7 +2423,9 @@ function categories(list){
  return list.map(c=>{
   if(!obj(c) || typeof c.key!=="string" || !c.key.trim() || c.key.length>80 || seen.has(c.key)) fail("類別名稱不正確或重複");
   if(typeof c.color!=="string" || !/^#(?:[a-f0-9]{3}|[a-f0-9]{4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(c.color)) fail("類別顏色不正確");
-  seen.add(c.key);return {key:c.key,label:text(c.label==null?c.key:c.label,"類別"),color:c.color};
+  const cat={key:c.key,label:text(c.label==null?c.key:c.label,"類別"),color:c.color};
+  if(c.ink==="black"||c.ink==="white")cat.ink=c.ink;
+  seen.add(c.key);return cat;
  });
 }
 function deletions(value){
@@ -3057,7 +3067,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03L";
+const APP_VERSION = "2026.12.03M";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3175,21 +3185,36 @@ function selMark(d){
   return `<span class="selbox${on}" aria-hidden="true"></span>`;
 }
 // 案名正規化:英文字母一律大寫、半形符號一律轉全形(數字與中文不動),例如「the精銳/7d」→「THE精銳／7D」
-// 相對亮度(WCAG)與類別膠囊自適應字色:對「白字/黑字」哪個對比高就用哪個,並考慮深色模式會把類別色調暗
-// → 使用者挑淺色也不會白字糊掉、挑深色也不會黑字看不到
+// Use the same painted fill and ink for the selected tab and its preview.
 function relLum(rgb){
-  const c = rgb.map(v => { v = Math.max(0, Math.min(255, v)) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  const c = rgb.map(v => { v = v / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
-function badgeTextColor(hex){
-  const raw = hexToRgb(hex) || [132, 148, 160];
-  const dark = document.documentElement.getAttribute("data-theme") === "dark";
-  const K = [4, 7, 10];   // 深色模式底色 = 類別色與 #04070A 以 74% 混色(與 CSS 一致)
-  const bg = dark ? raw.map((v, i) => v * 0.74 + K[i] * 0.26) : raw;
-  const L = relLum(bg);
-  const cW = 1.05 / (L + 0.05);      // 對白字的對比
-  const cB = (L + 0.05) / 0.05;      // 對黑字的對比
-  return cW >= cB ? "#FFFFFF" : "#1A2026";
+const CATEGORY_DARK_INK="#1A2026";
+const CATEGORY_DARK_LUM=relLum([26,32,38]);
+function categoryButtonFill(value){
+  const color=safeColor(value);
+  if(color.length!==5 && color.length!==9)return color;
+  // Keep imported alpha colors predictable over the translucent list header.
+  const short=color.length===5,alphaByte=color.slice(short?4:7);
+  const alpha=parseInt(short?alphaByte.repeat(2):alphaByte,16)/255;
+  if(alpha===1)return color.slice(0,short?4:7);
+  const paper=hexToRgb(getComputedStyle(document.documentElement).getPropertyValue("--paper"))||[235,239,241];
+  const rgb=hexToRgb(color.slice(0,short?4:7));
+  return rgbToHex(...rgb.map((channel,i)=>Math.round(channel*alpha+paper[i]*(1-alpha))));
+}
+function categoryButtonInk(fill,mode){
+  if(mode==="white")return "#FFFFFF";
+  if(mode==="black")return "#000000";
+  const light=relLum(hexToRgb(fill)||[132,148,160]);
+  const whiteContrast=1.05/(light+.05);
+  const darkContrast=(Math.max(light,CATEGORY_DARK_LUM)+.05)/(Math.min(light,CATEGORY_DARK_LUM)+.05);
+  if(whiteContrast<4.5 && darkContrast<4.5)return "#000000";
+  return whiteContrast>=darkContrast?"#FFFFFF":CATEGORY_DARK_INK;
+}
+function categoryButtonStyle(cat,color=cat.color){
+  const fill=categoryButtonFill(color);
+  return "--tc:"+fill+";--tctext:"+categoryButtonInk(fill,cat.ink);
 }
 function normalizeName(name){
   let s = String(name == null ? "" : name).toUpperCase();
@@ -3400,9 +3425,8 @@ function renderTabs(){
   const allActive = currentCat === "";
   let html = `<button class="tab${allActive ? " active" : ""}" data-cat="">全部</button>`;
   html += cats.map(c => {
-    const col = safeColor(c.color);
     const active = c.key === currentCat;
-    return `<button class="tab cat-tab${active ? " active" : ""}" data-cat="${esc(c.key)}" style="--tc:${col};--tctext:${badgeTextColor(col)}">${esc(c.key)}</button>`;
+    return `<button class="tab cat-tab${active ? " active" : ""}" data-cat="${esc(c.key)}" style="${categoryButtonStyle(c)}">${esc(c.key)}</button>`;
   }).join("");
   document.getElementById("tabs").innerHTML = html;
 }
@@ -10368,12 +10392,45 @@ function renderCatList(){
   catListEl.innerHTML = cats.map(c => `
     <div class="cat-item" data-key="${esc(c.key)}">
       <span class="cat-drag" aria-label="拖曳排序" title="拖曳排序"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="4" r="1.25"/><circle cx="10" cy="4" r="1.25"/><circle cx="6" cy="8" r="1.25"/><circle cx="10" cy="8" r="1.25"/><circle cx="6" cy="12" r="1.25"/><circle cx="10" cy="12" r="1.25"/></g></svg></span>
-      <button type="button" class="cat-color" data-color="${c.color}" style="--cc:${c.color}" aria-label="選擇顏色" title="選擇顏色"></button>
-      <span class="cat-name" title="${esc(c.key)}">${esc(c.key)}</span>
+      <button type="button" class="cat-color" data-color="${c.color}" style="${categoryButtonStyle(c)}" aria-label="選擇「${esc(c.key)}」底色" title="${esc(c.key)}"><span class="cat-name">${esc(c.key)}</span></button>
+      <span class="cat-ink-wrap"><select class="cat-ink" aria-label="「${esc(c.key)}」字色">
+        <option value="auto"${!c.ink?' selected':''}>自動</option>
+        <option value="black"${c.ink==='black'?' selected':''}>黑字</option>
+        <option value="white"${c.ink==='white'?' selected':''}>白字</option>
+      </select></span>
       <span class="cat-count">${catCount(c.key)} 筆</span>
       ${categoryRenameButton(c.key)}
       <button type="button" class="cat-del" aria-label="刪除類別「${esc(c.key)}」">${ICON_TRASH}</button>
     </div>`).join("");
+}
+function paintCategoryPreview(button,cat){
+  button.dataset.color=cat.color;
+  button.style.cssText=categoryButtonStyle(cat);
+}
+function saveCategoryAppearance(key,change){
+  try{
+    if(window._saveBlocked)throw new Error("請先處理本機儲存失敗提示");
+    const store=PropertyCore.local(),next=store.current;
+    const index=next.cats.findIndex(c=>c.key===key),previous=next.cats[index];
+    const shown=cats.find(c=>c.key===key);
+    if(!previous || JSON.stringify(shown)!==JSON.stringify(previous))throw new Error("類別已更新，請重新開啟清單");
+    const updated={...previous,...change};
+    if(updated.ink==="auto")delete updated.ink;
+    if(JSON.stringify(previous)===JSON.stringify(updated))return previous;
+    const priorCategories=JSON.stringify(next.cats),timestamp=next.catsTs,epoch=next.resetAt;
+    next.cats[index]=updated;
+    const saved=store.commit(next,{verifyLatest(latest){
+      if(latest.resetAt!==epoch || latest.catsTs!==timestamp || JSON.stringify(latest.cats)!==priorCategories)
+        throw new Error("類別已在其他視窗更新，請重新開啟清單");
+    }});
+    paintPropertyState(saved);
+    window.propertyUndo?.refresh();
+    window.scheduleSync?.();
+    return saved.cats.find(c=>c.key===key);
+  }catch(error){
+    toast("類別外觀尚未儲存。"+error.message);
+    return null;
+  }
 }
 function sizeCatManager(){
   if(!catBg.classList.contains("open"))return;
@@ -10562,7 +10619,7 @@ function cpkRender(apply){
   if (apply && paletteFor){
     const item = paletteFor.closest(".cat-item");
     const cat = item && cats.find(c => c.key === item.dataset.key);
-    if (cat){ cat.color = hex; paletteFor.dataset.color = hex; paletteFor.style.setProperty("--cc", hex); cpkDirty = true; }
+    if (cat){ paletteFor.style.cssText=categoryButtonStyle(cat,hex); cpkDirty=true; }
   }
 }
 function cpkCommit(){
@@ -10574,7 +10631,11 @@ function cpkCommit(){
     if(slot==="renamed")platformEdit.draft.renamedLinkColor=hex;else draftSlot(slot).color=hex;
     renderLinkSettings();return;
   }
-  refreshCategories();
+  const key=paletteFor?.closest(".cat-item")?.dataset.key;
+  const previous=cats.find(c=>c.key===key);
+  if(!previous)return;
+  const saved=saveCategoryAppearance(key,{color:cpkHexNow()});
+  paintCategoryPreview(paletteFor,saved||previous);
 }   // 存檔+重繪+排程同步
 function cpkSet(hex, apply){
   const rgb = hexToRgb(hex); if (!rgb) return false;
@@ -10707,6 +10768,16 @@ catNewEl.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) addCategory();
 });
 
+catListEl.addEventListener("change",e=>{
+  const select=e.target.closest(".cat-ink");
+  if(!select)return;
+  const row=select.closest(".cat-item"),key=row.dataset.key;
+  const current=cats.find(c=>c.key===key);
+  if(!current)return;
+  const saved=saveCategoryAppearance(key,{ink:select.value});
+  select.value=(saved||current).ink||"auto";
+  paintCategoryPreview(row.querySelector(".cat-color"),saved||current);
+});
 catListEl.addEventListener("click", e => {
   const cbtn = e.target.closest(".cat-color");
   if (cbtn){ openPalette(cbtn); return; }
