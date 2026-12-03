@@ -3048,7 +3048,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03I";
+const APP_VERSION = "2026.12.03J";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3356,7 +3356,7 @@ const DEFAULT_CATS = [
   {key:"店面", label:"店面／透天", color:"#C2790B"},
   {key:"電梯別墅", label:"電梯別墅", color:"#7A4F9E"},
 ];
-const CAT_PALETTE = ["#0F7A5F","#2C68A6","#C2790B","#7A4F9E","#B4472E","#0E8A8A","#4A6B2A","#B03060"];
+const newCategory = key => ({key,label:"",color:"#FFFFFF"});
 const CATS_KEY = "property_app_cats_v4";
 function loadCats(){ return PropertyCore.local().current.cats; }
 function saveCats(){ return persistLocal(); }
@@ -3364,7 +3364,6 @@ let cats=loadCats();
 
 const catCount = key => items.filter(d => d.cat === key).length;
 const catColor = key => { const c = cats.find(x => x.key === key); return c ? safeColor(c.color) : "#8494A0"; };
-const nextColor = () => CAT_PALETTE.find(col => !cats.some(c => c.color === col)) || CAT_PALETTE[cats.length % CAT_PALETTE.length];
 
 // 首頁類別清單:內容超出可捲時,底部顯示淡出+往下箭頭提示;捲到底自動隱藏
 function updateCatsMore(){
@@ -5720,7 +5719,7 @@ function installCategoryAdd(menu,form){
     const previousValue=item?.cat,previousTime=item?.updatedAt;
     const value=key;
     const changed=item && item.cat!==value;
-    if(!existing)cats=[...cats,{key,label:"",color:nextColor()}];
+    if(!existing)cats=[...cats,newCategory(key)];
     if(changed){item.cat=value;item.updatedAt=Date.now();}
     if(!existing || changed){
       if(!persistLocal()){
@@ -10669,7 +10668,7 @@ function addCategory(){
   const name = catNewEl.value.trim();
   if (!name){ catNewEl.focus(); return; }
   if (cats.some(c => c.key === name)){ toast("類別名稱重複"); return; }
-  cats.push({ key: name, label: "", color: nextColor() });
+  cats.push(newCategory(name));
   refreshCategories();
   renderCatList();
   catNewEl.value = "";
