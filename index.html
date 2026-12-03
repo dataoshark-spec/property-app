@@ -1744,6 +1744,20 @@
   .table-wrap:not(.tsel-on) .ptable tbody tr.table-row-hover:not(.exp-open):not(.needexp):not(.duplicate-new) .tcell:not(:focus):not(.saved):hover{
     background:transparent;
   }
+  @media (any-hover:hover) and (any-pointer:fine){
+    #tableWrap .tbody-wrap td[data-empty-hover-heading]{position:relative;}
+    #tableWrap .tbody-wrap td[data-empty-hover-heading]::after{
+      content:attr(data-empty-hover-heading) / "";
+      position:absolute;inset:0 2px;z-index:1;align-content:center;
+      overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;
+      pointer-events:none;user-select:none;
+      font:400 11px/1.1 system-ui,sans-serif;color:var(--ink-soft);opacity:.85;
+    }
+    #tableWrap .tbody-wrap td[data-empty-hover-heading] > .tneed > .tneed-ph{opacity:0;}
+    #tableWrap .tbody-wrap td[data-empty-hover-heading]:has([contenteditable="true"])::after,
+    #tableWrap .tbody-wrap tr.row-actions-open > td[data-empty-hover-heading]:is(.duewrap,.tcat)::after,
+    #tableWrap.gen-open .tbody-wrap td[data-empty-hover-heading]:is(.duewrap,.tcat)::after{content:none;}
+  }
   /* table-row-hover:end */
 </style>
 <style>
@@ -2976,7 +2990,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.02G";
+const APP_VERSION = "2026.12.03A";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5280,9 +5294,28 @@ tableWrap.addEventListener("pointerout",e=>{
 });
 // table-row-hover:start — follow real mouse movement only; never changes item data.
 (function(){
-  let hoveredRow=null;
+  let hoveredRow=null,hoveredCell=null;
+  const finePointer=matchMedia("(any-hover:hover) and (any-pointer:fine)");
+  function clearHeading(){
+    hoveredCell?.removeAttribute("data-empty-hover-heading");
+    hoveredCell=null;
+  }
   function clear(){
     if(hoveredRow){hoveredRow.classList.remove("table-row-hover");hoveredRow=null;}
+    clearHeading();
+  }
+  function showHeading(td,target){
+    if(!finePointer.matches || target.closest(".gen-edge,.gen-btn,.dup-btn")){clearHeading();return;}
+    if(td===hoveredCell)return;
+    clearHeading();
+    hoveredCell=td;
+    if(document.querySelector("#calBg.open,#catmenu.show,#linkpop.show,#tableMoreLinks:not([hidden])"))return;
+    const value=td.querySelector(":scope > :is(.tcell,.tdue-btn),.tcat-label");
+    if(!value || value.matches(":focus,[contenteditable='true']") || value.closest(".tcat-trigger:focus"))return;
+    const empty=value.classList.contains("tneed") ? !!value.querySelector(":scope > .tneed-ph") : !value.textContent.trim();
+    if(!empty)return;
+    const label=tableWrap.querySelectorAll(".thead-wrap th")[td.cellIndex]?.querySelector(".th-label")?.textContent.trim();
+    if(label)td.dataset.emptyHoverHeading=label;
   }
   tableWrap.addEventListener("pointermove",e=>{
     if(e.pointerType!=="mouse" || e.buttons || document.hidden || !document.hasFocus()) {clear();return;}
@@ -5291,6 +5324,7 @@ tableWrap.addEventListener("pointerout",e=>{
     if(!row?.matches("tr[data-id]") || !tableWrap.contains(row) || row.matches(".exp-open,.needexp,.duplicate-new") ||
        tableWrap.classList.contains("tsel-on") || document.body.classList.contains("col-resizing")){clear();return;}
     if(row!==hoveredRow){clear();hoveredRow=row;row.classList.add("table-row-hover");}
+    showHeading(td,e.target);
   },{passive:true});
   tableWrap.addEventListener("pointerleave",clear,{passive:true});
   document.addEventListener("pointerdown",clear,{passive:true,capture:true});
