@@ -3082,7 +3082,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.04A";
+const APP_VERSION = "2026.12.04B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4577,6 +4577,7 @@ function listMarkup(list, render){
 }
 function reorderList(list){
   renderedTable = null;
+  renderedCards = null;
   if (editMode || openNeedId || tselMode || selectMode || !list.length || lastListMarkup.size !== list.length) return false;
   const table = viewMode === "table";
   const parent = table ? tableWrap.querySelector(".tbody-wrap tbody") : cardsEl;
@@ -4600,7 +4601,7 @@ function reorderList(list){
 // Compare the inputs of the read-only table, including order, platform settings
 // and local date (the due-date colours can change at midnight).
 let renderedTable = null;
-let lastCardMarkup = null;
+let renderedCards = null;
 let coverTableTimer = 0;
 let modeSource=null;
 function updateTableModeRows(rows,list){
@@ -4666,7 +4667,7 @@ function renderTable(list, reopening, modeSwitch){
       table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);table.style.minWidth=mw+"px";
     }
     updateTableModeRows(body.rows,list);
-    lastListMarkup.clear();modeSource.edit=editMode;
+    lastListMarkup=new Map();modeSource.edit=editMode;
     oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;headWrap.scrollLeft=oldScroll.scrollLeft;
     if(key)renderedTable={key,body};
     syncTableChrome();queueTableLinkFit();
@@ -5496,7 +5497,13 @@ tableWrap.addEventListener("click", e=>{
   if (dueBtn){ e.stopPropagation(); openTableDueCal(dueBtn); return; }
   // 類別下拉(僅編輯模式有觸發鈕)
   const trig = e.target.closest(".tcat-trigger");
-  if (trig){ e.stopPropagation(); openCatMenu(trig); return; }
+  if (trig){
+    e.stopPropagation();
+    const active = document.activeElement;
+    if(tCellIsEditing(active))active.blur();
+    if(!window._saveBlocked && trig.isConnected)openCatMenu(trig);
+    return;
+  }
   // 連結:編輯模式→開編輯框;正常模式→直接開啟
   const chip = e.target.closest(".tchip");
   if (chip){
@@ -6184,6 +6191,20 @@ function getFilteredItems(linkSelections = linkFilterState,skipField="",ids=link
   if (terms.length) list = list.filter(d => { const hay = searchHay(d); return terms.every(t => hay.includes(t)); });
   return applyLinkFilters(applyColFilters(list,skipField), linkSelections,ids);   // 連結條件與其他欄位、關鍵字篩選一起符合
 }
+function renderCards(list,reopening){
+  // Reuse read-only cards only when the ordered data and their display inputs still match.
+  const key=!editMode && !selectMode && !selected.size && list.length
+    ? JSON.stringify([density,linkPreferences,new Date().toDateString(),list]) : null;
+  if(reopening && key && renderedCards?.key===key && cardsEl.childElementCount===list.length &&
+     list.every((item,index)=>cardsEl.children[index].dataset.id===item.id)){
+    lastListMarkup=renderedCards.markup;
+    return;
+  }
+  cardsEl.innerHTML=list.length
+    ? listMarkup(list,cardHTML)
+    : `<p class="empty">${items.length ? "找不到符合的物件" : "尚無物件，點右下角「＋ 新增物件」開始建立。"}</p>`;
+  renderedCards=key ? {key,markup:lastListMarkup} : null;
+}
 function applyFilter(reason){
   if (switchingListView) return;
   window.propertyUndo?.refresh();
@@ -6201,10 +6222,7 @@ function applyFilter(reason){
   listCounter.refresh(list);
   document.querySelectorAll(".tab").forEach(t =>
     t.classList.toggle("active", t.dataset.cat === currentCat));
-  if (reason === "sort"){
-    lastCardMarkup = null;
-    if (reorderList(list)) return;
-  }
+  if (reason === "sort" && reorderList(list)) return;
   if (viewMode === "table"){
     cardsEl.style.display = "none";
     syncTableMode();
@@ -6215,12 +6233,7 @@ function applyFilter(reason){
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
     tableWrap.style.display = "none"; cardsEl.style.display = "";
-    const markup = list.length
-      ? listMarkup(list,cardHTML)
-      : `<p class="empty">${items.length ? "找不到符合的物件" : "尚無物件，點右下角「＋ 新增物件」開始建立。"}</p>`;
-    const remember = !editMode && !selectMode && list.length && matchMedia("(min-width:820px)").matches;
-    if (!remember || reason !== "switchView" || lastCardMarkup !== markup) cardsEl.innerHTML = markup;
-    lastCardMarkup = remember ? markup : null;
+    renderCards(list,reason==="switchView");
   }
   syncTableMode();
   if(viewMode==="table")fitTableDueDates();
@@ -7619,6 +7632,8 @@ document.addEventListener("pointerdown", e => {
   if (e.pointerType !== "touch" || tselMode || (!e.target.closest("td.tlinks, td.tdel, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close") && !rowActionsVisible)) return;
   const button = e.target.closest(tableActionSelector);
   const scroller = inCategoryMenu ? catmenu : e.target.closest(".tbody-wrap");
+  // Preserve the touch target until the tap passes the same movement checks as other table actions.
+  if(button?.matches(".tcat-trigger") && tCellIsEditing(document.activeElement))e.preventDefault();
   tableActionTouch = {id:e.pointerId, button, x:e.clientX, y:e.clientY, scroller,
     top:scroller.scrollTop, left:scroller.scrollLeft, blocked:!insideTableAction(button,e),
     moved:false, held:false, released:false};
@@ -11443,7 +11458,14 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }catch(_){complete=false;}
     for(const id of ["listLed","coverLed","gDot"]){try{const el=document.getElementById(id);el?.classList.toggle("sync-complete",complete&&el.classList.contains("ok"));}catch(_){}}
   }
-  function queueSyncCheck(){if(typeof requestAnimationFrame==="function")requestAnimationFrame(()=>updateSyncCheck());else Promise.resolve().then(updateSyncCheck);}
+  let syncCheckQueued=false;
+  function queueSyncCheck(){
+    if(syncCheckQueued)return;
+    syncCheckQueued=true;
+    const check=()=>{syncCheckQueued=false;updateSyncCheck();};
+    if(typeof requestAnimationFrame==="function")requestAnimationFrame(check);
+    else Promise.resolve().then(check);
+  }
   for(const type of ["input","compositionstart","compositionend"]){document.addEventListener(type,e=>{
     if(e.target?.closest?.("#tableWrap, #modalBg"))clearSyncCheck();
   },true);}
