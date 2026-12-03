@@ -801,12 +801,18 @@
   .btn-del:hover{background:var(--danger-tint);}
 
   /* Manage-categories dialog */
-  .cat-add{display:flex;gap:10px;}
+  #catBg{inset:var(--cat-viewport-top,0px) 0 auto;height:var(--cat-viewport-height,100dvh);align-items:center;
+    padding:calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));}
+  #catBg > .modal{max-width:480px;height:auto;max-height:100%;padding-bottom:0;border-radius:20px;}
+  #catBg .modal-head,#catBg .modal-foot{flex:none;}
+  #catBg .modal-body{flex:0 1 auto;min-height:0;overscroll-behavior:contain;}
+  #catBg button,.category-rename-dialog button{touch-action:manipulation;}
+  .cat-add{flex:none;display:flex;gap:10px;padding:14px 20px 0;}
   .cat-add input{flex:1;min-width:0;font-family:inherit;font-size:1rem;color:var(--ink);background:var(--card);
     border:1px solid var(--line);border-radius:10px;padding:11px 13px;outline:none;transition:border-color .15s ease,box-shadow .15s ease;}
   .cat-add input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,122,95,.12);}
   .cat-add .btn-primary{flex:none;padding:11px 18px;}
-  .cat-list{display:flex;flex-direction:column;gap:9px;margin-top:16px;}
+  .cat-list{display:flex;flex-direction:column;gap:9px;}
   .cat-item{display:flex;align-items:center;gap:10px;background:var(--surface-1);border:1px solid var(--line);
     border-radius:11px;padding:8px 10px;transition:transform .16s ease;}
   .cat-item .cat-drag{flex:none;width:24px;height:34px;display:grid;place-items:center;color:var(--text-faint);
@@ -840,13 +846,25 @@
   .cpk-presets button{aspect-ratio:1;border-radius:6px;border:1px solid rgba(0,0,0,.10);background:var(--pc);cursor:pointer;padding:0;}
   .cpk-presets button:active{transform:scale(.9);}
   [data-theme="dark"] .cpk-presets button{border-color:rgba(255,255,255,.16);}
-  .cat-item .cat-name{flex:1;min-width:0;font-family:inherit;font-size:1rem;font-weight:600;color:var(--ink);
-    background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;outline:none;transition:border-color .15s ease;}
-  .cat-item .cat-name:focus{border-color:var(--accent);}
-  .cat-item .cat-count{flex:none;font-size:.76rem;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+  .cat-item .cat-name{flex:1;min-width:0;font-size:1rem;font-weight:600;color:var(--ink);
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  .cat-item .cat-count{flex:none;min-width:3.5em;text-align:right;white-space:nowrap;
+    font-size:.76rem;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+  #catBg .category-rename{min-height:34px;white-space:nowrap;}
   .cat-item .cat-del{flex:none;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card);
-    color:var(--ink-soft);font-size:1rem;cursor:pointer;display:grid;place-items:center;transition:background .15s ease,color .15s ease,border-color .15s ease;}
+    color:var(--ink-soft);padding:0;cursor:pointer;display:grid;place-items:center;transition:background .15s ease,color .15s ease,border-color .15s ease;}
+  .cat-item .cat-del svg{display:block;width:15px;height:15px;}
   .cat-item .cat-del:hover{border-color:var(--danger-tint-bd);color:var(--danger);background:var(--danger-tint);}
+  @media(max-width:400px){
+    #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body,.cat-add{padding-inline:12px;}
+    .cat-item{gap:5px;padding-inline:6px;}
+    .cat-item .cat-drag{width:20px;}
+    .cat-item .cat-count{min-width:2.9em;}
+  }
+  @media(max-height:500px){
+    #catBg .modal-head,#catBg .modal-foot,#catBg .modal-body{padding-block:8px;}
+    .cat-add{padding-top:8px;}
+  }
 
   /* Confirm dialog (centered) + toast */
   .modal-bg.center{align-items:center;padding:24px;}
@@ -1465,7 +1483,8 @@
   .category-rename{flex:none;cursor:pointer;font-weight:600;line-height:1.3;font-family:inherit;font-size:.72rem;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px;}
   .category-rename-dialog{box-sizing:border-box;width:min(340px,calc(100vw - 28px));border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:18px;}
   .category-rename-dialog::backdrop{background:#152f355c;}
-  .category-rename-dialog h3{margin:0 0 16px;}
+  .category-rename-dialog .modal-head{gap:8px;margin:0 0 14px;padding:0;border:0;}
+  .category-rename-dialog h3{flex:1;font-size:1.1rem;}
   .category-rename-dialog label{display:grid;gap:6px;font-weight:600;}
   .category-rename-dialog input{min-width:0;font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--card);}
   .category-rename-dialog p{font-size:.84rem;color:var(--ink-soft);}
@@ -2049,16 +2068,16 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 
   <!-- ===== Manage categories dialog ===== -->
   <div class="modal-bg" id="catBg">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="catManagerTitle">
       <div class="modal-head">
-        <h2>管理類別</h2>
+        <h2 id="catManagerTitle">管理類別</h2>
         <button class="x" id="catCloseX" aria-label="關閉">✕</button>
       </div>
+      <div class="cat-add">
+        <input id="catNew" type="text" aria-label="新增類別名稱" placeholder="新增類別名稱">
+        <button class="btn-primary" id="catAdd">新增</button>
+      </div>
       <div class="modal-body">
-        <div class="cat-add">
-          <input id="catNew" type="text" placeholder="新增類別名稱">
-          <button class="btn-primary" id="catAdd">新增</button>
-        </div>
         <div class="cat-list" id="catList"></div>
       </div>
       <div class="modal-foot">
@@ -2998,7 +3017,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.03D";
+const APP_VERSION = "2026.12.03E";
 const { UNKNOWN_DUE, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5530,8 +5549,11 @@ function onCatMenuKey(e){
   }
 }
 document.addEventListener("keydown", onCatMenuKey, true);
+function categoryRenameButton(key){
+  return '<button type="button" class="category-rename" data-rename-category="'+esc(key)+'" aria-label="重新命名「'+esc(key)+'」">重新命名</button>';
+}
 function categoryOptionRow(option,key){
-  return '<div class="category-option-row">'+option+'<button type="button" class="category-rename" data-rename-category="'+esc(key)+'" aria-label="重新命名「'+esc(key)+'」">重新命名</button></div>';
+  return '<div class="category-option-row">'+option+categoryRenameButton(key)+'</div>';
 }
 function renameCategory(oldKey,newKey){
   if(!newKey || newKey.length>80)return "請輸入 1 至 80 字的類別名稱";
@@ -5562,11 +5584,11 @@ function renameCategory(oldKey,newKey){
   renderCover();renderTabs();renderCatOptions();applyFilter();onLocalChange("data");
   return "";
 }
-function openCategoryRename(oldKey){
+function openCategoryRename(oldKey,onRenamed){
   const dialog=document.createElement("dialog");
   dialog.className="category-rename-dialog";
   dialog.setAttribute("aria-labelledby","categoryRenameHeading");
-  dialog.innerHTML='<form><h3 id="categoryRenameHeading">重新命名類別</h3><label>新名稱<input maxlength="80" required autocomplete="off"></label><p role="status"></p><footer><button class="btn-ghost" type="button">取消</button><button class="btn-primary" type="submit">確認改名</button></footer></form>';
+  dialog.innerHTML='<form><header class="modal-head"><h3 id="categoryRenameHeading">重新命名類別</h3><button class="x" type="button" aria-label="關閉">✕</button></header><label>新名稱<input maxlength="80" required autocomplete="off"></label><p role="status"></p><footer><button class="btn-ghost" type="button">取消</button><button class="btn-primary" type="submit">確認改名</button></footer></form>';
   document.body.append(dialog);
   const input=dialog.querySelector("input"),save=dialog.querySelector("[type=submit]"),hint=dialog.querySelector("p");
   input.value=oldKey;
@@ -5576,12 +5598,13 @@ function openCategoryRename(oldKey){
     hint.textContent=duplicate?"這個名稱已存在":"使用此類別的 "+catCount(oldKey)+" 筆物件會一起更新。";
   }
   input.oninput=validate;
-  dialog.querySelector("[type=button]").onclick=()=>dialog.close();
+  dialog.querySelectorAll("button[type=button]").forEach(button=>button.onclick=()=>dialog.close());
   dialog.querySelector("form").onsubmit=e=>{
     e.preventDefault();validate();if(save.disabled)return;
-    const error=renameCategory(oldKey,input.value.trim());
+    const newKey=input.value.trim();
+    const error=renameCategory(oldKey,newKey);
     if(error){hint.textContent=error;return;}
-    dialog.close();toast("已重新命名");
+    dialog.close();onRenamed?.(newKey);toast("已重新命名");
   };
   dialog.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter"&&(e.isComposing||e.keyCode===229))e.preventDefault();});
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
@@ -6526,7 +6549,7 @@ window.addEventListener("keydown", e => {
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
-  if(e.target.closest("#columnTextDialog[open],#categorySheet[open]"))return;
+  if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-rename-dialog[open]"))return;
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && tabModeToggleAllowed()){
     e.preventDefault();
@@ -10246,12 +10269,34 @@ function renderCatList(){
     <div class="cat-item" data-key="${esc(c.key)}">
       <span class="cat-drag" aria-label="拖曳排序" title="拖曳排序"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="4" r="1.25"/><circle cx="10" cy="4" r="1.25"/><circle cx="6" cy="8" r="1.25"/><circle cx="10" cy="8" r="1.25"/><circle cx="6" cy="12" r="1.25"/><circle cx="10" cy="12" r="1.25"/></g></svg></span>
       <button type="button" class="cat-color" data-color="${c.color}" style="--cc:${c.color}" aria-label="選擇顏色" title="選擇顏色"></button>
-      <input type="text" class="cat-name" value="${esc(c.key)}" aria-label="類別名稱">
+      <span class="cat-name" title="${esc(c.key)}">${esc(c.key)}</span>
       <span class="cat-count">${catCount(c.key)} 筆</span>
-      <button class="cat-del" aria-label="刪除類別">🗑</button>
+      ${categoryRenameButton(c.key)}
+      <button type="button" class="cat-del" aria-label="刪除類別「${esc(c.key)}」">${ICON_TRASH}</button>
     </div>`).join("");
 }
-function openCatManager(){ renderCatList(); catNewEl.value = ""; catBg.classList.add("open"); lockOverlay(); }
+function sizeCatManager(){
+  if(!catBg.classList.contains("open"))return;
+  const viewport=window.visualViewport;
+  if(!viewport || viewport.scale!==1){
+    catBg.style.removeProperty("--cat-viewport-top");
+    catBg.style.removeProperty("--cat-viewport-height");
+    return;
+  }
+  catBg.style.setProperty("--cat-viewport-top",viewport.offsetTop+"px");
+  catBg.style.setProperty("--cat-viewport-height",viewport.height+"px");
+}
+window.visualViewport?.addEventListener("resize",sizeCatManager);
+window.visualViewport?.addEventListener("scroll",sizeCatManager);
+function openCatManager(){
+  renderCatList();
+  catNewEl.value = "";
+  catBg.classList.add("open");
+  lockOverlay();
+  sizeCatManager();
+  catListEl.parentElement.scrollTop=0;
+  document.getElementById("catCloseX").focus({preventScroll:true});
+}
 function closeCatManager(){ closePalette(); catBg.classList.remove("open"); unlockOverlay(); applyPendingMergeIfAny(); }
 
 // ---- 類別調色:進階調色盤(色域拖曳 + 色相/深淺滑桿 + 顏色編號 + 快選色票) ----
@@ -10482,27 +10527,21 @@ function addCategory(){
   toast("已新增類別");
 }
 document.getElementById("catAdd").addEventListener("click", addCategory);
-catNewEl.addEventListener("keydown", e => { if (e.key === "Enter") addCategory(); });
-
-catListEl.addEventListener("change", e => {
-  const item = e.target.closest(".cat-item");
-  if (!item) return;
-  const oldKey = item.dataset.key;
-  const cat = cats.find(c => c.key === oldKey);
-  if (!cat) return;
-  if (e.target.classList.contains("cat-name")){
-    const newKey = e.target.value.trim();
-    if (!newKey){ e.target.value = oldKey; return; }
-    if (newKey === oldKey) return;
-    const error=renameCategory(oldKey,newKey);
-    if(error){toast(error);e.target.value=oldKey;return;}
-    item.dataset.key=newKey;
-    toast("已改名");
-  }
+catNewEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) addCategory();
 });
+
 catListEl.addEventListener("click", e => {
   const cbtn = e.target.closest(".cat-color");
   if (cbtn){ openPalette(cbtn); return; }
+  const rename = e.target.closest("[data-rename-category]");
+  if (rename){
+    openCategoryRename(rename.dataset.renameCategory,newKey=>{
+      renderCatList();
+      catListEl.querySelector('[data-rename-category="'+CSS.escape(newKey)+'"]')?.focus({preventScroll:true});
+    });
+    return;
+  }
   const del = e.target.closest(".cat-del");
   if (!del) return;
   const item = e.target.closest(".cat-item");
