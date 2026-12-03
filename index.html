@@ -3082,7 +3082,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.04B";
+const APP_VERSION = "2026.12.04C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12983,7 +12983,8 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #app.table-mode #tableWrap{overflow:visible}
 #tableWrap>.thead-wrap{border-radius:13px 13px 0 0}
 #tableWrap>.tbody-wrap{display:grid;grid-template-columns:var(--mark-width) minmax(0,1fr);align-content:start;margin-left:calc(-1 * var(--mark-width));border-bottom-right-radius:13px}
-#tableWrap>.tbody-wrap>.ptable{grid-column:2;grid-row:1;align-self:start}
+/* Focused rows and editors can stack within the table, below the sticky marker gutter. */
+#tableWrap>.tbody-wrap>.ptable{grid-column:2;grid-row:1;align-self:start;isolation:isolate}
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
