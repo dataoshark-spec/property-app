@@ -3086,25 +3086,25 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.04G";
+const APP_VERSION = "2026.12.05A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
 const layoutText = g => ({"322":"3房2廳2衛","221":"2房2廳1衛","3改2/22":"3改2房2廳2衛"}[g]) || (g==="開放"?"開放空間":g||"");
 // 搜尋比對用的字串來源:各欄位之間夾一個分隔字元(U+001F),避免「甲欄結尾＋乙欄開頭」被拼成假命中
 const SEARCH_FIELDS = ["name","addr","agent","store","cat","layout","floor","price","note","note2","note3","t1","t2","t3"];   // 不含 due(到期日):關鍵字搜尋不比對到期
-const SEARCH_URL_RE = /https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&'()*+,;=%]+/gi;   // 與 linkify 同一套;搜尋略過連結網址
+const SEARCH_NOTE_TITLES = new Set(["t1","t2","t3"]);
 function searchHay(d){
   let s = "";
   const NOTE_KEYS = { note:1, note2:1, note3:1 };
   for (const k of SEARCH_FIELDS){
     let v = d[k];
     v = (v == null) ? "" : String(v);
-    if (NOTE_KEYS[k]){
-      if (v.includes("~~") && /https?:\/\//i.test(v)) v = needMarkupUrlParts(v).map(p => p.t === "url" ? " " : p.v).join("");
-      v = v.replace(/[\u00a7\u200b]|~~/g, "");   // 備註三段:去掉 §標題/~~刪線/零寬錨點 等標記,讓「近§捷運§站」也能被「捷運站」搜到(比對貼近顯示文字)
-      v = v.replace(SEARCH_URL_RE, " ");         // 不比對「連結」背後的網址
+    if ((NOTE_KEYS[k] || SEARCH_NOTE_TITLES.has(k)) && /https?:\/\//i.test(v)){
+      const parts = NOTE_KEYS[k] && v.includes("~~") ? needMarkupUrlParts(v) : needTokens(v);
+      v = parts.map(part => part.t === "url" ? " " : part.v).join("");
     }
+    if (NOTE_KEYS[k]) v = v.replace(/[\u00a7\u200b]|~~/g, "");   // 備註內容比對採可見文字，不含格式標記。
     s += v + "\u001F";
   }
   s += layoutText(d.layout) + "\u001F";   // 格局展開字(322 → 3房2廳2衛)也能搜
