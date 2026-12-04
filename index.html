@@ -1198,6 +1198,9 @@
     #tableWrap .ptable .tcell[data-field]:focus{white-space:nowrap;}
   }
   #tableWrap .ptable:not(.ro) .tcell[data-field][contenteditable="false"]:focus{white-space:nowrap;}
+  #tableWrap .tbody-wrap .ptable .tcell[data-field][contenteditable="true"]{
+    background-color:var(--card);color:var(--ink);caret-color:currentColor;
+  }
   #tableWrap .ptable .tcell[data-field][contenteditable="true"]:focus{
     outline:none;box-shadow:inset 0 0 0 1px var(--accent);white-space:pre;text-overflow:clip;
   }
@@ -3083,7 +3086,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.04E";
+const APP_VERSION = "2026.12.04F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12777,17 +12780,26 @@ const mountPropertyColorPicker = (() => {
     if (field==="note") return ".tcell.tneed";
     return '.tcell[data-field="'+field+'"]';
   }
-  function css(field,looks,root){
+  function css(field,looks,root,liveTable=false){
     let text = "";
     for (const part of parts){
       const {size,color,weight} = looks[part];
       if (!size && !color && !weight) continue;
       const target = part==="head" ? 'th[data-col="'+field+'"] .th-label' : bodySelector(field);
       const selector = root+" "+target;
-      text += selector+(part==="body" ? ", "+selector+" :is(span,b,a,strong,em)" : "")+
-        "{"+(weight ? "font-weight:"+weight+"!important;" : "")+
-        (size ? "font-size:"+size+"px!important;" : "")+(size && part==="head" ? "line-height:1;" : "")+
-        (color ? "color:"+color+"!important;" : "")+"}";
+      const body = part === "body";
+      const withNested = s => body ? s+", "+s+" :is(span,b,a,strong,em)" : s;
+      if (weight || size){
+        text += withNested(selector)+"{"+(weight ? "font-weight:"+weight+"!important;" : "")+
+          (size ? "font-size:"+size+"px!important;" : "")+(size && !body ? "line-height:1;" : "")+"}";
+      }
+      if (color){
+        // Editors and selected rows have a different surface. Let their usual ink show through.
+        const inkSelector = liveTable && body
+          ? root+' .tbody-wrap tr:not(.tsel-row) '+target+':not([contenteditable="true"])'
+          : selector;
+        text += withNested(inkSelector)+"{color:"+color+"!important;}";
+      }
     }
     return text;
   }
@@ -12795,7 +12807,7 @@ const mountPropertyColorPicker = (() => {
     try { saved.set(field,read(field)); } catch { saved.delete(field); }
   }
   function paint(){
-    rules.textContent = Array.from(saved,([field,looks])=>css(field,looks,"#tableWrap")).join("");
+    rules.textContent = Array.from(saved,([field,looks])=>css(field,looks,"#tableWrap",true)).join("");
     if (viewMode==="table") queueTableDueFit(true);
   }
   fields.forEach(load);paint();
