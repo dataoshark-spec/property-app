@@ -3131,7 +3131,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.06F";
+const APP_VERSION = "2026.12.06G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12914,9 +12914,14 @@ function handleQuickLinkClick(event){
 #columnTextDialog :is(button,select,input,[tabindex="0"]):focus{outline:1px solid var(--ink-soft);outline-offset:1px;box-shadow:none;}
 @media(forced-colors:active){#columnTextDialog :is(button,select,input,[tabindex="0"]):focus{outline-color:Highlight;}}
 #columnTextDialog header button{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-soft);border-radius:10px;width:44px;height:44px;flex:none;font-size:26px;line-height:1;font-weight:500;display:grid;place-items:center;cursor:pointer;}
-#columnTextDialog .ct-preview{border:1px solid var(--line);border-radius:10px;overflow:hidden;text-align:center;margin:14px 0;}
+#columnTextDialog .ct-preview{border:1px solid var(--line);border-radius:10px;overflow:hidden auto;text-align:center;
+  margin:14px 0;max-height:min(200px,32dvh);scrollbar-width:thin;}
 #columnTextDialog .ptable{min-width:0;}
-#columnTextDialog .ct-preview .tcell{text-align:center;}
+#columnTextDialog .ct-preview thead{position:sticky;top:0;z-index:1;}
+#columnTextDialog .ct-preview :is(.tcell,.tneed-has,.tcat-label){text-align:center;white-space:pre-line;overflow-wrap:anywhere;
+  overflow:visible;text-overflow:clip;}
+#columnTextDialog .ct-preview .tcat-trigger{height:auto;min-height:29px;}
+#columnTextDialog .ct-preview .tchips{flex-wrap:wrap;}
 #columnTextDialog footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,82px) minmax(70px,94px);gap:8px;margin-top:16px;}
 #columnTextDialog footer button{min-width:0;font:inherit;font-weight:700;border:1px solid var(--line);border-radius:9px;min-height:40px;padding:8px 12px;cursor:pointer;background:var(--card);color:var(--ink-soft);}
 #columnTextDialog [data-reset]{justify-self:start;padding-inline:4px;background:transparent;border-color:transparent;font-weight:500;}
@@ -13036,7 +13041,7 @@ function handleQuickLinkClick(event){
 <dialog id="columnTextDialog" aria-labelledby="columnTextTitle" tabindex="-1">
   <header><h2 id="columnTextTitle"></h2><button type="button" data-close aria-label="關閉">×</button></header>
   <div class="ct-scroll"><p class="ct-preview-label"></p>
-  <div class="ct-preview" inert><table class="ptable ro"><thead><tr></tr></thead><tbody><tr></tr></tbody></table></div>
+  <div class="ct-preview" role="region" aria-label="即時預覽" tabindex="-1"><table class="ptable ro" inert><thead><tr></tr></thead><tbody><tr></tr></tbody></table></div>
   <div class="ct-controls"><div class="ct-active-frame" aria-hidden="true"></div><div class="ct-palette" id="columnTextPalette"></div></div><p class="ct-error" role="alert"></p>
   </div><footer><button type="button" data-reset>恢復預設</button><button type="button" data-close>取消</button><button type="button" data-save>儲存</button></footer>
 </dialog>
@@ -13247,6 +13252,7 @@ const mountPropertyColorPicker = (() => {
       const selected=weight>=650?900:weight>=400?500:300;
       for(const button of g.querySelectorAll("[data-weight]"))button.setAttribute("aria-pressed",String(Number(button.dataset.weight)===selected));
     }
+    preview.tabIndex=preview.scrollHeight>preview.clientHeight?0:-1;
   }
   function previewCell(field,index){
     const rows=tableWrap.querySelectorAll(".tbody-wrap tr[data-id]");
@@ -13304,6 +13310,7 @@ const mountPropertyColorPicker = (() => {
       syncHex(part);
     }
     refreshPreview();
+    preview.scrollTop=0;
   }
   function save(){
     for(const input of dialog.querySelectorAll("[data-ct-hex]"))if(!input.reportValidity())return;
@@ -13350,8 +13357,22 @@ const mountPropertyColorPicker = (() => {
   dialog.addEventListener("focusout",e=>{
     if(session && e.target.matches("[data-ct-hex]") && e.target.validity.valid)syncHex(e.target.closest("fieldset").dataset.part);
   });
+  function onBackdrop(event){
+    if(event.target!==dialog)return false;
+    const rect=dialog.getBoundingClientRect();
+    return event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom;
+  }
+  let backdropPress=null;
+  dialog.addEventListener("pointerdown",event=>{
+    backdropPress=event.isPrimary&&event.button===0&&onBackdrop(event)?[event.clientX,event.clientY]:null;
+  });
+  dialog.addEventListener("pointercancel",()=>{backdropPress=null;});
   dialog.addEventListener("click",e=>{
     if(!session)return;
+    const origin=backdropPress;backdropPress=null;
+    if(origin && e.detail && onBackdrop(e) && Math.hypot(e.clientX-origin[0],e.clientY-origin[1])<8){
+      dialog.close();return;
+    }
     const b=e.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-close"))dialog.close();
     else if(b.hasAttribute("data-save"))save();
@@ -13367,7 +13388,7 @@ const mountPropertyColorPicker = (() => {
   });
   dialog.addEventListener("close",()=>{
     if(dialog.open)return;
-    closePicker();session=null;previewRules.textContent="";
+    closePicker();session=null;backdropPress=null;previewRules.textContent="";
     preview.querySelectorAll("tr").forEach(tr=>tr.replaceChildren());
   });
   dialog.addEventListener("keydown",e=>e.stopPropagation());
