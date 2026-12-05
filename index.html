@@ -1847,7 +1847,8 @@
   /* table-row-hover:end */
 </style>
 <style>
-.history-tools{display:flex;align-items:center;margin:0 auto 0 0;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card);flex-shrink:0}
+.history-controls{display:flex;align-items:center;gap:10px;margin:0 auto 0 0;flex-shrink:0}
+.history-tools{display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card);flex-shrink:0}
 .history-tools button{font:600 13px/1.25 system-ui;color:var(--accent-deep);background:transparent;border:0;cursor:pointer}
 .history-tools button{width:77px;min-height:36px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
 #app:not(.table-mode) .history-tools button{width:36px;padding:0}
@@ -1874,7 +1875,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
   #list .controls .sortsel{min-width:0}
   #sortBtn{max-width:100%}
   #sortTxt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .history-tools{margin:0}
+  .history-controls{margin:0;gap:6px}
   .history-tools button{width:36px;min-height:38px;padding:0}
   .history-tools button span{display:none}
   .controls>.ctrl-right{flex:none;margin-left:auto;gap:5px}
@@ -3091,7 +3092,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05F";
+const APP_VERSION = "2026.12.05G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12606,7 +12607,10 @@ function handleQuickLinkClick(event){
   const tools = document.createElement('div');
   tools.className = 'history-tools';
   tools.innerHTML=['tryUndo','tryRedo'].map(id=>'<button id="'+id+'" type="button">'+'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 11 11 3v5c6.1.2 10.3 4 11 12-2.7-4.7-6-6.5-11-6.5V19z"/></svg>'+'<span>'+(id==='tryUndo'?'還原':'重做')+'</span></button>').join('');
-  document.querySelector('.controls .sortsel').after(tools);
+  const historyControls = document.createElement('div');
+  historyControls.className = 'history-controls';
+  historyControls.append(tools);
+  document.querySelector('.controls .sortsel').after(historyControls);
   const feedback = document.createElement('div');
   feedback.setAttribute('role','status'); feedback.className='history-feedback';
   document.body.append(feedback);
@@ -13718,7 +13722,8 @@ counter.append(badge);
 const touch=document.createElement('button'),exitButton=document.createElement('button');
 touch.id='bulkTouch';touch.type='button';touch.textContent='多選';touch.hidden=true;
 exitButton.id='bulkDesktopExit';exitButton.type='button';exitButton.textContent='多選關閉';exitButton.hidden=true;
-controls.append(touch,exitButton);
+controls.append(touch);
+document.querySelector('.history-tools').after(exitButton);
 
 const menu=document.createElement('div');
 menu.id='bulkMenu';menu.hidden=true;
@@ -14390,6 +14395,30 @@ ink.onchange=density.onchange=changeExportStyle;
 }
 let shot;
 
+// Keep the same header surface in both modes and preserve readable column colors.
+const exportHeaderFill='#dcedea';
+function readableExportHeaderStyles(styles){
+ const sample=document.createElement('canvas');sample.width=sample.height=1;
+ const ctx=sample.getContext('2d',{willReadFrequently:true});
+ const linear=value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4;
+ const luminance=()=>{
+  const [r,g,b]=ctx.getImageData(0,0,1,1).data;
+  return 0.2126*linear(r/255)+0.7152*linear(g/255)+0.0722*linear(b/255);
+ };
+ ctx.fillStyle=exportHeaderFill;ctx.fillRect(0,0,1,1);
+ const base=luminance(),colors=new Map();
+ return styles.map(style=>{
+  if(!colors.has(style.color)){
+   ctx.fillStyle=exportHeaderFill;ctx.fillRect(0,0,1,1);
+   ctx.fillStyle=style.color;ctx.fillRect(0,0,1,1);
+   const ink=luminance();
+   const contrast=(Math.max(base,ink)+0.05)/(Math.min(base,ink)+0.05);
+   colors.set(style.color,contrast>=4.5?style.color:'#213c35');
+  }
+  return {...style,color:colors.get(style.color)};
+ });
+}
+
 function snapshot(){
  paint();
  const {fs,ids}=selectedMatrix(),records=new Map(items.map(row=>[row.id,row]));
@@ -14403,7 +14432,10 @@ function snapshot(){
  const tableFieldsNow=tableFields();
  const column=field=>tableFieldsNow.indexOf(slotFor(field)?'links':field);
  const headers=fs.map(field=>fieldLabel(field));
- const headerStyles=fs.map(field=>textStyle(head.querySelectorAll('th')[column(field)]));
+ const tableHeaders=head.querySelectorAll('th');
+ const headerStyles=readableExportHeaderStyles(fs.map(field=>{
+  const th=tableHeaders[column(field)];return textStyle(th.querySelector('.th-label')||th);
+ }));
  const counts=fs.map(field=>ids.filter(id=>selection.has(token(id,field))).length);
  const projected=ids.map(id=>{
   const tr=all.get(id),record=records.get(id),styles=[];
@@ -14426,7 +14458,7 @@ function snapshot(){
   palette:{card:colors.getPropertyValue('--card').trim()||(dark?'#152022':'#fff'),
    stripe:colors.getPropertyValue('--surface-2').trim()||(dark?'#202b2e':'#f7f9f9'),
    line:colors.getPropertyValue('--line').trim()||(dark?'#3b4c4a':'#d7e2e3'),
-   ink:colors.color,header:getComputedStyle(head).backgroundColor,
+   ink:colors.color,
    group:dark?'#24473d':'#dcedea'}};
 }
 
@@ -14466,7 +14498,7 @@ function drawImageSheet(shot,cv,options,sheet=null){
  }
  const headers=shot.headers,black=options.ink==='black',compact=options.density==='compact';
  const headSize=compact?14:16,bodySize=compact?16:17;
- const palette=black?{card:'#fff',stripe:'#f7f9f9',line:'#d7e2e3',ink:'#000',header:'#dcedea',group:'#dcedea'}:shot.palette;
+ const palette=black?{card:'#fff',stripe:'#f7f9f9',line:'#d7e2e3',ink:'#000',group:'#dcedea'}:shot.palette;
  const inset=compact?7:11,rowHeight=compact?26:35,margin=compact?18:28;
  const long=new Set(['addr','store','note','name','tel']);
  const singleLine=value=>String(value).replace(/[\r\n\u2028\u2029]+/g,' ');
@@ -14512,7 +14544,7 @@ function drawImageSheet(shot,cv,options,sheet=null){
  const lines=texts[j];lines.forEach((s,k)=>text(s,left?x+inset:x+widths[j]/2,y+rh/2+(k-(lines.length-1)/2)*22));x+=widths[j];if(j<fs.length-1){ctx.fillStyle=palette.line;rect(x-0.5,y,1,rh)}}
  ctx.textAlign='left';
  }
- ctx.fillStyle=palette.header;rect(margin,top,width-2*margin,head);cells(headers.map(h=>[h]),shot.headerStyles,top,head,true);
+ ctx.fillStyle=exportHeaderFill;rect(margin,top,width-2*margin,head);cells(headers.map(h=>[h]),shot.headerStyles,top,head,true);
  let idx=0;for(const row of layouts){if(row.group){
    const midX=width/2,midY=row.y+row.h/2;
    ctx.fillStyle=palette.group;rect(margin,row.y,width-2*margin,row.h);
