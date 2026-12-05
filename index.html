@@ -1390,8 +1390,7 @@
   .dtl-card3 > .dtl-addr{grid-column:1 / -1;}                                /* 地址獨佔整排(到期已移到標題列) */
   .dtl-k{color:var(--text-faint);font-size:.78rem;letter-spacing:.05em;flex:none;font-weight:400;}
   .dtl-v{color:var(--ink);font-weight:600;font-size:.93rem;min-width:0;word-break:break-word;font-variant-numeric:tabular-nums;}
-  .dtl-empty{color:var(--text-faint);font-weight:500;display:inline-flex;align-items:center;}
-  .dtl-empty::before{content:"";width:.8em;height:2px;background:currentColor;border-radius:1px;}   /* 空值橫桿:畫線垂直置中,永不歪 */
+  .dtl-empty{display:inline-block;flex:none;width:12px;height:1px;background:var(--text-faint);vertical-align:middle;}
   #detailTitle{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;}
   #detailBg > .modal{border-radius:20px;}
   #detailBg .modal-head .x{position:relative;z-index:1;}
@@ -3131,7 +3130,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.06G";
+const APP_VERSION = "2026.12.06H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7407,14 +7406,13 @@ function openDetail(id){
   const IC_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.2 2.5 2.5 4.9-5.2"/></svg>';
   const IC_TEL   = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15.53 15.53 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24 11.36 11.36 0 0 0 3.57.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>';
   const IC_TEL_S = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.62 10.79a15.53 15.53 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24 11.36 11.36 0 0 0 3.57.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>';   // 格內用:線條版小電話,與其他格圖示風格一致
-  // 格:標籤 + 值(可點複製);空值顯示橫桿。wide=橫跨整列
-  const cell = (k, v, ic, wide) => `<div class="dtl-cell${wide?" dtl-wide":""}">${ic||""}<span class="dtl-k">${esc(k)}</span>${v ? `<span class="dtl-v dtl-copy" data-copy="${esc(v)}">${esc(v)}</span>` : `<span class="dtl-v dtl-empty" aria-hidden="true"></span>`}</div>`;
-  // 基本資料:售價/格局、樓層/到期、地址(橫跨)
-  const _price = d.price ? (money(d.price) + " 萬") : "";
-  const cellC = (k, v, extraClass) => `<div class="dtl-cell ${extraClass||""}"><span class="dtl-k">${esc(k)}</span>${v ? `<span class="dtl-v dtl-copy" data-copy="${esc(v)}">${esc(v)}</span>` : `<span class="dtl-v dtl-empty" aria-hidden="true"></span>`}</div>`;
+  const hasValue = value => value != null && String(value).trim() !== "";
+  const emptyValue = '<span class="dtl-empty" role="img" aria-label="未填"></span>';
+  const cell = (label, value, extraClass = "") => `<div class="dtl-cell${extraClass ? " " + extraClass : ""}"><span class="dtl-k">${esc(label)}</span>${hasValue(value) ? `<span class="dtl-v dtl-copy" data-copy="${esc(value)}">${esc(value)}</span>` : emptyValue}</div>`;
+  const _price = hasValue(d.price) ? money(d.price) + " 萬" : "";
   const basic = `<div class="dtl-sec">
     <div class="dtl-h">${IC_INFO}基本資料</div>
-    <div class="dtl-card3">${cellC("售價", _price, "dtl-price")}${cellC("格局", d.layout)}${cellC("樓層", d.floor)}${cellC("地址", d.addr, "dtl-addr")}</div>
+    <div class="dtl-card3">${cell("售價", _price, "dtl-price")}${cell("格局", d.layout)}${cell("樓層", d.floor)}${cell("地址", d.addr, "dtl-addr")}</div>
   </div>`;
   const detailSlots=linkSlotIds();
   const _hasLink = detailSlots.some(slot=>safeUrl(d[linkUrlField(slot)])||linkIsNone(d,slot));
@@ -7423,15 +7421,18 @@ function openDetail(id){
     ${detailLinkRowsHTML(d,detailSlots)}
   </div>` : "";
   // 承辦:承辦人|電話 一排(電話可撥號),門市獨立一排
-  const _telCell = d.tel
+  const _telCell = hasValue(d.tel)
     ? `<div class="dtl-cell">${IC_TEL_S}<span class="dtl-k">電話</span><a class="dtl-v dtl-tellink" href="tel:${esc(d.tel)}">${esc(d.tel)}</a></div>`
-    : `<div class="dtl-cell">${IC_TEL_S}<span class="dtl-k">電話</span><span class="dtl-v dtl-empty" aria-hidden="true"></span></div>`;
+    : `<div class="dtl-cell">${IC_TEL_S}<span class="dtl-k">電話</span>${emptyValue}</div>`;
   const agent = `<div class="dtl-sec">
     <div class="dtl-h">${IC_USER}承辦</div>
-    <div class="dtl-card">${cell("承辦", d.agent)}${_telCell}${cell("門市", d.store, null, true)}</div>
+    <div class="dtl-card">${cell("承辦", d.agent)}${_telCell}${cell("門市", d.store, "dtl-wide")}</div>
   </div>`;
   // 備註三段(沿用展開內容框,唯讀)
-  const seg=(sg,ic)=>'<div class="dtl-sec" data-need-font-seg="'+sg+'"><div class="dtl-need-head"><div class="dtl-h">'+ic+esc(needTitle(d,sg))+'</div><span class="nseg-btns">'+needFontButtons(sg)+'</span></div><div class="needexp-ed needexp-view">'+(needSeg(d,sg)?needToViewHTML(needSeg(d,sg)):'<span class="tneed-ph">—</span>')+'</div></div>';
+  const seg=(sg,ic)=>{
+    const content=needSeg(d,sg);
+    return '<div class="dtl-sec" data-need-font-seg="'+sg+'"><div class="dtl-need-head"><div class="dtl-h">'+ic+esc(needTitle(d,sg))+'</div><span class="nseg-btns">'+needFontButtons(sg)+'</span></div><div class="needexp-ed needexp-view">'+(hasValue(content)?needToViewHTML(content):emptyValue)+'</div></div>';
+  };
   const icons={1:IC_DOC,2:IC_EYE,3:IC_CHECK};
   const segHTML='<div class="dtl-notes">'+needOrder(d).map(sg=>seg(sg,icons[sg])).join("")+'</div>';
   document.getElementById("detailBody").innerHTML=basic+agent+links+segHTML;
