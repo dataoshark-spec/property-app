@@ -3131,7 +3131,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.06E";
+const APP_VERSION = "2026.12.06F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12917,42 +12917,89 @@ function handleQuickLinkClick(event){
 #columnTextDialog .ct-preview{border:1px solid var(--line);border-radius:10px;overflow:hidden;text-align:center;margin:14px 0;}
 #columnTextDialog .ptable{min-width:0;}
 #columnTextDialog .ct-preview .tcell{text-align:center;}
-#columnTextDialog footer{display:flex;gap:8px;margin-top:16px;}
-#columnTextDialog footer button{flex:1;min-width:0;font:inherit;font-weight:700;border:1px solid var(--line);border-radius:9px;min-height:40px;padding:8px 12px;cursor:pointer;background:var(--card);color:var(--ink-soft);}
+#columnTextDialog footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,82px) minmax(70px,94px);gap:8px;margin-top:16px;}
+#columnTextDialog footer button{min-width:0;font:inherit;font-weight:700;border:1px solid var(--line);border-radius:9px;min-height:40px;padding:8px 12px;cursor:pointer;background:var(--card);color:var(--ink-soft);}
+#columnTextDialog [data-reset]{justify-self:start;padding-inline:4px;background:transparent;border-color:transparent;font-weight:500;}
+#columnTextDialog [data-reset]:hover{background:var(--surface-2);color:var(--ink);}
 #columnTextDialog [data-save]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff);}
 #columnTextDialog .ct-error{color:var(--danger);font-size:13px;margin:10px 0 0;}
 #columnTextDialog .ct-error:empty{display:none;}
-#columnTextDialog .ct-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
-#columnTextDialog .ct-pair{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:10px;}
-#columnTextDialog .ct-pair .ct-line{margin:4px 0;gap:5px;min-width:0;}
+#columnTextDialog .ct-controls{--ct-active-line:color-mix(in srgb,var(--ink-soft) 75%,var(--line));display:grid;
+  grid-template-columns:minmax(0,1fr);gap:12px;position:relative;isolation:isolate;}
+#columnTextDialog .ct-pair{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:10px;clear:both;margin:4px 0;}
+#columnTextDialog .ct-pair .ct-line{margin:0;min-width:0;}
 #tableWrap thead th[data-col]{-webkit-touch-callout:none;user-select:none;}
 #columnTextDialog fieldset{min-width:0;margin:0;padding:10px 14px 14px;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;}
-#columnTextDialog legend{padding:0 5px;font-size:14px;font-weight:700;color:var(--ink);}
-#columnTextDialog .ct-line{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:6px 0;color:var(--ink-soft);font-size:13px;}
+#columnTextDialog legend{float:left;width:100%;margin:0 0 4px;padding:0;font-size:14px;font-weight:700;color:var(--ink);}
+#columnTextDialog .ct-line{display:grid;grid-template-columns:2em minmax(0,1fr);align-items:center;gap:8px;margin:6px 0;color:var(--ink-soft);font-size:13px;}
 #columnTextDialog .ct-line :is(select,button){box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-width:0;min-height:34px;padding:4px 8px;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;}
-#columnTextDialog .ct-swatch{width:14px;height:14px;border-radius:50%;border:1px solid var(--line);flex:none;}
+#columnTextDialog .ct-swatch{box-sizing:border-box;width:16px;height:16px;border-radius:50%;border:1px solid var(--line);flex:none;}
 #columnTextDialog .ct-preview-label{margin:0 0 6px;color:var(--ink-soft);font-size:12px;}
 #columnTextDialog .ct-preview{margin:0 0 18px;}
 #columnTextDialog .ct-preview th{height:34px;}
 #columnTextDialog .ct-preview td{height:42px;}
 #columnTextDialog .ct-line:last-child{margin-bottom:0;}
-#columnTextDialog .ct-weights{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--card);}
-#columnTextDialog .ct-weights button{justify-content:center;padding:2px;min-height:28px;border:0;border-radius:6px;background:transparent;}
-#columnTextDialog .ct-weights button[aria-pressed="true"]{color:var(--card);background:var(--ink);}
-#columnTextDialog .ct-palette:not(:empty){margin-top:10px;}
+#columnTextDialog .ct-weights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--card);}
+#columnTextDialog .ct-weights button{justify-content:center;padding:2px;min-height:32px;border:0;border-radius:0;background:transparent;}
+#columnTextDialog .ct-weights button[aria-pressed="true"]{background:color-mix(in srgb,var(--ink-soft) 23%,var(--card));}
+#columnTextDialog :is(.ct-weights button,.ct-line select,[data-color]):focus:not(:focus-visible){outline:none;}
+#columnTextDialog :is(.ct-weights button,.ct-line select,[data-color]):focus-visible{outline:2px solid var(--ink-soft);outline-offset:-2px;}
+#columnTextDialog .ct-line select{appearance:none;width:100%;padding-inline:9px 24px;font-variant-numeric:tabular-nums;cursor:pointer;}
+#columnTextDialog .ct-pair label{position:relative;}
+#columnTextDialog .ct-pair label::after{content:"";pointer-events:none;position:absolute;right:10px;top:50%;width:6px;height:6px;
+  border:solid var(--ink-soft);border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg);}
+#columnTextDialog .ct-pair label:has(select[aria-expanded="true"])::after{transform:translateY(-20%) rotate(225deg);}
+#columnTextDialog select[data-pointer-focus]:focus{outline:none;border-color:var(--border-2);}
+#columnTextDialog .ct-size-menu{position:fixed;inset:auto;z-index:1;box-sizing:border-box;margin:0;padding:4px;
+  border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);box-shadow:0 6px 20px #17232c24;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border-2) transparent;font-variant-numeric:tabular-nums;}
+#columnTextDialog .ct-size-menu [role="option"]{display:flex;align-items:center;justify-content:space-between;gap:4px;
+  min-height:34px;padding:6px 8px;border-radius:5px;font-size:13px;cursor:pointer;white-space:nowrap;}
+#columnTextDialog .ct-size-menu [aria-selected="true"]{background:var(--surface-2);font-weight:650;}
+#columnTextDialog .ct-size-menu [aria-selected="true"]::after{content:"✓" / "";color:var(--ink-soft);}
+#columnTextDialog .ct-size-menu .active[aria-selected="false"]{outline:1px solid var(--ink-soft);outline-offset:-1px;}
+@media(hover:hover){#columnTextDialog .ct-size-menu [aria-selected="false"]:hover{background:var(--surface-1);}}
+@media(pointer:coarse){#columnTextDialog .ct-size-menu [role="option"]{min-height:42px;}}
+#columnTextDialog .ct-color-entry{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;gap:7px;min-width:0;}
+#columnTextDialog .ct-color-entry input{width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid var(--line);
+  border-radius:8px;background:var(--card);color:var(--ink);font:inherit;user-select:text;}
+#columnTextDialog .ct-color-entry input[aria-invalid="true"]{border-color:var(--danger);}
+#columnTextDialog .ct-color-entry button{width:34px;height:34px;justify-content:center;padding:0;}
+#columnTextDialog .ct-color-entry button[aria-expanded="true"]{border-color:var(--ink-soft);}
+#columnTextDialog .ct-palette:empty,#columnTextDialog .ct-active-frame{display:none;}
+#columnTextDialog .ct-palette:not(:empty){padding:10px 14px;}
+#columnTextDialog .ct-controls:has([data-color][aria-expanded="true"]) .ct-active-frame{
+  display:block;position:absolute;inset:0;grid-column:1;grid-row:1 / 3;z-index:-1;pointer-events:none;
+  border:1px solid var(--ct-active-line);border-radius:12px;background:var(--surface-1);}
+#columnTextDialog .ct-controls:has([data-part="body"] [data-color][aria-expanded="true"]) .ct-active-frame{grid-row:2 / 4;}
+#columnTextDialog fieldset:has([data-color][aria-expanded="true"]){border-color:transparent;background:transparent;}
+#columnTextDialog .ct-palette .clcp-hex-row{display:none;}
+#columnTextDialog .ct-palette .clcp-inline{padding:0;}
+#columnTextDialog .ct-brightness{display:flex;align-items:center;gap:10px;}
+#columnTextDialog .ct-brightness .clcp-value-row{flex:1;min-width:0;}
+#columnTextDialog .ct-brightness .clcp-value-label{min-width:0;}
+#columnTextDialog .ct-brightness .clcp-reset{flex:none;}
+#columnTextDialog .ct-palette .clcp-presets{padding:0 2px 8px;}
 #columnTextDialog[open]{display:flex;flex-direction:column;overflow:hidden;}
 #columnTextDialog header,#columnTextDialog footer{flex:none;}
-#columnTextDialog .ct-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;}
-#columnTextDialog :is(footer button,.ct-color-label){white-space:nowrap;}
+#columnTextDialog .ct-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;scrollbar-gutter:stable both-edges;}
+#columnTextDialog footer button{white-space:nowrap;}
+@media(forced-colors:active){
+  #columnTextDialog .ct-controls{--ct-active-line:Highlight;}
+  #columnTextDialog :is(.ct-weights button,[data-color],.ct-line select):focus-visible,
+  #columnTextDialog .ct-weights button[aria-pressed="true"]{outline:1px solid Highlight;outline-offset:-1px;}
+}
 @media(max-width:480px){
-  #columnTextDialog{max-width:none;width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:12px;}
-  #columnTextDialog fieldset{padding:6px 8px 8px;}
-  #columnTextDialog .ct-pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;}
-  #columnTextDialog .ct-pair .ct-line{gap:4px;}
-  #columnTextDialog .ct-pair :is(select,button){padding-inline:4px;gap:4px;width:100%;}
+  #columnTextDialog{max-width:none;width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:13px;}
+  #columnTextDialog fieldset{padding:8px 10px 10px;}
+  #columnTextDialog .ct-pair{grid-template-columns:minmax(0,1fr) minmax(0,1.17fr);gap:7px;}
+  #columnTextDialog .ct-line{gap:5px;}
+  #columnTextDialog .ct-color-entry{gap:5px;}
   #columnTextDialog footer{gap:6px;margin-top:10px;}
   #columnTextDialog footer button{padding:6px 3px;}
 }
+@media(max-width:380px){#columnTextDialog .ct-pair{grid-template-columns:minmax(0,1fr);gap:6px;}}
+@media(pointer:coarse){#columnTextDialog .ct-color-entry input{font-size:16px;}}
 .clcp-inline{box-sizing:border-box;width:100%;min-width:0;padding:0 2px 2px;color:var(--ink,#27353D);font-family:inherit;}
 .clcp-inline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
 .clcp-inline-head h3{margin:0;font:inherit;font-size:13px;font-weight:700;}
@@ -12990,7 +13037,7 @@ function handleQuickLinkClick(event){
   <header><h2 id="columnTextTitle"></h2><button type="button" data-close aria-label="關閉">×</button></header>
   <div class="ct-scroll"><p class="ct-preview-label"></p>
   <div class="ct-preview" inert><table class="ptable ro"><thead><tr></tr></thead><tbody><tr></tr></tbody></table></div>
-  <div class="ct-controls"></div><div class="ct-palette" id="columnTextPalette"></div><p class="ct-error" role="alert"></p>
+  <div class="ct-controls"><div class="ct-active-frame" aria-hidden="true"></div><div class="ct-palette" id="columnTextPalette"></div></div><p class="ct-error" role="alert"></p>
   </div><footer><button type="button" data-reset>恢復預設</button><button type="button" data-close>取消</button><button type="button" data-save>儲存</button></footer>
 </dialog>
 <script>
@@ -13015,7 +13062,8 @@ const mountPropertyColorPicker = (() => {
     if(!host||typeof host.replaceChildren!=='function')throw new Error('調色盤需要有效的容器。');
     instances.get(host)?.destroy();
     const abort=new AbortController(),signal=abort.signal,id='clcpInline'+(++sequence),panel=document.createElement('section');
-    const initial=normalizeHex(options.color);let color=initial,hsv=hexToHSV(initial||'#AFBBC1'),alive=true,activePointer=null;
+    const initial=normalizeHex(options.color),original=normalizeHex(options.originalHex)||'#AFBBC1';
+    let color=initial,hsv=hexToHSV(initial||original),alive=true,activePointer=null;
     panel.className='clcp-inline';panel.setAttribute('role','group');panel.setAttribute('aria-labelledby',id+'Title');
     panel.innerHTML=`<div class="clcp-inline-head"><h3 id="${id}Title">六格共用底色</h3><button type="button" class="clcp-reset" data-clcp-reset>原底色</button></div><div class="clcp-sv" role="slider" tabindex="0" aria-label="飽和度與明亮度" aria-valuemin="0" aria-valuemax="100" aria-describedby="${id}Keys"><span class="clcp-marker"></span></div><p id="${id}Keys" class="clcp-sr">左右鍵調整飽和度，上下鍵調整明亮度。</p><label class="clcp-range-row"><span class="clcp-sr">色相</span><input class="clcp-range clcp-hue" type="range" min="0" max="360" step="1" aria-label="底色色相"></label><label class="clcp-value-row"><input class="clcp-range clcp-value" type="range" min="0" max="100" step="1" aria-label="底色明亮度"><span class="clcp-value-label"></span></label><div class="clcp-hex-row"><span class="clcp-current" aria-hidden="true"></span><input class="clcp-hex" aria-label="底色 HEX 色碼" maxlength="7" spellcheck="false" autocomplete="off" placeholder="原底色" aria-describedby="${id}Error"></div><div class="clcp-presets" role="group" aria-label="常用底色">${presets.map(([name,value])=>`<button type="button" data-clcp-preset="${value}" aria-label="${name}" title="${name}" style="--clcp-preset:${value}"><span aria-hidden="true">✓</span></button>`).join('')}</div><p id="${id}Error" class="clcp-error" role="alert"></p>`;
     if(options.textLabel){
@@ -13037,7 +13085,13 @@ const mountPropertyColorPicker = (() => {
       panel.querySelector('[data-clcp-reset]').setAttribute('aria-pressed',String(!color));
     }
     function clearError(){refs.error.textContent='';refs.hex.setAttribute('aria-invalid','false');}
-    function setColor(value,updateHex=true){if(!alive)return;color=value;if(value)hsv=hexToHSV(value);clearError();render(updateHex);options.onPreview?.(color);}
+    function setColor(value,updateHex=true,notify=true){
+      if(!alive)return;
+      color=value;
+      if(value||options.originalHex)hsv=hexToHSV(value||original);
+      clearError();render(updateHex);
+      if(notify)options.onPreview?.(color);
+    }
     function fromHSV(){if(!alive)return;color=hsvToHex(hsv);clearError();render();options.onPreview?.(color);}
     function validate(){
       if(!alive)return false;const raw=refs.hex.value.trim(),hex=normalizeHex(raw);
@@ -13063,12 +13117,12 @@ const mountPropertyColorPicker = (() => {
       if(event.key==='ArrowUp')hsv.v=clamp(hsv.v+step,0,100);if(event.key==='ArrowDown')hsv.v=clamp(hsv.v-step,0,100);
       if(event.key==='Home')hsv.s=0;if(event.key==='End')hsv.s=100;fromHSV();
     },{signal});
-    const instance={setColor,validate(){const valid=validate();if(!valid&&alive)refs.hex.focus();return valid;},destroy(){if(!alive)return;alive=false;abort.abort();if(activePointer!==null&&refs.sv.hasPointerCapture(activePointer))refs.sv.releasePointerCapture(activePointer);panel.remove();if(instances.get(host)===instance)instances.delete(host);}};
+    const instance={setColor,syncColor(value){setColor(normalizeHex(value),true,false);},validate(){const valid=validate();if(!valid&&alive)refs.hex.focus();return valid;},destroy(){if(!alive)return;alive=false;abort.abort();if(activePointer!==null&&refs.sv.hasPointerCapture(activePointer))refs.sv.releasePointerCapture(activePointer);panel.remove();if(instances.get(host)===instance)instances.delete(host);}};
     instances.set(host,instance);render();return instance;
   }
     return mount;
   })();
-// Desktop-only presentation preferences, stored per column on this device.
+// Presentation preferences are stored per column on this device.
 (() => {
   const dialog = document.getElementById("columnTextDialog");
   const desktop = matchMedia("(min-width:820px) and (any-pointer:fine)");
@@ -13081,6 +13135,7 @@ const mountPropertyColorPicker = (() => {
   const rules = document.head.appendChild(document.createElement("style"));
   const previewRules = document.head.appendChild(document.createElement("style"));
   const preview = dialog.querySelector(".ct-preview");
+  const palette = dialog.querySelector(".ct-palette");
   const error = dialog.querySelector(".ct-error");
   let session = null, picker = null, picking = null;
   function closePicker(){
@@ -13137,11 +13192,39 @@ const mountPropertyColorPicker = (() => {
   fields.forEach(load);paint();
   for (const part of parts){
     const label = part==="head"?"表頭":"內容";
-    dialog.querySelector(".ct-controls").insertAdjacentHTML("beforeend",'<fieldset data-part="'+part+'"><legend>'+label+'</legend><div class="ct-pair"><label class="ct-line">字級<select aria-label="'+label+'字級"></select></label><div class="ct-line">字色<button type="button" data-color aria-label="'+label+'字色" aria-expanded="false" aria-controls="columnTextPalette"><span class="ct-swatch" aria-hidden="true"></span><span class="ct-color-label"></span></button></div></div></fieldset>');
+    palette.insertAdjacentHTML(part==="head"?"beforebegin":"afterend",
+      '<fieldset data-part="'+part+'"><legend>'+label+'</legend><div class="ct-pair"><label class="ct-line">字級<select aria-label="'+label+'字級"></select></label>'
+      +'<div class="ct-line">字色<div class="ct-color-entry"><input type="text" data-ct-hex aria-label="'+label+'字色色碼" placeholder="原字色" maxlength="7" spellcheck="false" autocomplete="off">'
+      +'<button type="button" data-color aria-label="'+label+'字色調色盤" title="開啟調色盤" aria-expanded="false" aria-controls="columnTextPalette"><span class="ct-swatch" aria-hidden="true"></span></button></div></div></div></fieldset>');
     const buttons=Array.from(weights,([weight,name])=>'<button type="button" data-weight="'+weight+'" style="font-weight:'+weight+'" aria-pressed="false">'+name+'</button>').join("");
     dialog.querySelector('[data-part="'+part+'"]').insertAdjacentHTML("beforeend",'<div class="ct-line">粗細<div class="ct-weights" role="group" aria-label="'+label+'字體粗細">'+buttons+'</div></div>');
   }
   const group = part => dialog.querySelector('[data-part="'+part+'"]');
+  function syncHex(part){
+    const input=group(part).querySelector("[data-ct-hex]");
+    input.value=(session.draft[part].color||session.defaults[part].color).toUpperCase();
+    input.setCustomValidity("");input.removeAttribute("aria-invalid");
+  }
+  function openPicker(part){
+    closePicker();
+    picking=part;
+    const button=group(part).querySelector("[data-color]");
+    button.setAttribute("aria-expanded","true");
+    picker=mountPropertyColorPicker(palette,{
+      textLabel:part==="head"?"表頭字色":"內容字色",
+      color:session.draft[part].color,
+      originalHex:session.defaults[part].color,
+      onPreview(color){
+        if(color)session.draft[part].color=color.toLowerCase();else delete session.draft[part].color;
+        syncHex(part);refreshPreview();
+      }
+    });
+    const brightness=palette.querySelector(".clcp-value-row");
+    const row=document.createElement("div");
+    row.className="ct-brightness";
+    brightness.before(row);
+    row.append(brightness,palette.querySelector("[data-clcp-reset]"));
+  }
   function refreshPreview(){
     previewRules.textContent = css(session.field,session.draft,"#columnTextDialog");
     const date = preview.querySelector("[data-full-due]");
@@ -13160,7 +13243,6 @@ const mountPropertyColorPicker = (() => {
       const g=group(part), look=session.draft[part];
       g.querySelector("select").value=String(look.size ?? session.defaults[part].size);
       g.querySelector(".ct-swatch").style.backgroundColor=look.color || session.defaults[part].color;
-      g.querySelector(".ct-color-label").textContent=look.color?.toUpperCase() || "原字色";
       const weight=look.weight ?? session.defaults[part].weight;
       const selected=weight>=650?900:weight>=400?500:300;
       for(const button of g.querySelectorAll("[data-weight]"))button.setAttribute("aria-pressed",String(Number(button.dataset.weight)===selected));
@@ -13207,6 +13289,7 @@ const mountPropertyColorPicker = (() => {
     const title=th.querySelector(".th-label").textContent;
     dialog.querySelector("h2").textContent=title+"・欄位文字";
     error.textContent="";dialog.showModal();dialog.focus({preventScroll:true});
+    dialog.querySelector(".ct-scroll").scrollTop=0;
     for(const part of parts){
       const textNode=body.querySelector(".tneed-has,.tneed-ph,.cv");
       const node=part==="head"?head.querySelector(".th-label"):textNode||body.querySelector(bodySelector(field))||body.firstElementChild||body;
@@ -13218,11 +13301,12 @@ const mountPropertyColorPicker = (() => {
       session.defaults[part]={color,size,weight:Number(style.fontWeight)};
       const choices=[...new Set([...sizes,size])].sort((a,b)=>a-b);
       group(part).querySelector("select").replaceChildren(...choices.map(n=>new Option(n+" px",n)));
+      syncHex(part);
     }
     refreshPreview();
   }
   function save(){
-    if(picker && !picker.validate())return;
+    for(const input of dialog.querySelectorAll("[data-ct-hex]"))if(!input.reportValidity())return;
     const {field,original,draft}=session;
     try{
       const latest=read(field);
@@ -13244,31 +13328,41 @@ const mountPropertyColorPicker = (() => {
     if(e.target.matches("select")){
       const size=Number(e.target.value);
       if(size===session.defaults[part].size)delete session.draft[part].size;else session.draft[part].size=size;
+    }else if(e.target.matches("[data-ct-hex]")){
+      const raw=e.target.value.trim();
+      const hex=/^#?([\da-f]{3}|[\da-f]{6})$/i.exec(raw)?.[1];
+      const valid=!raw||!!hex;
+      e.target.setCustomValidity(valid?"":"請輸入 3 或 6 碼十六進位色碼。");
+      e.target.setAttribute("aria-invalid",String(!valid));
+      if(!valid)return;
+      if(hex)session.draft[part].color="#"+(hex.length===3?hex.replace(/./g,"$&$&"):hex).toLowerCase();
+      else delete session.draft[part].color;
+      if(picking===part)picker.syncColor(session.draft[part].color);
     }
     refreshPreview();
+  });
+  dialog.addEventListener("focusin",e=>{
+    if(!session||!e.target.matches("[data-ct-hex]"))return;
+    const part=e.target.closest("fieldset").dataset.part;
+    if(picking&&picking!==part)openPicker(part);
+    e.target.select();
+  });
+  dialog.addEventListener("focusout",e=>{
+    if(session && e.target.matches("[data-ct-hex]") && e.target.validity.valid)syncHex(e.target.closest("fieldset").dataset.part);
   });
   dialog.addEventListener("click",e=>{
     if(!session)return;
     const b=e.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-close"))dialog.close();
     else if(b.hasAttribute("data-save"))save();
-    else if(b.hasAttribute("data-reset")){closePicker();session.draft={head:{},body:{}};refreshPreview();}
+    else if(b.hasAttribute("data-reset")){closePicker();session.draft={head:{},body:{}};parts.forEach(syncHex);refreshPreview();}
     else if(b.hasAttribute("data-weight")){
       session.draft[b.closest("fieldset").dataset.part].weight=Number(b.dataset.weight);
       refreshPreview();
     }
     else if(b.hasAttribute("data-color")){
-      const part=b.closest("fieldset").dataset.part, again=picking===part;
-      if(picker && !picker.validate())return;
-      closePicker();if(again)return;
-      picking=part;b.setAttribute("aria-expanded","true");
-      picker=mountPropertyColorPicker(dialog.querySelector(".ct-palette"),{
-        textLabel:b.getAttribute("aria-label"),color:session.draft[part].color,
-        onPreview(color){
-          if(color)session.draft[part].color=color.toLowerCase();else delete session.draft[part].color;
-          refreshPreview();
-        }
-      });
+      const part=b.closest("fieldset").dataset.part;
+      if(picking===part)closePicker();else openPicker(part);
     }
   });
   dialog.addEventListener("close",()=>{
@@ -14423,9 +14517,8 @@ function changeExportStyle(){
 ink.onchange=density.onchange=changeExportStyle;
 // Keep the actual select values and preview change handlers. The list belongs
 // inside the modal so hit testing and keyboard navigation stay in the top layer.
-{
+function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
  let owner=null,list=null,active=0,search='',typedAt=0;
- const controls=[ink,density];
  const optionsControl=target=>controls.find(control=>control===target);
  function closeChoice(){
   if(!owner)return;
@@ -14449,7 +14542,7 @@ ink.onchange=density.onchange=changeExportStyle;
   const rect=owner.getBoundingClientRect(),viewport=window.visualViewport;
   const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
   const width=viewport?.width||innerWidth,height=viewport?.height||innerHeight;
-  const menuWidth=Math.min(Math.max(88,rect.width),width-16);
+  const menuWidth=Math.min(Math.max(minWidth,rect.width),width-16);
   const below=top+height-rect.bottom-12,above=rect.top-top-12;
   list.style.width=menuWidth+'px';
   list.style.maxHeight='260px';
@@ -14463,7 +14556,8 @@ ink.onchange=density.onchange=changeExportStyle;
   control.focus({preventScroll:true});
   owner=control;
   list=document.createElement('div');list.id='appChoiceList';list.setAttribute('role','listbox');
-  list.setAttribute('aria-label',control===ink?'字色':'版面');
+  if(listClass)list.className=listClass;
+  list.setAttribute('aria-label',control.getAttribute('aria-label')||(control===ink?'字色':'版面'));
   for(const option of control.options){
    if(option.disabled||option.hidden)continue;
    const row=document.createElement('div');
@@ -14538,6 +14632,9 @@ ink.onchange=density.onchange=changeExportStyle;
  window.visualViewport?.addEventListener('resize',positionChoice);
  window.visualViewport?.addEventListener('scroll',positionChoice);
 }
+installDialogChoices(dialog,[ink,density]);
+const columnTextDialog=document.getElementById("columnTextDialog");
+installDialogChoices(columnTextDialog,[...columnTextDialog.querySelectorAll(".ct-line select")],{listClass:"ct-size-menu",minWidth:105});
 let shot;
 
 // Keep the same header surface in both modes and preserve readable column colors.
