@@ -1503,9 +1503,11 @@
     border:1.7px solid var(--line);border-radius:7px;padding:4px 8px;font-family:inherit;font-size:.77rem;font-weight:700;
     color:var(--ink);cursor:pointer;transition:background .13s;overflow:hidden;}
   .tcat-trigger:hover{background:var(--surface-2);}
+  .tcat-trigger.tcat-empty{width:100%;border:0;background:transparent;}
   .tcat-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .tcat-badge{display:inline-flex;align-items:center;justify-content:center;max-width:100%;border:1.7px solid var(--line);
     border-radius:7px;padding:4px 8px;font-size:.77rem;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ptable .tcat-badge.tcat-empty{border:0;padding:0;}
 
   /* dropdown menu */
   .catmenu{position:fixed;z-index:210;display:none;min-width:150px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:var(--card);
@@ -3126,7 +3128,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05K";
+const APP_VERSION = "2026.12.06A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4658,6 +4660,11 @@ let duplicatePendingId=null,duplicatePendingView=null,duplicateHighlightId=null,
 const DUPLICATE_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" stroke-width="1.8"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
 function tableDuplicateButton(){return `<button type="button" class="dup-btn" tabindex="-1" title="複製物件" aria-label="複製物件">${DUPLICATE_ICON}<span class="gen-label">複製</span></button>`;}
 function tableCategoryControl(d){
+  if(!d.cat){
+    return editMode
+      ? '<button type="button" aria-label="選擇類別" aria-keyshortcuts="F2" class="tcat-trigger tcat-empty" data-field="cat"><span class="tcat-label"></span></button>'
+      : '<span class="tcat-badge tcat-empty"><span class="tcat-label"></span></span>';
+  }
   const border='style="border-color:'+safeColor(catColor(d.cat))+'"';
   const label='<span class="tcat-label">'+esc(d.cat)+'</span>';
   return editMode
@@ -4740,7 +4747,7 @@ function updateTableModeRows(rows,list){
   for(let i=0;i<rows.length;i++){
     const tr=rows[i],d=list[i];
     tr.querySelector("[data-full-due]").outerHTML=tableDueControl(d,dueStatus(d.due));
-    tr.querySelector(".tcat-label").parentElement.outerHTML=tableCategoryControl(d);
+    tr.querySelector(".tcat > :is(.tcat-trigger,.tcat-badge)").outerHTML=tableCategoryControl(d);
     const name=tr.querySelector(".tname");
     if(editMode)name.textContent=d.name||"";else name.innerHTML=nameSegmentsHTML(d.name);
     for(const el of tr.querySelectorAll(".tcell:not(.tdue)")){
@@ -4902,7 +4909,7 @@ function autoFitColumn(field){
       const w = _measText(tableDueLabel(cell.dataset.fullDue) ?? cell.textContent, cell) + pad;
       if (w > maxW) maxW = w;
     } else {
-      const sp = td.querySelector(".tcat-badge, .tcat-trigger, .tchips, .tdue-btn");  // 類別膠囊 / 連結膠囊組 / 到期日鈕:本身即內容寬
+      const sp = td.querySelector(".tcat-badge, .tcat-trigger:not(.tcat-empty), .tchips, .tdue-btn");  // 空類別的整欄點擊區不計入文字寬。
       if (sp && sp.hasAttribute("data-full-due")){
         const cs = getComputedStyle(sp);
         const pad = (parseFloat(cs.paddingLeft)||0) + (parseFloat(cs.paddingRight)||0);
@@ -6085,14 +6092,19 @@ function duplicateTableItem(sourceId){
   if(!saveItems())return;
   applyFilter();onLocalChange("data");
 }
+function revealNewItemCategory(category){
+  if (!currentCat || currentCat === category) return;
+  currentCat = "";
+  saveNav("list",currentCat);
+}
 function addTableRow(){
   if (!editMode){ editMode = true; saveEditMode(); }
   if (searchEl.value){ searchEl.value = ""; }   // 清除搜尋:否則新增的空白列會被搜尋過濾掉、看不到也無法輸入
-  const cat = currentCat || (cats[0] && cats[0].key) || "";
-  const it = { id: uid(), name:"", cat, layout:"", floor:"", price:"", addr:"", due:"", agent:"", tel:"", store:"", note:"", note2:"", note3:"", t1:"", t2:"", t3:"", url591:null, urlLeju:null, urlI:null, url4:null, ...newLinkNames(), updatedAt: Date.now() };
+  const it = { id: uid(), name:"", cat:"", layout:"", floor:"", price:"", addr:"", due:"", agent:"", tel:"", store:"", note:"", note2:"", note3:"", t1:"", t2:"", t3:"", url591:null, urlLeju:null, urlI:null, url4:null, ...newLinkNames(), updatedAt: Date.now() };
   const filtersCleared = applyColFilters([it]).length === 0;
   if (filtersCleared) clearAllColFilters();
   items.push(it); saveItems(); onLocalChange("data");
+  revealNewItemCategory(it.cat);
   applyFilter();
   const row = tableWrap.querySelector(`tr[data-id="${it.id}"]`);
   if (row){ const nc = row.querySelector('.tcell[data-field="name"]'); if (nc) tCellEdit(nc); row.scrollIntoView({behavior:"smooth", block:"nearest"}); }
@@ -7305,7 +7317,7 @@ function openForm(id){
   document.getElementById("modalDelete").style.display = d ? "inline-flex" : "none";
   F.name.value   = d ? d.name||""    : "";
   renderCatOptions();
-  setFormCat(d ? (d.cat || "") : (currentCat || (cats[0] && cats[0].key) || ""));
+  setFormCat(d?.cat || "");
   F.layout.value = d ? d.layout||""  : "";
   F.floor.value  = d ? d.floor||""   : "";
   F.price.value  = d ? (d.price ?? "") : "";
@@ -7610,6 +7622,7 @@ function saveForm(){
     if(!isEdit) { try{formPendingNewAliasRaw=sessionStorage.getItem(FORM_DRAFT_KEY+":new")}catch(e){} editingId=items[items.length-1].id;formPendingNewId=editingId;formPendingNewBase=PropertyCore.draftValues(readDraftRec());formPendingNewSaved=false;document.getElementById("modalTitle").textContent="編輯物件"; }
     saveFormDraft(); return;
   }
+  if(!isEdit || formPendingNewId)revealNewItemCategory(rec.cat);
   clearFormDraft();closeForm();applyFilter();onLocalChange("data");
   toast(isEdit?"已更新":"已新增");
 }
