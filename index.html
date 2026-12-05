@@ -1241,6 +1241,7 @@
   /* 觸控表格從到期篩選開啟各列的生成按鈕，再點表頭收起。 */
   .gen-open .gen-btn,.gen-open .dup-btn{opacity:1;pointer-events:auto;transform:translateX(0);}
   .gen-open th[data-col="due"] .fmk{transform:rotate(180deg);}
+  #tableWrap:is(.bulk-on,.tsel-on) :is(.gen-edge,.gen-btn,.dup-btn){display:none;}
   #fltGen{align-self:flex-start;margin-top:10px;}
   @keyframes tSaved{0%{background:#D6EFE6;}100%{background:transparent;}}
   .tcell.tnum{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;}
@@ -3128,7 +3129,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.06B";
+const APP_VERSION = "2026.12.06C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3701,6 +3702,12 @@ const observeCardDueAlerts = (() => {
   };
 })();
 const tableWrap = document.getElementById("tableWrap");
+function tableRowActionsBlocked(){return tableWrap.matches(".bulk-on,.tsel-on");}
+function hideTableRowActions(){
+  tableWrap.classList.remove("gen-open");
+  tableWrap.querySelectorAll("tr.row-actions-open").forEach(row=>row.classList.remove("row-actions-open"));
+  document.getElementById("fltGen").hidden=true;
+}
 const needHover = document.getElementById("needHover");
 let needHoverCell = null;
 const tableMorePanel = document.getElementById("tableMoreLinks");
@@ -4173,7 +4180,7 @@ const fltBg = document.getElementById("fltBg");
 function openColFlt(f,trigger){
   closeOtherOverlays("flt"); tableWrap.classList.remove("gen-open");
   fltField = f;
-  document.getElementById("fltGen").hidden = f !== "due" || !window.matchMedia("(hover: none)").matches;
+  document.getElementById("fltGen").hidden = f !== "due" || tableRowActionsBlocked() || !window.matchMedia("(hover: none)").matches;
   document.getElementById("fltTitle").textContent = "篩選：" + (FLT_NAME[f]||f);
   document.getElementById("fltBody").classList.remove("editing"); document.getElementById("fltClear").textContent = "清除此欄篩選";
   renderFltBody();
@@ -4265,7 +4272,7 @@ function renderFltBody(){
 document.getElementById("fltX").addEventListener("click", closeColFlt);
 document.getElementById("fltDone").addEventListener("click", closeColFlt);
 document.getElementById("fltGen").addEventListener("click", () => {
-  if(fltField!=="due")return;
+  if(fltField!=="due" || tableRowActionsBlocked())return;
   closeColFlt();
   tableWrap.classList.add("gen-open");
 });
@@ -5536,10 +5543,11 @@ tableWrap.addEventListener("input", e => {
 });
 // 從到期欄左側啟動，跨到類別欄時不因欄線收起；不攔截類別原有操作。
 tableWrap.addEventListener("pointerover",e=>{
+  if(tableRowActionsBlocked())return;
   const trigger=e.target.closest(".gen-edge,.gen-btn,.dup-btn");
   if(!trigger || (e.pointerType==="touch" && trigger.classList.contains("gen-edge")))return;
   const row=e.target.closest("tr[data-id]");
-  if(row && !tselMode && !row.classList.contains("exp-open"))row.classList.add("row-actions-open");
+  if(row && !row.classList.contains("exp-open"))row.classList.add("row-actions-open");
 });
 tableWrap.addEventListener("pointerout",e=>{
   // 觸控的 pointerout 可能早於 click；由下一次點列外收起，避免放手前按鈕消失。
@@ -5622,7 +5630,7 @@ tableWrap.addEventListener("click", e=>{
   const duplicateBtn=e.target.closest(".dup-btn");
   if(duplicateBtn){
     e.stopPropagation();
-    if(e.detail>1 || duplicateBtn.closest("tr.exp-open"))return;
+    if(tableRowActionsBlocked() || e.detail>1 || duplicateBtn.closest("tr.exp-open"))return;
     duplicateTableItem(duplicateBtn.closest("tr[data-id]")?.dataset.id);
     return;
   }
@@ -5630,6 +5638,7 @@ tableWrap.addEventListener("click", e=>{
   const genBtn = e.target.closest(".gen-btn");
   if (genBtn){
     e.stopPropagation();
+    if(tableRowActionsBlocked())return;
     const it = tFindItem(genBtn);
     if (it){
       const fn = buildFileName(it);
@@ -7815,6 +7824,7 @@ function enterTselMode(seedId){
   exitSelectMode();                      // 防禦性互斥(卡片多選理論上在不同檢視)
   tselMode = true; selected.clear();
   tableWrap.classList.add("tsel-on");
+  hideTableRowActions();
   fabEl.style.display = "none";
   selbar.classList.add("show");
   const tr = tableWrap.querySelector(`tr[data-id="${seedId}"]`);
@@ -13948,7 +13958,9 @@ function paint(){
  painted=next;
  if(!selection.size&&!menu.hidden)hideMenu();
  if(!selection.size&&!touchSelecting&&!tableMoreAnchor)linkPicking=false;
- table.classList.toggle('bulk-on',Boolean(on()));
+ const active=on();
+ if(active&&!table.classList.contains('bulk-on'))hideTableRowActions();
+ table.classList.toggle('bulk-on',active);
  badge.hidden=!selection.size;exitButton.hidden=!on();
  counter.classList.toggle('bulk-counting',!!selection.size);
  if(selection.size)selectedCount.textContent='已選 '+selection.size+' 格';
