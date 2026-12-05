@@ -3092,7 +3092,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05H";
+const APP_VERSION = "2026.12.05I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13646,13 +13646,17 @@ gutter.addEventListener('click',e=>{
 <style id="property-bulk-selection-style">
 
 #bulkCount,#bulkTouch,#bulkDesktopExit{font:inherit;font-size:.8rem;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px;white-space:nowrap;cursor:pointer}
-#bulkCount[hidden],#bulkTouch,#bulkDesktopExit[hidden],#listCountSpace.bulk-counting #listCount{display:none}
+#bulkCount{padding:5px 9px}
+#bulkCount .bulk-actions-label,#bulkCount[hidden],#bulkTouch,#bulkDesktopExit[hidden],#listCountSpace.bulk-counting #listCount{display:none}
 #bulkDesktopExit,#bulkTouch[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
-#bulkCount:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:36px;background:var(--ink);color:var(--card);border-color:var(--ink)}
-.bulk-actions-label{display:inline-flex;align-items:center;font-weight:700;gap:4px}
-.bulk-actions-label::after{content:"";border:3px solid transparent;border-bottom:0;border-top-color:currentColor}
-#bulkCount[aria-expanded=true] .bulk-actions-label::after{transform:rotate(180deg)}
-@media(pointer:coarse){#bulkTouch:not([hidden]){display:inline-block}#bulkDesktopExit:not([hidden]){display:none}}
+@media(pointer:coarse){
+ #bulkTouch:not([hidden]){display:inline-block}
+ #bulkDesktopExit:not([hidden]){display:none}
+ #bulkCount:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:38px;background:var(--ink);color:var(--card);border-color:var(--ink)}
+ #bulkCount .bulk-actions-label{display:inline-flex;align-items:center;font-weight:700;gap:4px}
+ #bulkCount .bulk-actions-label::after{content:"";border:3px solid transparent;border-bottom:0;border-top-color:currentColor}
+ #bulkCount[aria-expanded=true] .bulk-actions-label::after{transform:rotate(180deg)}
+}
 .table-wrap.bulk-on,#tableMoreLinks.bulk-link-picker{--bulk-selection-fill:color-mix(in srgb,var(--accent) 20%,var(--card));--bulk-selection-line:var(--accent-deep)}
 .table-wrap.bulk-on{user-select:none}
 #tableWrap:focus-visible{outline:none;border-color:var(--ink-soft)}
@@ -13718,6 +13722,7 @@ table.tabIndex=-1;
 const badge=document.createElement('button');
 badge.id='bulkCount';badge.type='button';badge.hidden=true;
 badge.setAttribute('aria-haspopup','menu');badge.setAttribute('aria-controls','bulkMenu');badge.setAttribute('aria-expanded','false');
+badge.title='選取操作';
 const selectedCount=document.createElement('span'), actionsLabel=document.createElement('span');
 actionsLabel.className='bulk-actions-label';actionsLabel.textContent='操作';badge.append(selectedCount,actionsLabel);
 counter.append(badge);
@@ -13999,7 +14004,7 @@ function showMenu(x,y){
  actions.querySelector('[data-clear-cells]').disabled=!!window._saveBlocked;
  fitMenu();actions.querySelector('button').focus({preventScroll:true});
 }
-badge.onclick=()=>{if(!menu.hidden){hideMenu(true);return;}const b=badge.getBoundingClientRect();showMenu(b.left,b.bottom+3);};
+badge.onclick=()=>{if(!menu.hidden){hideMenu();return;}const b=badge.getBoundingClientRect();showMenu(b.left,b.bottom+3);};
 actions.querySelector('[data-end]').onclick=()=>{clear();focusTable();};
 actions.querySelector('[data-rows]').onclick=selectRows;
 window.addEventListener('resize',()=>{if(!menu.hidden)fitMenu();});
