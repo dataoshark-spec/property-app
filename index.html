@@ -1269,7 +1269,7 @@
   .tlinks{overflow:hidden;}   /* 連結格:即使欄寬瞬間小於三顆膠囊,也裁切不外溢到隔壁欄 */
   .tchips{display:flex;justify-content:center;width:100%;gap:5px;flex-wrap:nowrap;}
   .tchip{font-family:inherit;font-size:.72rem;font-weight:700;cursor:pointer;border-radius:7px;padding:5px 8px;border:1px solid var(--line);
-    color:var(--text-faint);background:var(--surface-1);user-select:none;transition:all .12s;position:relative;}
+    color:var(--text-faint);background:var(--surface-1);user-select:none;position:relative;}
   .tchip.on{color:#fff;background:var(--accent);border-color:var(--accent);}
   .tchip.on.leju{background:#C6553F;border-color:#C6553F;}
   .tchip.on.n591{background:#2C6FB0;border-color:#2C6FB0;}
@@ -3092,7 +3092,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05G";
+const APP_VERSION = "2026.12.05H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13219,6 +13219,8 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 /* Focused rows and editors can stack within the table, below the sticky marker gutter. */
 #tableWrap>.tbody-wrap>.ptable{grid-column:2;grid-row:1;align-self:start;isolation:isolate}
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
+/* The sticky marker gutter covers the table's left border along the body. */
+#mark-outside{box-shadow:inset -1px 0 var(--line)}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
 #mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
@@ -13657,7 +13659,7 @@ gutter.addEventListener('click',e=>{
 #tableWrap .tbody-wrap td.bulk-cell{background:var(--bulk-selection-fill)!important;box-shadow:inset 0 0 0 1px var(--bulk-selection-line)}
 #tableWrap .tbody-wrap td.bulk-cell>.tcell{background:transparent;box-shadow:none}
 #tableWrap .tbody-wrap .bulk-slot,#tableMoreLinks.bulk-link-picker button[aria-pressed=true]{background:var(--bulk-selection-fill)!important;background-clip:padding-box!important;color:var(--ink)!important;border-color:var(--bulk-selection-line)!important}
-#tableWrap .tbody-wrap .bulk-slot{box-shadow:none!important;transition:none}
+#tableWrap .tbody-wrap .bulk-slot{box-shadow:none!important}
 #tableMoreLinks.bulk-link-picker button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--bulk-selection-line)}
 #tableWrap .tbody-wrap .bulk-slot .link-text,#tableMoreLinks.bulk-link-picker button[aria-pressed=true] .platform-name{color:inherit}
 #tableWrap .tbody-wrap .bulk-slot:not(.on):hover::after{content:none}
