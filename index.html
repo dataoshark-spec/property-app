@@ -3092,7 +3092,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05I";
+const APP_VERSION = "2026.12.05J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13692,15 +13692,15 @@ gutter.addEventListener('click',e=>{
 @media(max-width:540px){#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{padding:8px 12px;gap:8px}#imageExportPreview .ix-head{padding:6px 12px}#imageExportPreview .ix-stage{min-height:0}}.ix-tools{border-top:1px solid #d8e2e3}.ix-title{font:inherit;color:#203940;padding:6px 9px;border:1px solid #bdcfd2;border-radius:7px;width:min(300px,47vw)}.ix-stage{overflow:auto;min-height:60px;background:#e8eeee;padding:12px;max-height:65dvh}.ix-stage .ix-sheet{display:block;width:min(100%,var(--ix-width));height:auto;margin:0 auto;background:white;box-shadow:0 1px 6px #173b3f1a}/* Keep wide lists readable at layout width and enlarge lists that already fit. */
 .ix-stage.ix-large .ix-sheet{width:max(var(--ix-width),min(150%,calc(var(--ix-width) * 1.5)));max-width:none}
 #imageExportPreview .ix-summary{
-  display:flex;align-items:baseline;gap:12px;flex:1 1 0;min-width:0;
-  overflow-x:auto;white-space:nowrap;padding-block:3px;
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;flex:1 1 0;min-width:0;
+  padding-block:3px;
   font-variant-numeric:tabular-nums;color:#475c65;font-size:13px;
 }
-.ix-summary>*{flex:none;}
+.ix-summary>*{flex:none;white-space:nowrap;}
 .ix-summary strong{font-size:15px;font-weight:700;color:#23363e;}
-.ix-summary .ix-dimensions,.ix-summary .ix-partial{font-size:12px;color:#596b73;}
+.ix-summary .ix-dimensions{font-size:12px;color:#596b73;}
 @media(max-width:620px){
-  #imageExportPreview .ix-summary{flex-basis:100%;gap:9px;}
+  #imageExportPreview .ix-summary{flex-basis:100%;column-gap:9px;}
   #imageExportPreview .ix-foot{justify-content:flex-end;}
 }
 #imageExportPreview .ix-download:disabled{opacity:.5;cursor:default}.ix-tools label{display:flex;align-items:center;gap:6px}#imageExportPreview .ix-group input{width:auto} #imageExportPreview{color-scheme:light} #imageExportPreview .ix-title{background:#fff}
@@ -14443,7 +14443,6 @@ function snapshot(){
  const headerStyles=readableExportHeaderStyles(fs.map(field=>{
   const th=tableHeaders[column(field)];return textStyle(th.querySelector('.th-label')||th);
  }));
- const counts=fs.map(field=>ids.filter(id=>selection.has(token(id,field))).length);
  const projected=ids.map(id=>{
   const tr=all.get(id),record=records.get(id),styles=[];
   const cells=fs.map((field,j)=>{
@@ -14461,7 +14460,7 @@ function snapshot(){
   });
   return {category:record?.cat||'未分類',cells,styles,rowBackground:''};
  });
- return {fs,headers,headerStyles,counts,rows:projected,
+ return {fs,headers,headerStyles,selectedCount:selection.size,rows:projected,
   palette:{card:colors.getPropertyValue('--card').trim()||(dark?'#152022':'#fff'),
    stripe:colors.getPropertyValue('--surface-2').trim()||(dark?'#202b2e':'#f7f9f9'),
    line:colors.getPropertyValue('--line').trim()||(dark?'#3b4c4a':'#d7e2e3'),
@@ -14570,23 +14569,15 @@ function drawImageSheet(shot,cv,options,sheet=null){
 }
 function draw(){
  drawImageSheet(shot,cv,{title:field.value,group:groupBox.checked,ink:ink.value,density:density.value},sheet);
- const ds=shot.rows,fs=shot.fs;
- const partial=shot.headers.flatMap((label,i)=>shot.counts[i]<ds.length?[label+' '+shot.counts[i]+' 格']:[]);
  const summary=dialog.querySelector('.ix-summary');
  const count=document.createElement('strong');
- count.textContent='已選 '+shot.counts.reduce((a,b)=>a+b,0)+' 格';
+ count.textContent='已選 '+shot.selectedCount+' 格';
  const range=document.createElement('span');
- range.textContent=ds.length+' 筆 × '+fs.length+' 欄';
+ range.textContent=shot.rows.length+' 筆 × '+shot.fs.length+' 欄';
  const dimensions=document.createElement('span');
  dimensions.className='ix-dimensions';
  dimensions.textContent=cv.width+' × '+cv.height+' px';
  summary.replaceChildren(count,range,dimensions);
- if(partial.length){
-   const detail=document.createElement('span');
-   detail.className='ix-partial';
-   detail.textContent='部分選取：'+partial.join('、');
-   summary.append(detail);
- }
 }
 function imageDefaults(shot){
  const categories=new Set(shot.rows.map(row=>row.category));
