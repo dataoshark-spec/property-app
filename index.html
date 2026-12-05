@@ -822,23 +822,23 @@
   .cat-list{display:flex;flex-direction:column;gap:9px;}
   .cat-item{display:flex;align-items:center;gap:10px;background:var(--surface-1);border:1px solid var(--line);
     border-radius:11px;padding:8px 10px;transition:transform .16s ease;}
-  .cat-item .cat-drag{flex:none;width:24px;height:34px;display:grid;place-items:center;color:var(--text-faint);
+  :is(.cat-item .cat-drag,.link-drag){flex:none;width:24px;height:34px;display:grid;place-items:center;color:var(--text-faint);
     cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;}
-  .cat-item .cat-drag:active{cursor:grabbing;}
+  :is(.cat-item .cat-drag,.link-drag):active{cursor:grabbing;}
   .cat-item.dragging{transition:none;background:var(--card);border-color:var(--border-2);position:relative;z-index:5;
     box-shadow:0 10px 24px rgba(22,34,42,.16);}
   .cat-item .cat-color{flex:0 1 auto;min-width:0;max-width:96px;margin-inline-end:auto;
     background:var(--tc);color:var(--tctext);border-color:var(--tc-edge,var(--tc));transition:none;}
   .cat-item .cat-name{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
   .cat-ink.cselect-btn{flex:0 0 62px;height:34px;padding:0 7px;gap:4px;border-radius:8px;font-size:.78rem;color:var(--ink-soft);}
-  .cat-ink .cselect-chev{width:6px;height:3px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
-  .cat-ink[aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint);}
-  .cat-ink[aria-expanded=true] .cselect-chev{transform:rotate(180deg);}
-  #catInkMenu{position:fixed;inset:auto;width:120px;min-width:0;overflow:auto;overscroll-behavior:contain;padding:4px;}
-  #catInkMenu:not([hidden]){display:flex;}
-  #catInkMenu .cselect-opt{flex:none;min-height:36px;padding:7px 8px;border:1px solid transparent;font-size:.82rem;color:var(--ink-soft);}
-  #catInkMenu .cselect-opt.sel{background:var(--surface-2);border-color:var(--border-2);color:var(--ink);}
-  #catInkMenu .cselect-opt:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+  :is(.cat-ink,.link-text-color) .cselect-chev{width:6px;height:3px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
+  :is(.cat-ink,.link-text-color)[aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-tint);}
+  :is(.cat-ink,.link-text-color)[aria-expanded=true] .cselect-chev{transform:rotate(180deg);}
+  .ink-choice-menu{position:fixed;inset:auto;width:120px;min-width:0;overflow:auto;overscroll-behavior:contain;padding:4px;}
+  .ink-choice-menu:not([hidden]){display:flex;}
+  .ink-choice-menu .cselect-opt{flex:none;min-height:36px;padding:7px 8px;border:1px solid transparent;font-size:.82rem;color:var(--ink-soft);}
+  .ink-choice-menu .cselect-opt.sel{background:var(--surface-2);border-color:var(--border-2);color:var(--ink);}
+  .ink-choice-menu .cselect-opt:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
   /* 類別調色:進階調色盤(色域拖曳 + 色相/深淺滑桿(%) + 顏色編號 + 快選色票) */
   .palette-pop{position:fixed;z-index:340;display:none;width:280px;padding:14px;
     background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(15,30,40,.26);}
@@ -964,6 +964,7 @@
   #platformEditFoot[hidden]{display:none;}
   #platformEditError{margin:8px 0 0;color:var(--danger);font-size:.85rem;}
   .link-filter-panel.managing{max-width:460px;}
+  .link-filter-panel button:not(.link-drag){touch-action:manipulation;}
   .link-panel-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface-1);}
   .link-panel-tabs button{border:0;border-radius:7px;background:transparent;color:var(--ink-soft);font:inherit;font-size:.86rem;font-weight:600;padding:7px 10px;cursor:pointer;}
   .link-panel-tabs button[aria-selected=true]{color:var(--on-accent,#fff);background:var(--accent);}
@@ -1741,13 +1742,18 @@
   .link-delete-actions button{min-height:40px;padding:6px 14px;}
   @media(pointer:coarse){.link-settings-actions .link-action,.link-choice .link-action,.link-delete-actions button{min-height:44px;min-width:44px;}}
   @media(max-width:600px),(pointer:coarse){.link-settings-actions .link-action.symbol{width:44px;height:44px;}}
-  .link-setting-row{display:grid;grid-template-columns:24px minmax(0,1fr) 36px 64px 66px;align-items:center;gap:6px;}
+  .link-setting-row{display:grid;grid-template-columns:24px 20px minmax(0,1fr) 36px 64px;align-items:center;gap:6px;}
+  .link-drag{border:0;padding:0;background:none;border-radius:8px;}
+  .link-drag:disabled{cursor:default;opacity:.45;}
+  .link-setting-row[data-link-slot]{transition:transform .16s ease;}
+  .link-setting-row.dragging{transition:none;z-index:5;position:relative;background:var(--card);
+    border-radius:8px;box-shadow:0 10px 24px rgba(22,34,42,.16);}
+  @media(prefers-reduced-motion:reduce){.link-setting-row[data-link-slot]{transition:none;}}
   .link-position{color:var(--ink-soft);font-variant-numeric:tabular-nums;text-align:center;}
   .link-setting-name{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);color:var(--ink);font:inherit;}
   .link-setting-color{appearance:none;-webkit-appearance:none;width:36px;height:36px;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--card);cursor:pointer;overflow:hidden;transition:border-color .12s,background .12s;}
   .link-setting-color::before{content:"字";display:grid;place-items:center;width:100%;height:100%;border-radius:7px;background:var(--selected-color);color:var(--selected-ink);font-size:13px;font-weight:700;line-height:1;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);}
-  .link-text-color{min-width:0;width:64px;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;padding:0 4px;cursor:pointer;}
-  .link-text-color:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  .link-text-color.cselect-btn{width:64px;height:36px;padding:0 7px;gap:4px;border-radius:9px;font-size:.82rem;color:var(--ink-soft);}
   .link-setting-color[aria-expanded="true"]{border-color:var(--accent);background:var(--accent-tint);}
   .link-palette-head,.link-palette-foot{display:none;}
   .palette-pop.link-palette{width:292px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;padding:16px;border-radius:18px;box-shadow:0 12px 36px rgba(22,43,39,.17),0 2px 8px rgba(22,43,39,.07);}
@@ -1771,24 +1777,19 @@
   .link-palette-done{border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-size:.84rem;font-weight:600;padding:8px 20px;cursor:pointer;}
   .link-palette :where(button,input,[tabindex="0"]):focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
   @media(max-width:600px){.link-palette .cpk-hex{font-size:16px;}}
-  .link-order-buttons{display:flex;gap:4px;}
-  .link-order-buttons button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 31px;width:31px;height:34px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink-soft);cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
-  .link-order-buttons svg{display:block;width:16px;height:16px;flex:none;pointer-events:none;}
-  .link-order-buttons button:disabled{opacity:.28;cursor:default;}
-  .link-setting-color:focus-visible,.link-order-buttons button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-  @media(hover:hover){.link-setting-color:hover,.link-order-buttons button:not(:disabled):hover{border-color:var(--accent-tint-bd);background:var(--accent-tint);color:var(--accent-deep);}}
-  .link-order-buttons button:not(:disabled):active{background:var(--surface-2);}
+  .link-setting-color:focus-visible,.link-drag:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  @media(hover:hover){.link-setting-color:hover{border-color:var(--accent-tint-bd);background:var(--accent-tint);color:var(--accent-deep);}}
   .link-renamed-row{grid-template-columns:minmax(0,1fr) 36px 64px;padding-top:12px;border-top:1px solid var(--line);color:var(--ink-soft);}
   /* 2026.11.06B: keep each mobile link setting on one row. */
   @media(max-width:440px){
     #linkSettingsCard{padding-left:12px;padding-right:12px;}
-    .link-setting-row:not(.link-renamed-row){grid-template-columns:16px minmax(48px,1fr) 34px 60px 66px;gap:4px;}
+    .link-setting-row:not(.link-renamed-row){grid-template-columns:24px 16px minmax(48px,1fr) 34px 60px;gap:4px;}
     .link-setting-row:not(.link-renamed-row) .link-setting-name{padding-left:6px;padding-right:6px;}
     .link-setting-row:not(.link-renamed-row) .link-setting-color{width:34px;padding:4px;}
-    .link-setting-row:not(.link-renamed-row) .link-text-color{width:60px;padding-left:3px;padding-right:3px;}
+    .link-setting-row:not(.link-renamed-row) .link-text-color{width:60px;}
   }
   /* End 2026.11.06B mobile link setting row. */
-  @media(max-width:600px){.modal .link-group .link-f input,.modal .form-link-options input{font-size:16px;}.lp-name-edit{font-size:16px;}.link-setting-name,.link-text-color{font-size:16px;}}
+  @media(max-width:600px){.modal .link-group .link-f input,.modal .form-link-options input{font-size:16px;}.lp-name-edit{font-size:16px;}.link-setting-name{font-size:16px;}}
 
   /* 2026.11.06B: preserve row height; category badge stays centered at narrow widths. */
   .ptable tbody td.tcat{padding:0 4px;text-align:center;}
@@ -2148,7 +2149,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <button class="btn-primary" id="catDone">完成</button>
       </div>
     </div>
-    <div class="cselect-menu" id="catInkMenu" role="listbox" hidden></div>
+    <div class="cselect-menu ink-choice-menu" id="catInkMenu" role="listbox" hidden></div>
   </div>
 
   <!-- ===== 到期日日曆(卡片表單 / 表格編輯模式 共用) ===== -->
@@ -2245,6 +2246,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
       <p id="platformEditError" role="alert" hidden></p>
       <div class="fpanel-foot" id="platformEditFoot" hidden><button type="button" class="cal-fbtn cal-clear" id="platformCancel">取消</button><button type="button" class="cal-fbtn cal-today" id="platformApply">套用</button></div>
+      <div class="cselect-menu ink-choice-menu" id="linkInkMenu" role="listbox" hidden></div>
       <dialog id="linkDeleteDialog" aria-labelledby="linkDeleteTitle" aria-describedby="linkDeleteImpact linkDeleteWarning">
         <h3 id="linkDeleteTitle"></h3>
         <div id="linkDeleteImpact"><strong id="linkDeleteTotal"></strong><div id="linkDeleteDetail"></div></div>
@@ -3088,7 +3090,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05B";
+const APP_VERSION = "2026.12.05C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3855,6 +3857,74 @@ function applyLinkFilters(list, selections = linkFilterState, ids=linkSlotIds())
   return conditions.length?list.filter(d=>conditions.every(slot=>linkState(d,slot)===selections[slot])):list;
 }
 const linkFilterBg = document.getElementById("linkFilterBg");
+const INK_LABELS={auto:"自動",black:"黑字",white:"白字"};
+function makeInkChoiceMenu(menu,root,clip,onSelect){
+  let anchor=null;
+  function close(restoreFocus=false){
+    if(!anchor)return false;
+    const previous=anchor;
+    anchor=null;
+    menu.hidden=true;
+    previous.setAttribute("aria-expanded","false");
+    if(restoreFocus && previous.isConnected)previous.focus({preventScroll:true});
+    return true;
+  }
+  function position(){
+    if(!anchor)return;
+    const rect=anchor.getBoundingClientRect(),area=clip.getBoundingClientRect();
+    if(!rect.width || rect.bottom<=area.top || rect.top>=area.bottom){close();return;}
+    const viewport=window.visualViewport,edge=8,gap=5;
+    const left=(viewport?.offsetLeft||0)+edge,top=(viewport?.offsetTop||0)+edge;
+    const right=left+(viewport?.width??innerWidth)-edge*2,bottom=top+(viewport?.height??innerHeight)-edge*2;
+    menu.style.maxWidth=Math.max(0,right-left)+"px";
+    menu.style.maxHeight="";
+    const below=bottom-rect.bottom-gap,above=rect.top-top-gap;
+    const opensUp=menu.offsetHeight>below && above>below;
+    menu.style.maxHeight=Math.max(0,opensUp?above:below)+"px";
+    menu.style.left=Math.max(left,Math.min(rect.left,right-menu.offsetWidth))+"px";
+    menu.style.top=(opensUp?rect.top-gap-menu.offsetHeight:rect.bottom+gap)+"px";
+  }
+  function open(button){
+    close();
+    closePalette();
+    anchor=button;
+    const current=button.dataset.ink;
+    menu.innerHTML=Object.entries(INK_LABELS).map(([mode,label])=>`
+      <button type="button" class="cselect-opt${mode===current?' sel':''}" data-mode="${mode}" role="option" aria-selected="${mode===current}" tabindex="-1"><span class="nm">${label}</span><span class="chk" aria-hidden="true">✓</span></button>`).join("");
+    menu.setAttribute("aria-label",button.getAttribute("aria-label"));
+    button.setAttribute("aria-expanded","true");
+    menu.hidden=false;
+    position();
+    if(anchor)menu.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
+  }
+  menu.addEventListener("keydown",e=>{
+    if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
+    e.preventDefault();
+    const options=Array.from(menu.children),index=options.indexOf(document.activeElement);
+    const next=e.key==="Home"?0:e.key==="End"?options.length-1:Math.max(0,Math.min(options.length-1,index+(e.key==="ArrowDown"?1:-1)));
+    options[next].focus();
+  });
+  menu.addEventListener("click",e=>{
+    const option=e.target.closest("[data-mode]");
+    if(!option||!anchor)return;
+    const button=anchor,mode=option.dataset.mode;
+    close(true);
+    if(Object.hasOwn(INK_LABELS,mode) && mode!==button.dataset.ink)onSelect(button,mode);
+  });
+  root.addEventListener("pointerdown",e=>{
+    if(anchor && !anchor.contains(e.target) && !menu.contains(e.target))close();
+  },true);
+  root.addEventListener("scroll",position,{capture:true,passive:true});
+  return {open,close,position,toggle(button){if(anchor===button)close(true);else open(button);}};
+}
+const linkInkChoice=makeInkChoiceMenu(document.getElementById("linkInkMenu"),linkFilterBg,document.getElementById("linkSettingsCard"),(button,mode)=>{
+  const slot=button.dataset.linkTextSlot;
+  if(slot==="renamed")platformEdit.draft.renamedLinkTextColor=mode;
+  else if(draftSlot(Number(slot)))draftSlot(Number(slot)).ink=mode;
+  renderLinkSettings();
+});
+window.visualViewport?.addEventListener("resize",linkInkChoice.position);
+window.visualViewport?.addEventListener("scroll",linkInkChoice.position);
 function syncLinkFilterTriggers(){
   document.getElementById("linkFilterBtn").classList.toggle("no-slots",!linkPreferences.linkSlots.length);
   document.querySelectorAll('#linkFilterBtn, .th-flt[data-flt="links"]').forEach(button => {
@@ -3875,6 +3945,8 @@ function renderLinkFilter(){
 let platformEdit=null;
 const linkTabs=Array.from(linkFilterBg.querySelectorAll('[role="tab"]'));
 function showLinkTab(manage){
+  linkInkChoice.close();
+  endLinkDrag(false);
   if(palettePop.classList.contains("open") && paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
   if(!linkDeleteUI.picker.hidden)setLinkDeleteMode(false);
   const active=linkTabs[manage?1:0];
@@ -3915,6 +3987,8 @@ function openLinkFilter(trigger){
 }
 function closeLinkFilter(){
   if (!linkFilterBg.classList.contains("open")) return;
+  linkInkChoice.close();
+  endLinkDrag(false);
   if (document.activeElement?.matches("#linkSettingsRows .link-setting-name"))document.activeElement.blur();
   if (paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
   if (!linkDeleteUI.picker.hidden)setLinkDeleteMode(false);
@@ -6763,7 +6837,8 @@ window.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
   if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open]"))return;
-  if(catInkAnchor)closeCatInkMenu(true);
+  linkInkChoice.close(true);
+  catInkChoice.close(true);
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
   if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && tabModeToggleAllowed()){
     e.preventDefault();
@@ -6780,7 +6855,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Tab") return;   // Tab 已由 capture 階段 trapFocusKey 處理
   if (e.key !== "Escape" || document.getElementById("mark-color-dialog")?.open) return;
   if (document.getElementById("dataSafetyPanel")){ e.preventDefault(); return; }
-  if(catInkAnchor){e.preventDefault();closeCatInkMenu(true);return;}
+  if(linkInkChoice.close(true) || catInkChoice.close(true)){e.preventDefault();return;}
   const ib = document.getElementById("installBar");
   if (ib && ib.classList.contains("show")){ ib.classList.remove("show"); try { localStorage.setItem("property_app_install_dismiss_v1", "1"); } catch(err){} return; }
   const isOn = (id, cls) => { const el = document.getElementById(id); return el && el.classList.contains(cls); };
@@ -6788,6 +6863,7 @@ document.addEventListener("keydown", e => {
   if (isOn("fltBg","open")){ const fb = document.getElementById("fltBody"); if (fb && fb.classList.contains("editing")) exitFltEditing(); else if (window.closeColFlt) window.closeColFlt(); return; }    // 欄位篩選彈窗
   if (isOn("linkFilterBg","open")){
     e.preventDefault();
+    if(endLinkDrag(false))return;
     if(paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
     else if(!linkDeleteUI.picker.hidden){setLinkDeleteMode(false);linkDeleteUI.remove.focus();}
     else closeLinkFilter();
@@ -10275,6 +10351,8 @@ function commitPlatformDraft(){
   }
 }
 function setLinkDeleteMode(on){
+  linkInkChoice.close();
+  endLinkDrag(false);
   linkDeleteUI.picker.hidden=!on;
   linkDeleteUI.add.hidden=on;
   linkDeleteUI.remove.classList.toggle("symbol",!on);
@@ -10374,18 +10452,28 @@ document.getElementById("linkDeleteConfirm").addEventListener("click",()=>{
   setLinkDeleteMode(false);
   (platformEdit.draft.linkSlots.map(s=>s.id).length?linkDeleteUI.remove:linkDeleteUI.add).focus({preventScroll:true});
 });
-function makeLinkTextColorSelect(slot){
-  const select=document.createElement("select");select.className="link-text-color";select.dataset.linkTextSlot=String(slot);
-  [["auto","自動"],["white","白字"],["black","黑字"]].forEach(([value,text])=>{const option=document.createElement("option");option.value=value;option.textContent=text;select.appendChild(option);});
-  select.addEventListener("change",()=>{
-    if(slot==="renamed")platformEdit.draft.renamedLinkTextColor=select.value;
-    else if(draftSlot(slot))draftSlot(slot).ink=select.value;else return;
-    renderLinkSettings();
+function makeLinkTextColorButton(slot){
+  const button=document.createElement("button");
+  button.type="button";button.className="cselect-btn link-text-color";button.dataset.linkTextSlot=String(slot);
+  button.setAttribute("aria-haspopup","listbox");button.setAttribute("aria-controls","linkInkMenu");button.setAttribute("aria-expanded","false");
+  button.innerHTML=`<span class="cselect-txt" id="linkInkValue-${slot}"></span><span class="cselect-chev" aria-hidden="true"></span>`;
+  button.setAttribute("aria-describedby","linkInkValue-"+slot);
+  button.addEventListener("click",()=>linkInkChoice.toggle(button));
+  button.addEventListener("keydown",e=>{
+    if(e.key!=="ArrowDown" && e.key!=="ArrowUp")return;
+    e.preventDefault();
+    linkInkChoice.open(button);
   });
-  return select;
+  return button;
 }
+function showInkValue(button,mode){
+  button.dataset.ink=mode;
+  button.querySelector(".cselect-txt").textContent=INK_LABELS[mode];
+}
+const SORT_HANDLE_ICON='<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="4" r="1.25"/><circle cx="10" cy="4" r="1.25"/><circle cx="6" cy="8" r="1.25"/><circle cx="10" cy="8" r="1.25"/><circle cx="6" cy="12" r="1.25"/><circle cx="10" cy="12" r="1.25"/></g></svg>';
+const linkSettingsRows=document.getElementById("linkSettingsRows");
 function renderLinkSettings(){
-  const host=document.getElementById("linkSettingsRows");if(!platformEdit || !host)return;
+  const host=linkSettingsRows;if(!platformEdit)return;
   const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
   if(!host.dataset.bound){host.dataset.bound="1";host.addEventListener("focusout",()=>requestAnimationFrame(renderLinkSettings));}
   // Keep the focused editor and its unsaved text intact when background preferences arrive.
@@ -10399,31 +10487,117 @@ function renderLinkSettings(){
     let row=host.querySelector(`[data-link-slot="${slot}"]`);
     if(!row){
       row=make("div","link-setting-row");row.dataset.linkSlot=slot;
-      const position=make("span","link-position"),name=make("input","link-setting-name"),color=make("button","link-setting-color"),controls=make("span","link-order-buttons");
+      const handle=make("button","link-drag"),position=make("span","link-position"),name=make("input","link-setting-name"),color=make("button","link-setting-color");
+      handle.type="button";handle.innerHTML=SORT_HANDLE_ICON;handle.title="拖曳排序";
+      handle.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
+      handle.addEventListener("touchmove",e=>{if(linkDrag?.row.contains(handle) && e.cancelable)e.preventDefault();},{passive:false});
       name.maxLength=20;
       name.addEventListener("change",()=>{const config=draftSlot(slot);if(!config)return;const value=name.value.trim();if(!value){name.value=config.name;toast("請填寫連結名稱");return;}config.name=value;renderLinkSettings();});
       color.type="button";color.dataset.linkColorSlot=String(slot);color.setAttribute("aria-haspopup","dialog");color.setAttribute("aria-expanded","false");color.addEventListener("click",()=>openPalette(color));
-      [-1,1].forEach(delta=>{const b=make("button");b.type="button";b.dataset.delta=delta;b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${delta<0?'M12 19V5m-6 6 6-6 6 6':'M12 5v14m-6-6 6 6 6-6'}"/></svg>`;b.onclick=()=>{const order=platformEdit.draft.linkSlots,i=order.findIndex(s=>s.id===slot);if(i<0||i+delta<0||i+delta>=order.length)return;[order[i],order[i+delta]]=[order[i+delta],order[i]];renderLinkSettings();};controls.append(b);});
-      row.append(position,name,color,makeLinkTextColorSelect(slot),controls);
+      row.append(handle,position,name,color,makeLinkTextColorButton(slot));
     }
-    if(host.children[index]!==row)host.insertBefore(row,host.children[index]||null);
+    if(host.children[index]!==row){
+      const next=host.children[index]||null;
+      if(row.parentElement===host && host.moveBefore)host.moveBefore(row,next);
+      else host.insertBefore(row,next);
+    }
     const name=row.querySelector(".link-setting-name"),color=row.querySelector(".link-setting-color");
     row.querySelector(".link-position").textContent=String(index+1);
     if(active!==name)name.value=draftSlot(slot).name;
     color.dataset.color=draftSlot(slot).color;color.style.setProperty("--selected-color",color.dataset.color);
     const textColor=row.querySelector(".link-text-color"),textMode=draftSlot(slot).ink;
-    if(active!==textColor)textColor.value=textMode;
+    showInkValue(textColor,textMode);
     textColor.setAttribute("aria-label",`順序 ${index+1} 連結文字顏色`);
     color.style.setProperty("--selected-ink",linkTextInk(textMode,color.dataset.color));
     name.setAttribute("aria-label",`順序 ${index+1} 預設連結名稱`);color.setAttribute("aria-label",`順序 ${index+1} 連結顏色`);
-    row.querySelectorAll(".link-order-buttons button").forEach(b=>{const delta=Number(b.dataset.delta);b.disabled=index+delta<0||index+delta>=order.length;b.setAttribute("aria-label",`將 ${draftSlot(slot).name} ${delta<0?'往前':'往後'}移`);});
+    const handle=row.querySelector(".link-drag");
+    handle.disabled=order.length<2;
+    handle.setAttribute("aria-label",`${draftSlot(slot).name}，第 ${index+1} 項，拖曳排序`);
   });
   let renamed=host.querySelector(".link-renamed-row");
-  if(!renamed){renamed=make("div","link-setting-row link-renamed-row");const color=make("button","link-setting-color");color.type="button";color.dataset.linkColorSlot="renamed";color.setAttribute("aria-label","單獨改名連結的共同顏色");color.setAttribute("aria-haspopup","dialog");color.setAttribute("aria-expanded","false");color.onclick=()=>openPalette(color);const textColor=makeLinkTextColorSelect("renamed");textColor.setAttribute("aria-label","單獨改名連結的文字顏色");renamed.append(make("span","","單獨改名顏色"),color,textColor);host.append(renamed);}
+  if(!renamed){renamed=make("div","link-setting-row link-renamed-row");const color=make("button","link-setting-color");color.type="button";color.dataset.linkColorSlot="renamed";color.setAttribute("aria-label","單獨改名連結的共同顏色");color.setAttribute("aria-haspopup","dialog");color.setAttribute("aria-expanded","false");color.onclick=()=>openPalette(color);const textColor=makeLinkTextColorButton("renamed");textColor.setAttribute("aria-label","單獨改名連結的文字顏色");renamed.append(make("span","","單獨改名顏色"),color,textColor);host.append(renamed);}
   const renamedColor=renamed.querySelector(".link-setting-color");renamedColor.dataset.color=platformEdit.draft.renamedLinkColor;renamedColor.style.setProperty("--selected-color",renamedColor.dataset.color);
-  const renamedText=renamed.querySelector(".link-text-color");if(active!==renamedText)renamedText.value=platformEdit.draft.renamedLinkTextColor;
+  showInkValue(renamed.querySelector(".link-text-color"),platformEdit.draft.renamedLinkTextColor);
   renamedColor.style.setProperty("--selected-ink",linkTextInk(platformEdit.draft.renamedLinkTextColor,renamedColor.dataset.color));
+  linkInkChoice.position();
 }
+function moveLinkSlot(id,to){
+  const order=platformEdit?.draft.linkSlots;
+  const from=order?.findIndex(slot=>slot.id===id)??-1;
+  if(from<0||to<0||to>=order.length||from===to)return;
+  order.splice(to,0,order.splice(from,1)[0]);
+  renderLinkSettings();
+  linkSettingsRows.querySelector(`[data-link-slot="${id}"] .link-drag`)?.focus({preventScroll:true});
+}
+const linkSettingsScroller=document.getElementById("linkSettingsCard");
+let linkDrag=null;
+function paintLinkDrag(autoScroll=true){
+  const drag=linkDrag;
+  if(!drag)return;
+  drag.frame=0;
+  const clip=linkSettingsScroller.getBoundingClientRect();
+  const scrollTop=linkSettingsScroller.scrollTop;
+  const edge=28;
+  const speed=!autoScroll?0:drag.y<clip.top+edge?-8:drag.y>clip.bottom-edge?8:0;
+  if(speed)linkSettingsScroller.scrollTop+=speed;
+  const dy=drag.y-drag.startY+linkSettingsScroller.scrollTop-drag.startScroll;
+  drag.target=Math.max(0,Math.min(drag.rows.length-1,drag.from+Math.round(dy/drag.rowStep)));
+  drag.rows.forEach((row,index)=>{
+    let offset=0;
+    if(index===drag.from)offset=dy;
+    else if(index>drag.from && index<=drag.target)offset=-drag.rowStep;
+    else if(index<drag.from && index>=drag.target)offset=drag.rowStep;
+    row.style.transform=offset?`translateY(${offset}px)`:"";
+  });
+  if(linkSettingsScroller.scrollTop!==scrollTop)drag.frame=requestAnimationFrame(paintLinkDrag);
+}
+function endLinkDrag(commit){
+  if(!linkDrag)return false;
+  const drag=linkDrag;
+  linkDrag=null;
+  cancelAnimationFrame(drag.frame);
+  drag.rows.forEach(row=>{row.style.transform="";row.classList.remove("dragging");});
+  if(commit)moveLinkSlot(drag.slot,drag.target);
+  return true;
+}
+linkSettingsRows.addEventListener("pointerdown",e=>{
+  const handle=e.target.closest(".link-drag");
+  if(!handle||handle.disabled||!e.isPrimary||e.button!==0||linkDrag)return;
+  handle.focus({preventScroll:true});
+  const rows=Array.from(linkSettingsRows.children).filter(row=>row.hasAttribute("data-link-slot"));
+  const row=handle.closest("[data-link-slot]"),from=rows.indexOf(row);
+  const rowStep=rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().top;
+  linkDrag={rows,row,from,target:from,rowStep,slot:Number(row.dataset.linkSlot),pointer:e.pointerId,startY:e.clientY,y:e.clientY,startScroll:linkSettingsScroller.scrollTop,frame:0};
+  if(e.pointerType==="mouse")linkSettingsRows.setPointerCapture(e.pointerId);
+});
+linkSettingsRows.addEventListener("pointermove",e=>{
+  if(e.pointerId!==linkDrag?.pointer)return;
+  linkDrag.y=e.clientY;
+  if(!linkDrag.row.classList.contains("dragging")){
+    if(Math.abs(linkDrag.y-linkDrag.startY)<5)return;
+    linkDrag.row.classList.add("dragging");
+  }
+  if(!linkDrag.frame)linkDrag.frame=requestAnimationFrame(paintLinkDrag);
+});
+linkSettingsRows.addEventListener("pointerup",e=>{
+  if(e.pointerId!==linkDrag?.pointer)return;
+  if(!linkDrag.row.classList.contains("dragging")){endLinkDrag(false);return;}
+  cancelAnimationFrame(linkDrag.frame);
+  linkDrag.y=e.clientY;
+  paintLinkDrag(false);
+  endLinkDrag(true);
+});
+for(const type of ["pointercancel","lostpointercapture"])linkSettingsRows.addEventListener(type,e=>{
+  if(e.pointerId===linkDrag?.pointer)endLinkDrag(false);
+});
+linkSettingsRows.addEventListener("keydown",e=>{
+  const handle=e.target.closest(".link-drag");
+  if(!handle||linkDrag||(e.key!=="ArrowUp" && e.key!=="ArrowDown"))return;
+  e.preventDefault();
+  const id=Number(handle.closest("[data-link-slot]").dataset.linkSlot);
+  const index=platformEdit.draft.linkSlots.findIndex(slot=>slot.id===id);
+  moveLinkSlot(id,index+(e.key==="ArrowUp"?-1:1));
+});
 
 // ===== 設定的收集 / 套用(供備份、匯入、雲端同步共用;含 到期提醒 與 外觀主題) =====
 function collectSettings(){
@@ -10503,9 +10677,13 @@ const catBg = document.getElementById("catBg");
 const catListEl = document.getElementById("catList");
 const catNewEl = document.getElementById("catNew");
 const catNewClear = document.getElementById("catNewClear");
-const catInkMenu = document.getElementById("catInkMenu");
-const CAT_INK_LABELS={auto:"自動",black:"黑字",white:"白字"};
-let catInkAnchor=null;
+const catInkChoice=makeInkChoiceMenu(document.getElementById("catInkMenu"),catBg,catListEl.parentElement,(button,mode)=>{
+  const row=button.closest(".cat-item");
+  const saved=saveCategoryAppearance(row.dataset.key,{ink:mode});
+  if(!saved)return;
+  showInkValue(button,saved.ink||"auto");
+  paintCategoryPreview(row.querySelector(".cat-color"),saved);
+});
 
 function updateCatNewClear(){
   catNewClear.classList.toggle("show",catNewEl.value!=="");
@@ -10521,78 +10699,17 @@ catNewClear.addEventListener("click",()=>{
 });
 
 function renderCatList(){
-  closeCatInkMenu();
+  catInkChoice.close();
   catListEl.innerHTML = cats.map(c => `
     <div class="cat-item" data-key="${esc(c.key)}">
-      <span class="cat-drag" aria-label="拖曳排序" title="拖曳排序"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g fill="currentColor"><circle cx="6" cy="4" r="1.25"/><circle cx="10" cy="4" r="1.25"/><circle cx="6" cy="8" r="1.25"/><circle cx="10" cy="8" r="1.25"/><circle cx="6" cy="12" r="1.25"/><circle cx="10" cy="12" r="1.25"/></g></svg></span>
+      <span class="cat-drag" aria-label="拖曳排序" title="拖曳排序">${SORT_HANDLE_ICON}</span>
       <button type="button" class="tab cat-color" data-color="${c.color}" style="${categoryButtonStyle(c)}" aria-label="選擇「${esc(c.key)}」底色" title="${esc(c.key)}"><span class="cat-name">${esc(c.key)}</span></button>
       <span class="cat-count">${catCount(c.key)} 筆</span>
-      <button type="button" class="cselect-btn cat-ink" data-ink="${c.ink||'auto'}" aria-label="「${esc(c.key)}」字色" aria-haspopup="listbox" aria-controls="catInkMenu" aria-expanded="false"><span class="cselect-txt">${CAT_INK_LABELS[c.ink||'auto']}</span><span class="cselect-chev" aria-hidden="true"></span></button>
+      <button type="button" class="cselect-btn cat-ink" data-ink="${c.ink||'auto'}" aria-label="「${esc(c.key)}」字色" aria-haspopup="listbox" aria-controls="catInkMenu" aria-expanded="false"><span class="cselect-txt">${INK_LABELS[c.ink||'auto']}</span><span class="cselect-chev" aria-hidden="true"></span></button>
       ${categoryRenameButton(c.key)}
       <button type="button" class="cat-del" aria-label="刪除類別「${esc(c.key)}」">${ICON_TRASH}</button>
     </div>`).join("");
 }
-function positionCatInkMenu(){
-  if(!catInkAnchor)return;
-  const anchor=catInkAnchor.getBoundingClientRect(),list=catListEl.parentElement.getBoundingClientRect();
-  if(!catInkAnchor.isConnected || anchor.bottom<=list.top || anchor.top>=list.bottom){closeCatInkMenu();return;}
-  const viewport=window.visualViewport,edge=8,gap=5;
-  const left=(viewport?.offsetLeft||0)+edge,top=(viewport?.offsetTop||0)+edge;
-  const right=left+(viewport?.width??innerWidth)-edge*2,bottom=top+(viewport?.height??innerHeight)-edge*2;
-  catInkMenu.style.maxWidth=Math.max(0,right-left)+"px";
-  catInkMenu.style.maxHeight="";
-  const below=bottom-anchor.bottom-gap,above=anchor.top-top-gap;
-  const opensUp=catInkMenu.offsetHeight>below && above>below;
-  catInkMenu.style.maxHeight=Math.max(0,opensUp?above:below)+"px";
-  catInkMenu.style.left=Math.max(left,Math.min(anchor.left,right-catInkMenu.offsetWidth))+"px";
-  catInkMenu.style.top=(opensUp?anchor.top-gap-catInkMenu.offsetHeight:anchor.bottom+gap)+"px";
-}
-function closeCatInkMenu(restoreFocus=false){
-  const anchor=catInkAnchor;
-  if(!anchor)return;
-  catInkAnchor=null;
-  catInkMenu.hidden=true;
-  anchor.setAttribute("aria-expanded","false");
-  if(restoreFocus && anchor.isConnected)anchor.focus({preventScroll:true});
-}
-function openCatInkMenu(anchor){
-  closeCatInkMenu();
-  closePalette();
-  catInkAnchor=anchor;
-  const current=anchor.dataset.ink;
-  catInkMenu.innerHTML=Object.entries(CAT_INK_LABELS).map(([mode,label])=>`
-    <button type="button" class="cselect-opt${mode===current?' sel':''}" data-mode="${mode}" role="option" aria-selected="${mode===current}" tabindex="-1"><span class="nm">${label}</span><span class="chk" aria-hidden="true">✓</span></button>`).join("");
-  catInkMenu.setAttribute("aria-label",anchor.getAttribute("aria-label"));
-  anchor.setAttribute("aria-expanded","true");
-  catInkMenu.hidden=false;
-  positionCatInkMenu();
-  if(catInkAnchor)catInkMenu.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
-}
-catInkMenu.addEventListener("keydown",e=>{
-  const keys=["ArrowDown","ArrowUp","Home","End"];
-  if(!keys.includes(e.key))return;
-  e.preventDefault();
-  const options=Array.from(catInkMenu.children),index=options.indexOf(document.activeElement);
-  const next=e.key==="Home"?0:e.key==="End"?options.length-1:Math.max(0,Math.min(options.length-1,index+(e.key==="ArrowDown"?1:-1)));
-  options[next].focus();
-});
-catInkMenu.addEventListener("click",e=>{
-  const option=e.target.closest("[data-mode]"),anchor=catInkAnchor;
-  if(!option||!anchor)return;
-  const row=anchor.closest(".cat-item"),key=row.dataset.key;
-  const current=cats.find(c=>c.key===key),mode=option.dataset.mode;
-  closeCatInkMenu(true);
-  if(!current || !Object.hasOwn(CAT_INK_LABELS,mode) || (current.ink||"auto")===mode)return;
-  const saved=saveCategoryAppearance(key,{ink:mode});
-  if(!saved)return;
-  anchor.dataset.ink=saved.ink||"auto";
-  anchor.querySelector(".cselect-txt").textContent=CAT_INK_LABELS[anchor.dataset.ink];
-  paintCategoryPreview(row.querySelector(".cat-color"),saved);
-});
-catBg.addEventListener("pointerdown",e=>{
-  if(catInkAnchor && !catInkAnchor.contains(e.target) && !catInkMenu.contains(e.target))closeCatInkMenu();
-},true);
-catListEl.parentElement.addEventListener("scroll",positionCatInkMenu,{passive:true});
 function paintCategoryPreview(button,cat){
   button.dataset.color=cat.color;
   button.style.cssText=categoryButtonStyle(cat);
@@ -10632,7 +10749,7 @@ function sizeCatManager(){
     catBg.style.setProperty("--cat-viewport-top",viewport.offsetTop+"px");
     catBg.style.setProperty("--cat-viewport-height",viewport.height+"px");
   }
-  positionCatInkMenu();
+  catInkChoice.position();
 }
 window.visualViewport?.addEventListener("resize",sizeCatManager);
 window.visualViewport?.addEventListener("scroll",sizeCatManager);
@@ -10647,7 +10764,7 @@ function openCatManager(){
   window.refreshLed?.();
 }
 function closeCatManager(){
-  closeCatInkMenu();
+  catInkChoice.close();
   closePalette();
   catBg.classList.remove("open");
   unlockOverlay();
@@ -10971,11 +11088,11 @@ catListEl.addEventListener("keydown",e=>{
   const trigger=e.target.closest(".cat-ink");
   if(!trigger||!(e.key==="ArrowDown"||e.key==="ArrowUp"))return;
   e.preventDefault();
-  openCatInkMenu(trigger);
+  catInkChoice.open(trigger);
 });
 catListEl.addEventListener("click", e => {
   const ink=e.target.closest(".cat-ink");
-  if(ink){if(catInkAnchor===ink)closeCatInkMenu(true);else openCatInkMenu(ink);return;}
+  if(ink){catInkChoice.toggle(ink);return;}
   const cbtn = e.target.closest(".cat-color");
   if (cbtn){ openPalette(cbtn); return; }
   const rename = e.target.closest("[data-rename-category]");
