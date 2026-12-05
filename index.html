@@ -965,7 +965,7 @@
   #platformEditError{margin:8px 0 0;color:var(--danger);font-size:.85rem;}
   .link-filter-panel.managing{max-width:460px;}
   .link-filter-panel button:not(.link-drag){touch-action:manipulation;}
-  .link-panel-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface-1);}
+  .link-panel-tabs{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface-1);}
   .link-panel-tabs button{border:0;border-radius:7px;background:transparent;color:var(--ink-soft);font:inherit;font-size:.86rem;font-weight:600;padding:7px 10px;cursor:pointer;}
   .link-panel-tabs button[aria-selected=true]{color:var(--on-accent,#fff);background:var(--accent);}
   .link-filter-panel [role=tabpanel]{min-height:0;overflow-y:auto;overscroll-behavior:contain;}
@@ -1745,10 +1745,11 @@
   .link-setting-row{display:grid;grid-template-columns:24px 20px minmax(0,1fr) 36px 64px;align-items:center;gap:6px;}
   .link-drag{border:0;padding:0;background:none;border-radius:8px;}
   .link-drag:disabled{cursor:default;opacity:.45;}
-  .link-setting-row[data-link-slot]{transition:transform .16s ease;}
-  .link-setting-row.dragging{transition:none;z-index:5;position:relative;background:var(--card);
+  @media(prefers-reduced-motion:no-preference){
+    #linkSettingsRows.is-sorting .link-setting-row[data-link-slot]:not(.dragging){transition:transform .16s ease;}
+  }
+  .link-setting-row.dragging{z-index:5;position:relative;background:var(--card);
     border-radius:8px;box-shadow:0 10px 24px rgba(22,34,42,.16);}
-  @media(prefers-reduced-motion:reduce){.link-setting-row[data-link-slot]{transition:none;}}
   .link-position{color:var(--ink-soft);font-variant-numeric:tabular-nums;text-align:center;}
   .link-setting-name{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);color:var(--ink);font:inherit;}
   .link-setting-color{appearance:none;-webkit-appearance:none;width:36px;height:36px;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--card);cursor:pointer;overflow:hidden;transition:border-color .12s,background .12s;}
@@ -1964,7 +1965,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         </div>
         <div class="ctrl-right">
           <!-- link-filter:start -->
-          <button type="button" class="link-filter-trigger" id="linkFilterBtn" aria-label="連結篩選" aria-haspopup="dialog" aria-expanded="false" aria-controls="linkFilterBg">連結 <span aria-hidden="true">▾</span></button>
+          <button type="button" class="link-filter-trigger" id="linkFilterBtn" aria-label="連結的篩選" aria-haspopup="dialog" aria-expanded="false" aria-controls="linkFilterBg">連結 <span aria-hidden="true">▾</span></button>
           <!-- link-filter:end -->
           <button type="button" class="flt-clear-btn" id="fltClearAll" title="清除所有欄位篩選" aria-label="清除所有欄位篩選"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h14l-5.4 6.4V18l-3.2 1.6v-8.2L3.5 5Z"/><path d="m17 16 4.5 4.5M21.5 16 17 20.5"/></svg></button>
           <button type="button" class="exp-focus-btn" id="expFocusBtn" title="展開備註時聚焦：其他列變淡" aria-pressed="false" aria-label="展開聚焦"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><line x1="12" y1="2.5" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21.5" y2="12"/></svg></button>
@@ -2224,7 +2225,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
   <div class="fpanel link-filter-panel" role="dialog" aria-modal="true" aria-label="連結">
     <div class="fpanel-head">
       <div class="link-panel-tabs" role="tablist" aria-label="連結功能">
-        <button type="button" id="linkFilterTitle" role="tab" aria-controls="linkFilterPane" aria-selected="true">連結篩選</button>
+        <button type="button" id="linkFilterTitle" role="tab" aria-controls="linkFilterPane" aria-selected="true">連結的篩選</button>
         <button type="button" id="linkManageTab" role="tab" aria-controls="linkSettingsCard" aria-selected="false" tabindex="-1">名稱與顏色</button>
       </div>
       <button type="button" class="fx" id="linkFilterX" aria-label="關閉連結視窗">✕</button>
@@ -3090,7 +3091,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.05C";
+const APP_VERSION = "2026.12.05D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10556,6 +10557,8 @@ function endLinkDrag(commit){
   const drag=linkDrag;
   linkDrag=null;
   cancelAnimationFrame(drag.frame);
+  // The DOM takes over the new order at release. Stop animating offsets before clearing them.
+  linkSettingsRows.classList.remove("is-sorting");
   drag.rows.forEach(row=>{row.style.transform="";row.classList.remove("dragging");});
   if(commit)moveLinkSlot(drag.slot,drag.target);
   return true;
@@ -10576,6 +10579,7 @@ linkSettingsRows.addEventListener("pointermove",e=>{
   if(!linkDrag.row.classList.contains("dragging")){
     if(Math.abs(linkDrag.y-linkDrag.startY)<5)return;
     linkDrag.row.classList.add("dragging");
+    linkSettingsRows.classList.add("is-sorting");
   }
   if(!linkDrag.frame)linkDrag.frame=requestAnimationFrame(paintLinkDrag);
 });
