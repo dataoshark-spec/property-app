@@ -770,6 +770,7 @@
   .cselect-btn:hover{border-color:var(--border-2);}
   .cselect.open .cselect-btn{border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,122,95,.12);}
   .cselect-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;}
+  #catSelTxt.is-placeholder{color:var(--text-faint);}
   .cselect-chev{flex:none;font-size:.68rem;color:var(--ink-soft);transition:transform .18s ease;}
   #catSelBtn .cselect-chev{width:6px;height:3px;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
   .cselect.open .cselect-chev{transform:rotate(180deg);}
@@ -3133,7 +3134,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.06J";
+const APP_VERSION = "2026.12.06K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7260,6 +7261,7 @@ function renderCatOptions(){
 function setFormCat(key){
   formCat = key || "";
   catSelTxt.textContent = formCat || "選擇類別";
+  catSelTxt.classList.toggle("is-placeholder", !formCat);
   catSelMenu.querySelectorAll(".cselect-opt").forEach(o => o.classList.toggle("sel", o.dataset.key === formCat));
 }
 const categoryFormBody=catSel.closest(".modal-body");
