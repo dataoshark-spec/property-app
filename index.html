@@ -1425,6 +1425,9 @@
   .dtl-copy.copied{animation:cardCopiedFlash .7s ease;}
   .dtl-body .needexp-ed{min-height:auto;}
   .dtl-link-row:has(> :nth-child(5)) .chip{padding-inline:3px;gap:2px;}
+  .dtl-links a.property-link{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+  .dtl-copy-retry{position:fixed;z-index:2;left:50%;bottom:calc(24px + var(--safe-bottom));
+    transform:translateX(-50%);box-shadow:0 5px 20px rgba(0,0,0,.18);}
   .dtl-links{--detail-gap:8px;display:grid;gap:var(--detail-gap);min-width:0;}
   .dtl-link-row{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% + var(--detail-gap))/var(--detail-columns) - var(--detail-gap));justify-content:center;gap:var(--detail-gap);min-width:0;}
   .dtl-tel{display:inline-flex;align-items:center;gap:7px;text-decoration:none;color:var(--accent-deep);background:var(--accent-tint);border:1px solid var(--accent-tint-bd);border-radius:9px;padding:9px 14px;font-weight:700;font-size:.95rem;}
@@ -3174,7 +3177,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07H";
+const APP_VERSION = "2026.12.07I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6424,16 +6427,17 @@ document.getElementById("lpPaste").addEventListener("click", ()=>{
     }).catch(()=>{ if (current()) lpInput.focus(); });
   } else lpInput.focus();
 });
-lpCopyBtn.addEventListener("click", ()=>{
-  const text = lpInput.value.trim(); if (!text) return;
+function copyWebsiteText(text, fallbackFocus, failed = () => toast("複製失敗，請選取網址後手動複製")){
+  if (!text) return;
   const copied = () => toast("已複製網址");
   const fallback = () => {
-    const ok = legacyCopy(text); lpInput.focus();
-    if (ok) copied(); else toast("複製失敗，請選取網址後手動複製");
+    const ok = legacyCopy(text); fallbackFocus?.focus({preventScroll:true});
+    if (ok) copied(); else failed();
   };
   if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(copied).catch(fallback); }
   else fallback();
-});
+}
+lpCopyBtn.addEventListener("click", ()=>copyWebsiteText(lpInput.value.trim(), lpInput));
 lpOpenBtn.addEventListener("click", ()=>{ const u=lpInput.value.trim(); if (u) openExtUrl(normUrl(u)); });
 
 // ---- toggle handlers ----
@@ -7558,6 +7562,7 @@ function openDetail(id){
   const links = _hasLink ? `<div class="dtl-sec">
     <div class="dtl-h">${IC_LINK}連結</div>
     ${detailLinkRowsHTML(d,detailSlots)}
+    <button type="button" class="btn-primary dtl-copy-retry" hidden>點一下複製網址</button>
   </div>` : "";
   // 承辦:承辦人|電話 一排(電話可撥號),門市獨立一排
   const _telCell = hasValue(d.tel)
@@ -7606,6 +7611,65 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
     const dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8 && (Date.now() - st) < 600 && detailBg.classList.contains("open")){ closeDetail(); }
   }, { passive: true });
+})();
+// 按滿半秒就複製。放開只結束手勢，並攔下同一次按壓的開頁。
+(function(){
+  let press = null, suppressClick = null, copyRequest = 0;
+  const linkSelector = ".dtl-links a.property-link[href]";
+  function finishPress(suppress){
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (suppress) suppressClick = press.link;
+    press = null;
+  }
+  const moved = (event, start) => Math.hypot(event.clientX-start.x, event.clientY-start.y) > 9 ||
+    !start.link.contains(document.elementFromPoint(event.clientX, event.clientY));
+  detailBg.addEventListener("pointerdown", e => {
+    if (!e.isPrimary){ finishPress(true); return; }
+    if (e.button !== 0) return;
+    finishPress(false);
+    suppressClick = null;
+    const link = e.target.closest(linkSelector);
+    if (!link) return;
+    const request = ++copyRequest;
+    const retry = detailBg.querySelector(".dtl-copy-retry");
+    retry.hidden = true;
+    const {pointerId:id, clientX:x, clientY:y} = e;
+    const timer = setTimeout(() => {
+      finishPress(true);
+      if (detailBg.classList.contains("open") && link.isConnected && link.contains(document.elementFromPoint(x, y))){
+        const url = link.getAttribute("href");
+        copyWebsiteText(url, link, () => {
+          if (request !== copyRequest || !link.isConnected || !detailBg.classList.contains("open")) return;
+          retry.hidden = false;
+          retry.onclick = () => {
+            retry.hidden = true;
+            copyWebsiteText(url, link);
+          };
+        });
+      }
+    }, 500);
+    press = {link, id, x, y, timer};
+  });
+  window.addEventListener("pointermove", e => {
+    if (press?.id === e.pointerId && moved(e, press)) finishPress(true);
+  }, {passive:true});
+  window.addEventListener("pointercancel", e => { if (press?.id === e.pointerId) finishPress(true); });
+  window.addEventListener("blur", () => finishPress(true));
+  detailBg.addEventListener("scroll", () => finishPress(true), {capture:true,passive:true});
+  detailBg.addEventListener("contextmenu", e => {
+    if (press?.link.contains(e.target) || (e.pointerType === "touch" && suppressClick?.contains(e.target))) e.preventDefault();
+  });
+  window.addEventListener("pointerup", e => {
+    if (press?.id === e.pointerId && e.button === 0) finishPress(moved(e, press));
+  });
+  detailBg.addEventListener("click", e => {
+    if (e.detail !== 0 && suppressClick?.contains(e.target)){
+      suppressClick = null;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 })();
 let _dtlDownOnBg = false;
 detailBg.addEventListener("pointerdown", e => { _dtlDownOnBg = (e.target === detailBg); });
