@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08K";
+const APP_VERSION = "2026.12.08L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14294,9 +14294,10 @@ gutter.addEventListener('click',e=>{
 #bulkCount,#bulkTouch,#bulkDesktopExit{font:inherit;font-size:.8rem;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px;white-space:nowrap;cursor:pointer}
 #bulkCount{padding:5px 9px}
 #bulkTouch{position:relative;padding-inline:.7em}
-#bulkTouch[aria-pressed=true] .bulk-touch-label{position:relative;inset-inline-start:-.36em}
-#bulkTouch .bulk-touch-close{display:none;position:absolute;inset-inline-start:calc(50% + .9em);top:50%;transform:translateY(-50%);font:700 .9em/1 system-ui,sans-serif}
-#bulkTouch[aria-pressed=true] .bulk-touch-close{display:block}
+#bulkTouch .bulk-touch-active{display:none;position:absolute;inset:0;align-items:center;justify-content:center;gap:.2em}
+#bulkTouch .bulk-touch-close{font:700 .9em/1 system-ui,sans-serif}
+#bulkTouch[aria-pressed=true] .bulk-touch-label{visibility:hidden}
+#bulkTouch[aria-pressed=true] .bulk-touch-active{display:flex}
 #bulkCount .bulk-actions-label,#bulkCount[hidden],#bulkTouch,#bulkDesktopExit[hidden],#listCountSpace.bulk-counting #listCount{display:none}
 #bulkDesktopExit,#bulkTouch[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 @media(pointer:coarse){
@@ -14388,10 +14389,12 @@ actionsLabel.className='bulk-actions-label';actionsLabel.textContent='操作';ba
 counter.append(badge);
 const touch=document.createElement('button'),exitButton=document.createElement('button');
 touch.id='bulkTouch';touch.type='button';touch.hidden=true;
-const touchLabel=document.createElement('span'),touchClose=document.createElement('span');
+const touchLabel=document.createElement('span'),touchActive=document.createElement('span'),touchClose=document.createElement('span');
 touchLabel.className='bulk-touch-label';touchLabel.textContent='多選';
-touchClose.className='bulk-touch-close';touchClose.textContent='×';touchClose.setAttribute('aria-hidden','true');
-touch.append(touchLabel,touchClose);
+touchActive.className='bulk-touch-active';touchActive.setAttribute('aria-hidden','true');
+touchClose.className='bulk-touch-close';touchClose.textContent='×';
+touchActive.append(touchLabel.textContent,touchClose);
+touch.append(touchLabel,touchActive);
 exitButton.id='bulkDesktopExit';exitButton.type='button';exitButton.textContent='多選關閉';exitButton.hidden=true;
 expandFocusButton.before(touch);
 document.querySelector('.history-tools').after(exitButton);
