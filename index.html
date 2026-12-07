@@ -3170,7 +3170,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07E";
+const APP_VERSION = "2026.12.07F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6758,7 +6758,7 @@ document.getElementById("backBtn").addEventListener("click", showCover);
 tableWrap.addEventListener("focusin", function(){ if (window.refreshLed) window.refreshLed(); });
 tableWrap.addEventListener("focusout", function(){ setTimeout(function(){ if (window.refreshLed) window.refreshLed(); }, 0); });
 
-// ---- Card density (正常 / 緊湊): 非編輯模式可長按或用滑鼠右鍵切換 ----
+// ---- Card density (正常 / 緊湊): 滑鼠右鍵切換，非編輯模式亦可長按 ----
 function loadDensity(){ if (storageOK){ try { return localStorage.getItem("property_app_density_v1") || "normal"; } catch (e) {} } return "normal"; }
 function saveDensity(){ if (storageOK){ try { localStorage.setItem("property_app_density_v1", density); } catch (e) {} } }
 let density = loadDensity();
@@ -7980,7 +7980,7 @@ cardsEl.addEventListener("contextmenu", e => {
     return;
   }
   const card=e.target.closest(".card[data-id]");
-  if(!card || viewMode!=="card" || editMode || selectMode || isLink(e.target))return;
+  if(!card || viewMode!=="card" || isLink(e.target))return;
   e.preventDefault();
   endPress();
   toggleDensity(card.dataset.id);
