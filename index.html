@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08L";
+const APP_VERSION = "2026.12.08M";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3890,6 +3890,8 @@ const observeCardDueAlerts = (() => {
   };
 })();
 const tableWrap = document.getElementById("tableWrap");
+const nativeTableScroll = matchMedia("(pointer:coarse)").matches;
+tableWrap.classList.toggle("native-table-scroll", nativeTableScroll);
 function tableRowActionsBlocked(){return tableWrap.matches(".bulk-on,.tsel-on");}
 function hideTableRowActions(){
   tableWrap.classList.remove("gen-open");
@@ -5017,10 +5019,12 @@ function renderTable(list, reopening, modeSwitch){
   const rows = list.length ? listMarkup(list,trowHTML)
     : `<tr><td colspan="${tableFields().length + (editMode ? 1 : 0)}" class="tempty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "還沒有物件，點右上「＋ 新增物件」開始建立。"}</td></tr>`;
   const cls = editMode ? "" : "ro";
-  // 表頭與表身分成上下兩層:表頭獨立固定(天生填滿到圓角),捲軸只長在表身層(只在資料列出現)。兩表共用同一份 colgroup 與 min-width,欄位才對齊
-  tableWrap.innerHTML =
-    `<div class="thead-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead></table></div>`+
-    `<div class="tbody-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><tbody>${rows}</tbody></table></div>`;
+  const header = `<div class="thead-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead></table></div>`;
+  const bodyTable = `<table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><tbody>${rows}</tbody></table>`;
+  // 觸控手勢讓表頭與資料共用原生捲動層，慣性期間也不必等 scroll 事件追位置。
+  tableWrap.innerHTML = nativeTableScroll
+    ? `<div class="tbody-wrap"><div class="table-scroll-content">${header}${bodyTable}</div></div>`
+    : `${header}<div class="tbody-wrap">${bodyTable}</div>`;
   const headWrap = tableWrap.querySelector(".thead-wrap");
   const bodyWrap = tableWrap.querySelector(".tbody-wrap");
   tableWrap.style.display = "";
@@ -5087,7 +5091,7 @@ function autoFitColumn(field){
   if (field === FLEX_FIELD) return;                 // 彈性欄不自適應
   const idx = tableFields().indexOf(field); if (idx < 0) return;
   const headTbl = tableWrap.querySelector(".thead-wrap .ptable");
-  const bodyTbl = tableWrap.querySelector(".tbody-wrap .ptable");
+  const bodyTbl = tableWrap.querySelector(".tbody-wrap tbody")?.closest("table");
   if (!headTbl || !bodyTbl) return;
   if(field==="links"){
     const w=Math.min(COLW_MAX,Math.max(colHeaderMin(idx),naturalLinkColumnWidth(bodyTbl)));
@@ -5150,6 +5154,18 @@ window.addEventListener("pointerup", _rzEnd);
 window.addEventListener("pointercancel", _rzEnd);
 function bindTableScrollSync(headWrap, bodyWrap){
   if (tableWrap._scrollUnbind){ tableWrap._scrollUnbind(); tableWrap._scrollUnbind = null; }
+  if (nativeTableScroll){
+    function syncHeaderHeight(){
+      if (headWrap.offsetHeight) bodyWrap.style.setProperty("--table-head-height", headWrap.offsetHeight + "px");
+    }
+    syncHeaderHeight();
+    if (window.ResizeObserver){
+      const resize = new ResizeObserver(syncHeaderHeight);
+      resize.observe(headWrap);
+      tableWrap._scrollUnbind = () => resize.disconnect();
+    }
+    return;
+  }
   // scroll 事件會延後送達。記住兩側已處理的位置，避免回寫正在滑動的那一側。
   const lastLeft = new Map([[bodyWrap, bodyWrap.scrollLeft], [headWrap, headWrap.scrollLeft]]);
   function follow(source, target){
@@ -13864,6 +13880,15 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #tableWrap>.tbody-wrap{display:grid;grid-template-columns:var(--mark-width) minmax(0,1fr);align-content:start;margin-left:calc(-1 * var(--mark-width));border-bottom-right-radius:13px}
 /* Focused rows and editors can stack within the table, below the sticky marker gutter. */
 #tableWrap>.tbody-wrap>.ptable{grid-column:2;grid-row:1;align-self:start;isolation:isolate}
+#tableWrap.native-table-scroll>.tbody-wrap{grid-template-columns:var(--mark-width) minmax(min-content,1fr);border-top-right-radius:13px}
+#tableWrap.native-table-scroll .table-scroll-content{grid-area:1/2;min-width:min-content}
+#tableWrap.native-table-scroll .table-scroll-content>.ptable{isolation:isolate}
+#tableWrap.native-table-scroll .thead-wrap{position:sticky;top:0;z-index:5;overflow:visible;padding-right:0;border-radius:13px 13px 0 0}
+/* Hide headers sliding beneath the marker gutter and keep the visible upper corner rounded. */
+#tableWrap.native-table-scroll .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
+  width:calc(var(--mark-width) + 13px);height:var(--table-head-height,32px);z-index:6;pointer-events:none;
+  background:linear-gradient(var(--paper),var(--paper)) left / var(--mark-width) 100% no-repeat,
+    radial-gradient(circle at bottom right,transparent 12.5px,var(--paper) 13px) right top / 13px 13px no-repeat}
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
 /* The sticky marker gutter covers the table's left border along the body. */
 #mark-outside{box-shadow:inset -1px 0 var(--line)}
@@ -14240,7 +14265,7 @@ function layout(){
    rows=Array.from(body.querySelectorAll('tr[data-id]'));
  }
  if(recordList!==items){recordList=items;records=new Map(items.map(row=>[row.id,row]))}
- const origin=body.closest('table').getBoundingClientRect().top;
+ const origin=(nativeTableScroll ? scroll.getBoundingClientRect().top + scroll.clientTop - scroll.scrollTop : body.closest('table').getBoundingClientRect().top);
  const positions=new Map();
  for(const row of rows){
    const box=row.getBoundingClientRect();
