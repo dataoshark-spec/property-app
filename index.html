@@ -1734,7 +1734,6 @@
     white-space:nowrap;vertical-align:middle;letter-spacing:normal;}
   .card .listing-missing > i{font-style:normal;}
   .card .listing-missing svg{display:block;flex:none;width:12px;height:12px;fill:var(--text-faint);}
-  .listing-head .name:has(> .listing-missing){display:flex;align-items:center;min-height:1.25em;font-family:inherit;}
   .listing-head > .listing-missing{align-self:center;}
   .card .meta > .listing-missing{padding:3px 0;}
   .listing-term.has-missing{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 8px;}
@@ -3186,7 +3185,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07J";
+const APP_VERSION = "2026.12.07K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3439,7 +3438,7 @@ function cardHTML(d){
     ${selMark(d)}
     <div class="body">
       <div class="card-head listing-head">
-        <h3 class="name">${filled(d.name)?nameSegmentsHTML(d.name):cardMissing("案名")}</h3>
+        <h3 class="name">${filled(d.name)?nameSegmentsHTML(d.name):"（未填社區）"}</h3>
         ${hasPrice ? `<span class="price-value" data-copy="${esc(d.price)}"><span class="num">${money(d.price)}</span><span class="unit">萬</span></span>` : cardMissing("售價")}
       </div>
       <div class="addr listing-location">${filled(d.addr)?`<span class="cv" data-copy="${esc(d.addr)}">${esc(d.addr)}</span>`:cardMissing("地址")}</div>
