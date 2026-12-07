@@ -690,7 +690,7 @@
   .lp-done .lp-tip{opacity:0;}
   @keyframes lpDoneGlow{0%{opacity:1;stroke-width:2.4;}100%{opacity:0;stroke-width:1.2;}}
   @media (prefers-reduced-motion: reduce){ .lp-run .lp-draw,.lp-done .lp-draw{animation:none;stroke-dashoffset:0;opacity:.7;} .lp-run .lp-tip,.lp-done .lp-tip{animation:none;opacity:0;} }
-  .selbox{position:absolute;top:13px;right:13px;z-index:4;width:22px;height:22px;border-radius:50%;
+  .selbox{position:absolute;top:var(--selection-center,24px);right:13px;transform:translateY(-50%);z-index:4;width:22px;height:22px;border-radius:50%;
     border:2px solid var(--border-2);background:rgba(255,255,255,.92);
     display:none;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.14);
     transition:background .12s ease,border-color .12s ease;}
@@ -699,6 +699,7 @@
   .selbox.on{background:var(--accent);border-color:var(--accent);}
   .selbox.on::after{opacity:1;}
   .cards.selecting .card-head{padding-right:34px;}
+  .cards.selecting .listing-head{min-height:26px;}
   .cards.selecting .card{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
   .cards.selecting .card.selected{border-color:var(--accent);
     box-shadow:0 0 0 2px rgba(15,122,95,.4),0 8px 20px rgba(15,122,95,.16);}
@@ -3169,7 +3170,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07D";
+const APP_VERSION = "2026.12.07E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6476,6 +6477,7 @@ function renderCards(list,reopening){
     ? listMarkup(list,cardHTML)
     : `<p class="empty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "尚無物件，點右下角「＋ 新增物件」開始建立。"}</p>`;
   renderedCards=key ? {key,markup:lastListMarkup} : null;
+  alignCardSelections();
 }
 function applyFilter(reason){
   if (switchingListView) return;
@@ -7808,6 +7810,35 @@ function updateSelbar(){
   selCount.textContent = `已選 ${selected.size} 筆`;
   selDelete.disabled = selected.size === 0;
 }
+function alignCardSelections(){
+  if(!selectMode)return;
+  const range=document.createRange();
+  const positions=Array.from(cardsEl.querySelectorAll(".card"),card=>{
+    const head=card.querySelector(".card-head");
+    const title=head.querySelector(".name");
+    const price=head.querySelector(".price-value .num");
+    let anchor=head.getBoundingClientRect();
+    if(price){
+      range.selectNodeContents(price);
+      const text=range.getBoundingClientRect();
+      if(text.height)anchor=text;
+    }else if(title.textContent.trim()){
+      const textNodes=document.createTreeWalker(title,NodeFilter.SHOW_TEXT);
+      for(let node=textNodes.nextNode();node;node=textNodes.nextNode()){
+        if(!node.textContent.trim())continue;
+        range.selectNodeContents(node);
+        const firstLine=Array.from(range.getClientRects()).find(rect=>rect.height&&rect.width);
+        if(firstLine){anchor=firstLine;break;}
+      }
+    }
+    const center=anchor.top+anchor.height/2-card.getBoundingClientRect().top-card.clientTop;
+    return [card.querySelector(".selbox"),center];
+  });
+  for(const [circle,center] of positions)circle.style.setProperty("--selection-center",center+"px");
+}
+window.addEventListener("resize",alignCardSelections);
+document.fonts?.addEventListener("loadingdone",alignCardSelections);
+
 function enterSelectMode(){
   closeTableMoreLinks();
   selectMode = true;
@@ -7816,6 +7847,7 @@ function enterSelectMode(){
   fabEl.style.display = "none";
   selbar.classList.add("show");
   updateSelbar();
+  alignCardSelections();
 }
 function exitSelectMode(){
   exitTselMode();                        // 單一出口:切檢視/切模式/開列表/備份還原…所有呼叫點一併退出表格批次選取
