@@ -641,6 +641,10 @@
   .compact-card .name{font-size:1.24rem;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .compact-card .name .cv{display:inline;}
   .compact-card .badge{max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .compact-url-match{display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap;
+    font-size:13px;font-weight:600;line-height:16px;color:var(--accent-deep);}
+  .compact-url-match svg{display:block;width:16px;height:16px;flex:none;}
+  .compact-url-match + .badge:empty{display:none;}
   .compact-card .price-tag{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;
     font-size:1.2rem;font-weight:900;color:var(--accent-deep);}
   .compact-card .price-tag small{font-size:.72rem;font-weight:700;color:var(--ink-soft);margin-left:2px;}
@@ -3170,7 +3174,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07G";
+const APP_VERSION = "2026.12.07H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3394,11 +3398,13 @@ function cardHTML(d){
   const ds = dueStatus(d.due);   // 到期狀態:正常/緊湊都用「右側邊條」提醒;左側類別色條已退役(類別以右上灰字呈現)
   const empty=emptyCardRecord(d),hasPrice=String(d.price??"").trim()!=="";
   if (density === "compact" || empty){
+    const urlMatch=activeLinkLookup && linkSlotIds().some(slot=>matchesLinkLookup(d,slot));
     return `<article class="card compact-card${sel}${ds ? " due-"+ds : ""}" data-id="${esc(d.id)}"${empty?' aria-label="未填寫的物件"':''}><svg class="lp-ring" aria-hidden="true"><rect class="lp-track"/><rect class="lp-draw" pathLength="100"/><rect class="lp-tip" pathLength="100"/></svg>
     ${selMark(d)}
     <div class="body">
       <div class="card-head">
         <h3 class="name">${nameSegmentsHTML(d.name)}</h3>
+        ${urlMatch ? `<span class="compact-url-match"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="currentColor"/><path d="m4.4 8.2 2.4 2.4 4.8-5.2" fill="none" stroke="white" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg><span>網址命中</span></span>` : ""}
         <span class="badge">${esc(d.cat)}</span>
       </div>
       <div class="sub-row">
