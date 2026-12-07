@@ -3194,7 +3194,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07N";
+const APP_VERSION = "2026.12.07O";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7948,9 +7948,8 @@ function applyFormDraft(d){
 })();
 function commitFormIfOpen(){ saveFormDraft(); }
 function saveForm(){
+  if(!modalBg.classList.contains("open"))return;
   settlePendingNewDraft();
-  const name=normalizeName(F.name.value.trim());
-  if(!name){ toast("請輸入案名");F.name.focus();return; }
   let rec;
   try{rec=buildFormRec()}catch(e){toast(e.message);F.price.focus();return;}
   try{
