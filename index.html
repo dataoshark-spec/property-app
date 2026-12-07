@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08H";
+const APP_VERSION = "2026.12.08I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14293,6 +14293,10 @@ gutter.addEventListener('click',e=>{
 
 #bulkCount,#bulkTouch,#bulkDesktopExit{font:inherit;font-size:.8rem;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px;white-space:nowrap;cursor:pointer}
 #bulkCount{padding:5px 9px}
+#bulkTouch{position:relative;padding-inline:.7em}
+#bulkTouch[aria-pressed=true] .bulk-touch-label{position:relative;inset-inline-start:-.36em}
+#bulkTouch .bulk-touch-close{display:none;position:absolute;inset-inline-end:.22em;top:50%;transform:translateY(-50%);font:700 .9em/1 system-ui,sans-serif}
+#bulkTouch[aria-pressed=true] .bulk-touch-close{display:block}
 #bulkCount .bulk-actions-label,#bulkCount[hidden],#bulkTouch,#bulkDesktopExit[hidden],#listCountSpace.bulk-counting #listCount{display:none}
 #bulkDesktopExit,#bulkTouch[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 @media(pointer:coarse){
@@ -14379,7 +14383,11 @@ const selectedCount=document.createElement('span'), actionsLabel=document.create
 actionsLabel.className='bulk-actions-label';actionsLabel.textContent='操作';badge.append(selectedCount,actionsLabel);
 counter.append(badge);
 const touch=document.createElement('button'),exitButton=document.createElement('button');
-touch.id='bulkTouch';touch.type='button';touch.textContent='多選';touch.hidden=true;
+touch.id='bulkTouch';touch.type='button';touch.hidden=true;
+const touchLabel=document.createElement('span'),touchClose=document.createElement('span');
+touchLabel.className='bulk-touch-label';touchLabel.textContent='多選';
+touchClose.className='bulk-touch-close';touchClose.textContent='×';touchClose.setAttribute('aria-hidden','true');
+touch.append(touchLabel,touchClose);
 exitButton.id='bulkDesktopExit';exitButton.type='button';exitButton.textContent='多選關閉';exitButton.hidden=true;
 expandFocusButton.before(touch);
 document.querySelector('.history-tools').after(exitButton);
@@ -14483,7 +14491,7 @@ function paint(){
  badge.hidden=!selection.size;exitButton.hidden=!on();
  counter.classList.toggle('bulk-counting',!!selection.size);
  if(selection.size)selectedCount.textContent='已選 '+selection.size+' 格';
- touch.hidden=!available();touch.textContent=touchSelecting?'結束多選':'多選';
+ touch.hidden=!available();touch.setAttribute('aria-label',touchSelecting?'結束多選':'多選');
  touch.setAttribute('aria-pressed',String(touchSelecting));
  if(linkPicking&&tableMoreAnchor&&table.contains(tableMoreAnchor)){
   const id=tableMoreAnchor.closest('tr[data-id]')?.dataset.id;
