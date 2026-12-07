@@ -1757,34 +1757,28 @@
   .lp-name-edit{min-width:0;max-width:180px;flex:1;padding:4px 6px;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;}
   .lp-name[hidden],.lp-name-edit[hidden]{display:none;}
   #linkSettingsRows{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
-  .link-settings-head,.link-settings-actions,.link-delete-actions{display:flex;align-items:center;gap:6px;}
+  .link-settings-head{display:flex;align-items:center;gap:6px;}
   .link-settings-head{justify-content:space-between;}
-  .link-settings-head .set-card-title{margin:0;}
   .link-action{background:var(--card);color:var(--ink-soft);border:1px solid var(--line);border-radius:9px;font:inherit;min-height:34px;min-width:34px;padding:3px 9px;cursor:pointer;}
-  .link-action[hidden],#linkDeletePicker[hidden],#linkSettingsRows[hidden]{display:none;}
   .link-action:disabled{opacity:.3;cursor:default;}
   .link-action.add{background:var(--accent-tint);border-color:var(--accent-tint-bd);color:var(--accent-deep);}
   .link-settings-actions .link-action.symbol{display:grid;place-items:center;width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border:0;background:transparent;}
   .link-settings-actions svg{box-sizing:border-box;width:28px;height:28px;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--card);}
   .link-settings-actions .add svg{background:var(--accent-tint);border-color:var(--accent-tint-bd);}
-  .link-settings-actions .symbol .cancel-label,.link-settings-actions .link-action:not(.symbol) svg{display:none;}
-  .link-settings-actions .link-action[hidden]{display:none;}
-  .link-action.choose{border-color:var(--danger-tint-bd);color:var(--danger);}
-  #linkDeleteChoices{display:grid;gap:8px;margin-top:10px;}
-  .link-choice{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:6px;align-items:center;}
-  .link-choice-name,#linkDeleteTitle{overflow-wrap:anywhere;}
-  #linkDeleteDialog{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(355px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;margin:auto;box-shadow:0 12px 38px #182e293d;}
-  #linkDeleteDialog::backdrop{background:rgba(15,31,34,.46);}
-  #linkDeleteDialog h3{font-size:1.05rem;margin:0;}
+  .link-settings-dialog{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(355px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;margin:auto;box-shadow:0 12px 38px #182e293d;}
+  .link-settings-dialog::backdrop{background:rgba(15,31,34,.46);}
+  .link-settings-dialog h3{font-size:1.05rem;margin:0;overflow-wrap:anywhere;}
   #linkDeleteImpact{margin:12px 0;padding:9px 12px;border-radius:8px;background:var(--surface-1);}
   #linkDeleteDetail,#linkDeleteWarning,#linkDeleteNotice{color:var(--ink-soft);font-size:.86rem;line-height:1.65;}
   #linkDeleteWarning,#linkDeleteNotice{margin:8px 0;}
   #linkDeleteNotice{color:var(--danger);}
-  .link-delete-actions{justify-content:flex-end;margin-top:16px;}
-  .link-delete-actions button{min-height:40px;padding:6px 14px;}
-  @media(pointer:coarse){.link-settings-actions .link-action,.link-choice .link-action,.link-delete-actions button{min-height:44px;min-width:44px;}}
+  .link-settings-dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:16px;}
+  .link-settings-dialog-actions button{min-height:40px;padding:6px 14px;}
+  .link-rename-label{display:block;margin:14px 0 6px;font-size:.86rem;color:var(--ink-soft);}
+  #linkRenameInput{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;}
+  @media(pointer:coarse){.link-settings-dialog-actions button{min-height:44px;min-width:44px;}}
   @media(max-width:600px),(pointer:coarse){.link-settings-actions .link-action.symbol{width:44px;height:44px;}}
-  .link-setting-row{display:grid;grid-template-columns:24px 20px minmax(0,1fr) 36px 64px;align-items:center;gap:6px;}
+  .link-setting-row{display:grid;grid-template-columns:24px 20px minmax(0,1fr) 36px 64px auto 34px;align-items:center;gap:6px;min-height:42px;}
   .link-drag{border:0;padding:0;background:none;border-radius:8px;}
   .link-drag:disabled{cursor:default;opacity:.45;}
   @media(prefers-reduced-motion:no-preference){
@@ -1793,7 +1787,11 @@
   .link-setting-row.dragging{z-index:5;position:relative;background:var(--card);
     border-radius:8px;box-shadow:0 10px 24px rgba(22,34,42,.16);}
   .link-position{color:var(--ink-soft);font-variant-numeric:tabular-nums;text-align:center;}
-  .link-setting-name{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);color:var(--ink);font:inherit;}
+  .link-setting-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);padding-inline:4px;}
+  .link-setting-rename{min-height:34px;white-space:nowrap;}
+  .link-setting-delete{display:grid;place-items:center;width:100%;height:34px;min-width:0;padding:0;}
+  .link-setting-delete svg{display:block;width:15px;height:15px;}
+  @media(hover:hover){.link-setting-delete:hover{border-color:var(--danger-tint-bd);color:var(--danger);background:var(--danger-tint);}}
   .link-setting-color{appearance:none;-webkit-appearance:none;width:36px;height:36px;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--card);cursor:pointer;overflow:hidden;transition:border-color .12s,background .12s;}
   .link-setting-color::before{content:"字";display:grid;place-items:center;width:100%;height:100%;border-radius:7px;background:var(--selected-color);color:var(--selected-ink);font-size:13px;font-weight:700;line-height:1;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);}
   .link-text-color.cselect-btn{width:64px;height:36px;padding:0 7px;gap:4px;border-radius:9px;font-size:.82rem;color:var(--ink-soft);}
@@ -1826,13 +1824,19 @@
   /* 2026.11.06B: keep each mobile link setting on one row. */
   @media(max-width:440px){
     #linkSettingsCard{padding-left:12px;padding-right:12px;}
-    .link-setting-row:not(.link-renamed-row){grid-template-columns:24px 16px minmax(48px,1fr) 34px 60px;gap:4px;}
-    .link-setting-row:not(.link-renamed-row) .link-setting-name{padding-left:6px;padding-right:6px;}
+    .link-setting-row:not(.link-renamed-row){grid-template-columns:20px 14px minmax(0,1fr) 34px 54px auto 30px;gap:4px;}
+    .link-setting-row .link-drag{width:20px;}
+    .link-setting-row .link-setting-name{padding-inline:2px;}
+    .link-setting-rename{padding-inline:4px;}
     .link-setting-row:not(.link-renamed-row) .link-setting-color{width:34px;padding:4px;}
-    .link-setting-row:not(.link-renamed-row) .link-text-color{width:60px;}
+    .link-setting-row:not(.link-renamed-row) .link-text-color{width:54px;padding-inline:5px;}
   }
   /* End 2026.11.06B mobile link setting row. */
-  @media(max-width:600px){.modal .link-group .link-f input,.modal .form-link-options input{font-size:16px;}.lp-name-edit{font-size:16px;}.link-setting-name{font-size:16px;}}
+  @media(max-width:360px){
+    #linkFilterBg{padding-inline:8px;}
+    .link-filter-panel.managing{padding-inline:9px;}
+  }
+  @media(max-width:600px){.modal .link-group .link-f input,.modal .form-link-options input{font-size:16px;}.lp-name-edit{font-size:16px;}}
 
   /* 2026.11.06B: preserve row height; category badge stays centered at narrow widths. */
   .ptable tbody td.tcat{padding:0 4px;text-align:center;}
@@ -2281,21 +2285,27 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       <div id="linkSettingsCard" role="tabpanel" aria-labelledby="linkManageTab" hidden>
         <div class="link-settings-head"><small class="link-filter-hint">按「套用」才會儲存變更。</small>
           <div class="link-settings-actions">
-            <button class="link-action symbol" type="button" id="linkRemoveSlot" aria-label="選擇要刪除的連結欄位" aria-expanded="false" aria-controls="linkDeletePicker"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8h12"/></svg><span class="cancel-label">取消</span></button>
             <button class="link-action symbol add" type="button" id="linkAddSlot" aria-label="新增連結欄位"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8h12 M8 2v12"/></svg></button>
           </div>
         </div>
         <div id="linkSettingsRows"></div>
-        <div id="linkDeletePicker" hidden><p class="set-card-desc">選擇要刪除的欄位，下一步會顯示影響筆數。</p><div id="linkDeleteChoices"></div></div>
       </div>
       <p id="platformEditError" role="alert" hidden></p>
       <div class="fpanel-foot" id="platformEditFoot" hidden><button type="button" class="cal-fbtn cal-clear" id="platformCancel">取消</button><button type="button" class="cal-fbtn cal-today" id="platformApply">套用</button></div>
       <div class="cselect-menu ink-choice-menu" id="linkInkMenu" role="listbox" hidden></div>
-      <dialog id="linkDeleteDialog" aria-labelledby="linkDeleteTitle" aria-describedby="linkDeleteImpact linkDeleteWarning">
+      <dialog class="link-settings-dialog" id="linkRenameDialog" aria-labelledby="linkRenameTitle">
+        <form>
+          <h3 id="linkRenameTitle"></h3>
+          <label class="link-rename-label" for="linkRenameInput">新名稱</label>
+          <input id="linkRenameInput" maxlength="20" autocomplete="off" required autofocus>
+          <div class="link-settings-dialog-actions"><button type="button" class="link-action" id="linkRenameCancel">取消</button><button type="submit" class="link-action add" id="linkRenameConfirm" disabled>確認改名</button></div>
+        </form>
+      </dialog>
+      <dialog class="link-settings-dialog" id="linkDeleteDialog" aria-labelledby="linkDeleteTitle" aria-describedby="linkDeleteImpact linkDeleteWarning">
         <h3 id="linkDeleteTitle"></h3>
         <div id="linkDeleteImpact"><strong id="linkDeleteTotal"></strong><div id="linkDeleteDetail"></div></div>
         <p id="linkDeleteWarning"></p><p id="linkDeleteNotice" role="status" hidden></p>
-        <div class="link-delete-actions"><button type="button" class="link-action" id="linkDeleteCancel" autofocus>取消</button><button type="button" class="btn-danger" id="linkDeleteConfirm">列入刪除</button></div>
+        <div class="link-settings-dialog-actions"><button type="button" class="link-action" id="linkDeleteCancel" autofocus>取消</button><button type="button" class="btn-danger" id="linkDeleteConfirm">列入刪除</button></div>
       </dialog>
   </div>
 </div>
@@ -3134,7 +3144,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.06K";
+const APP_VERSION = "2026.12.07A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3998,7 +4008,6 @@ function showLinkTab(manage){
   linkInkChoice.close();
   endLinkDrag(false);
   if(palettePop.classList.contains("open") && paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
-  if(!linkDeleteUI.picker.hidden)setLinkDeleteMode(false);
   const active=linkTabs[manage?1:0];
   for(const tab of linkTabs){
     const selected=tab===active;
@@ -4039,9 +4048,9 @@ function closeLinkFilter(){
   if (!linkFilterBg.classList.contains("open")) return;
   linkInkChoice.close();
   endLinkDrag(false);
-  if (document.activeElement?.matches("#linkSettingsRows .link-setting-name"))document.activeElement.blur();
   if (paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
-  if (!linkDeleteUI.picker.hidden)setLinkDeleteMode(false);
+  linkRenameDialog.close();
+  if (linkDeleteUI.dialog.open)closeLinkDeleteConfirmation();
   // A settings change can rebuild the link column and replace its original trigger.
   if(!_focusReturn?.isConnected || !_focusReturn.getClientRects().length)
     _focusReturn=tableWrap.querySelector('.th-flt[data-flt="links"]')||document.getElementById("linkFilterBtn");
@@ -6935,7 +6944,7 @@ window.addEventListener("keydown", e => {
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
-  if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],#imageExportPreview[open],#bulkMenu"))return;
+  if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],.link-settings-dialog[open],#imageExportPreview[open],#bulkMenu"))return;
   linkInkChoice.close(true);
   catInkChoice.close(true);
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
@@ -6964,7 +6973,6 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     if(endLinkDrag(false))return;
     if(paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
-    else if(!linkDeleteUI.picker.hidden){setLinkDeleteMode(false);linkDeleteUI.remove.focus();}
     else closeLinkFilter();
     return;
   }
@@ -6985,7 +6993,6 @@ document.addEventListener("keydown", e => {
     else closeForm();
     return;
   }
-  if(!linkDeleteUI.picker.hidden){e.preventDefault();setLinkDeleteMode(false);linkDeleteUI.remove.focus();return;}
   // 無浮層時:設定頁 Esc→關設定;列表(卡片/表格) Esc→回封面(與 ← 相同)
   if (typeof settingsView !== "undefined" && settingsView && settingsView.classList.contains("active")){ closeSettings(); return; }
   const ae = document.activeElement;
@@ -10400,7 +10407,6 @@ function openSettings(trigger,fromPointer=false){
 }
 function closeSettings(event){
   if (typeof palettePop !== "undefined" && palettePop.classList.contains("link-palette")) closePalette();
-  if(linkDeleteUI.picker.hidden===false)setLinkDeleteMode(false);
   settingsView.classList.remove("active");
   listView.classList.remove("settings-table");
   listView.inert = false;
@@ -10466,11 +10472,14 @@ document.getElementById("themePicker").addEventListener("click", e=>{
 });
 
 const linkDeleteUI={
-  picker:document.getElementById("linkDeletePicker"), choices:document.getElementById("linkDeleteChoices"),
-  remove:document.getElementById("linkRemoveSlot"), add:document.getElementById("linkAddSlot"),
   dialog:document.getElementById("linkDeleteDialog"), cancel:document.getElementById("linkDeleteCancel"),
   notice:document.getElementById("linkDeleteNotice")
 };
+const linkAddSlot=document.getElementById("linkAddSlot");
+const linkRenameDialog=document.getElementById("linkRenameDialog");
+const linkRenameInput=document.getElementById("linkRenameInput");
+const linkRenameConfirm=document.getElementById("linkRenameConfirm");
+let renamingLinkSlot=null;
 let pendingLinkDelete=null;
 function draftSlot(id){return platformEdit?.draft.linkSlots.find(slot=>slot.id===id);}
 function platformSettings(s){
@@ -10502,31 +10511,30 @@ function commitPlatformDraft(){
     return false;
   }
 }
-function setLinkDeleteMode(on){
-  linkInkChoice.close();
-  endLinkDrag(false);
-  linkDeleteUI.picker.hidden=!on;
-  linkDeleteUI.add.hidden=on;
-  linkDeleteUI.remove.classList.toggle("symbol",!on);
-  linkDeleteUI.remove.setAttribute("aria-expanded",String(on));
-  linkDeleteUI.remove.setAttribute("aria-label",on?"取消選擇欄位":"選擇要刪除的連結欄位");
-  document.getElementById("linkSettingsRows").hidden=on;
+function openLinkRename(id){
+  const slot=draftSlot(id);
+  if(!slot)return;
+  renamingLinkSlot=id;
+  document.getElementById("linkRenameTitle").textContent="重新命名「"+slot.name+"」";
+  linkRenameInput.value=slot.name;
+  linkRenameConfirm.disabled=true;
+  linkRenameDialog.showModal();
+  linkRenameInput.select();
+}
+linkRenameInput.addEventListener("input",()=>{
+  const value=linkRenameInput.value.trim();
+  linkRenameConfirm.disabled=!value || value===draftSlot(renamingLinkSlot)?.name;
+});
+document.getElementById("linkRenameCancel").addEventListener("click",()=>linkRenameDialog.close());
+linkRenameDialog.querySelector("form").addEventListener("submit",e=>{
+  e.preventDefault();
+  const slot=draftSlot(renamingLinkSlot),value=linkRenameInput.value.trim();
+  if(!slot||!value||value===slot.name)return;
+  slot.name=value;
   renderLinkSettings();
-}
-function renderLinkDeleteChoices(){
-  const choices=linkDeleteUI.choices,options=platformEdit.draft.linkSlots;
-  const signature=JSON.stringify(options.map(s=>[s.id,s.name]));
-  if(choices.dataset.options===signature)return;
-  choices.dataset.options=signature;choices.replaceChildren();
-  options.forEach((slot,index)=>{
-    const row=document.createElement("div");row.className="link-choice";
-    const pos=document.createElement("span");pos.className="link-position";pos.textContent=index+1;
-    const label=document.createElement("span");label.className="link-choice-name";label.textContent=slot.name;
-    const pick=document.createElement("button");pick.type="button";pick.className="link-action choose";
-    pick.dataset.deleteSlot=slot.id;pick.textContent="選擇";pick.setAttribute("aria-label","選擇刪除"+slot.name);
-    row.append(pos,label,pick);choices.append(row);
-  });
-}
+  linkRenameDialog.close();
+});
+linkRenameDialog.addEventListener("keydown",e=>{if(e.key==="Escape")e.stopPropagation();});
 function linkDeleteImpact(slot, records=items){
   const affected=[];
   let urls=0,none=0,renamed=0;
@@ -10552,7 +10560,7 @@ function showLinkDeleteImpact(impact,changed=false){
 function closeLinkDeleteConfirmation(){
   const id=pendingLinkDelete?.id;pendingLinkDelete=null;
   if(linkDeleteUI.dialog.open)linkDeleteUI.dialog.close();
-  (linkDeleteUI.choices.querySelector('[data-delete-slot="'+id+'"]')||linkDeleteUI.remove).focus({preventScroll:true});
+  linkSettingsRows.querySelector(`[data-link-slot="${id}"] .link-setting-delete`)?.focus({preventScroll:true});
 }
 function newLinkSlotId(){
   const used=new Set([...platformEdit.draft.linkSlots.map(s=>s.id),...platformEdit.draft.deletedLinkSlots]);
@@ -10561,7 +10569,7 @@ function newLinkSlotId(){
   while(id<1000||used.has(id));
   return id;
 }
-linkDeleteUI.add.addEventListener("click",()=>{
+linkAddSlot.addEventListener("click",()=>{
   if(window._saveBlocked)return;
   window.applyPropertyRefresh?.(true);
   if(window._saveBlocked)return;
@@ -10571,22 +10579,16 @@ linkDeleteUI.add.addEventListener("click",()=>{
   const slot={id,name:"連結 "+suffix,color:colors[Math.max(0,slots.length-4)%colors.length],ink:"auto"};
   platformEdit.draft.linkSlots=[...slots,slot];
   renderLinkSettings();
-  const name=document.querySelector('#linkSettingsRows [data-link-slot="'+id+'"] .link-setting-name');
-  name?.focus();name?.select();
+  linkSettingsRows.querySelector(`[data-link-slot="${id}"] .link-setting-rename`)?.focus();
 });
-linkDeleteUI.remove.addEventListener("click",()=>setLinkDeleteMode(linkDeleteUI.picker.hidden));
-linkDeleteUI.choices.addEventListener("click",e=>{
-  const choice=e.target.closest("[data-delete-slot]");if(!choice)return;
+function openLinkDelete(id){
   window.applyPropertyRefresh?.(true);
-  const slot=draftSlot(Number(choice.dataset.deleteSlot));if(!slot||window._saveBlocked)return;
+  const slot=draftSlot(id);if(!slot||window._saveBlocked)return;
   showLinkDeleteImpact(linkDeleteImpact(slot));
-});
+}
 linkDeleteUI.cancel.addEventListener("click",closeLinkDeleteConfirmation);
 linkDeleteUI.dialog.addEventListener("cancel",e=>{e.preventDefault();closeLinkDeleteConfirmation();});
 linkDeleteUI.dialog.addEventListener("keydown",e=>{if(e.key==="Escape")e.stopPropagation();});
-linkDeleteUI.picker.addEventListener("keydown",e=>{
-  if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setLinkDeleteMode(false);linkDeleteUI.remove.focus();}
-});
 document.getElementById("linkDeleteConfirm").addEventListener("click",()=>{
   if(!pendingLinkDelete||!linkDeleteUI.dialog.open)return;
   window.applyPropertyRefresh?.(true);
@@ -10595,14 +10597,16 @@ document.getElementById("linkDeleteConfirm").addEventListener("click",()=>{
   if(!slot){closeLinkDeleteConfirmation();return;}
   const impact=linkDeleteImpact(slot);
   if(impact.signature!==pendingLinkDelete.signature){showLinkDeleteImpact(impact,true);return;}
-  platformEdit.draft.linkSlots=platformEdit.draft.linkSlots.filter(s=>s.id!==slot.id);
+  const slots=platformEdit.draft.linkSlots,index=slots.indexOf(slot);
+  slots.splice(index,1);
   if(platformEdit.base.linkSlots.some(s=>s.id===slot.id)){
     platformEdit.draft.deletedLinkSlots.push(slot.id);
     platformEdit.removals.set(slot.id,impact);
   }
   closeLinkDeleteConfirmation();
-  setLinkDeleteMode(false);
-  (platformEdit.draft.linkSlots.map(s=>s.id).length?linkDeleteUI.remove:linkDeleteUI.add).focus({preventScroll:true});
+  renderLinkSettings();
+  const next=slots[index]||slots[index-1];
+  (linkSettingsRows.querySelector(`[data-link-slot="${next?.id}"] .link-setting-delete`)||linkAddSlot).focus({preventScroll:true});
 });
 function makeLinkTextColorButton(slot){
   const button=document.createElement("button");
@@ -10627,26 +10631,26 @@ const linkSettingsRows=document.getElementById("linkSettingsRows");
 function renderLinkSettings(){
   const host=linkSettingsRows;if(!platformEdit)return;
   const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
-  if(!host.dataset.bound){host.dataset.bound="1";host.addEventListener("focusout",()=>requestAnimationFrame(renderLinkSettings));}
-  // Keep the focused editor and its unsaved text intact when background preferences arrive.
-  const active=document.activeElement,order=platformEdit.draft.linkSlots.map(s=>s.id),valid=new Set(order);
+  const slots=platformEdit.draft.linkSlots,valid=new Set(slots.map(slot=>slot.id));
   for(const row of host.querySelectorAll("[data-link-slot]"))if(!valid.has(Number(row.dataset.linkSlot)))row.remove();
-  linkDeleteUI.remove.disabled=!order.length;
-  if(!linkDeleteUI.picker.hidden)renderLinkDeleteChoices();
   if(pendingLinkDelete&&!valid.has(pendingLinkDelete.id))closeLinkDeleteConfirmation();
-  if(!order.length&&!linkDeleteUI.picker.hidden){setLinkDeleteMode(false);return;}
-  order.forEach((slot,index)=>{
+  slots.forEach(({id:slot,name:label,color:background,ink},index)=>{
     let row=host.querySelector(`[data-link-slot="${slot}"]`);
     if(!row){
       row=make("div","link-setting-row");row.dataset.linkSlot=slot;
-      const handle=make("button","link-drag"),position=make("span","link-position"),name=make("input","link-setting-name"),color=make("button","link-setting-color");
+      const handle=make("button","link-drag"),position=make("span","link-position"),name=make("span","link-setting-name"),color=make("button","link-setting-color");
       handle.type="button";handle.innerHTML=SORT_HANDLE_ICON;handle.title="拖曳排序";
       handle.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
       handle.addEventListener("touchmove",e=>{if(linkDrag?.row.contains(handle) && e.cancelable)e.preventDefault();},{passive:false});
-      name.maxLength=20;
-      name.addEventListener("change",()=>{const config=draftSlot(slot);if(!config)return;const value=name.value.trim();if(!value){name.value=config.name;toast("請填寫連結名稱");return;}config.name=value;renderLinkSettings();});
       color.type="button";color.dataset.linkColorSlot=String(slot);color.setAttribute("aria-haspopup","dialog");color.setAttribute("aria-expanded","false");color.addEventListener("click",()=>openPalette(color));
-      row.append(handle,position,name,color,makeLinkTextColorButton(slot));
+      const rename=make("button","category-rename link-setting-rename","重新命名");
+      rename.type="button";rename.setAttribute("aria-haspopup","dialog");rename.setAttribute("aria-controls","linkRenameDialog");
+      rename.addEventListener("click",()=>openLinkRename(slot));
+      const del=make("button","link-action link-setting-delete");
+      del.type="button";del.setAttribute("aria-haspopup","dialog");del.setAttribute("aria-controls","linkDeleteDialog");
+      del.innerHTML=ICON_TRASH;del.firstElementChild.setAttribute("aria-hidden","true");
+      del.addEventListener("click",()=>openLinkDelete(slot));
+      row.append(handle,position,name,color,makeLinkTextColorButton(slot),rename,del);
     }
     if(host.children[index]!==row){
       const next=host.children[index]||null;
@@ -10655,16 +10659,18 @@ function renderLinkSettings(){
     }
     const name=row.querySelector(".link-setting-name"),color=row.querySelector(".link-setting-color");
     row.querySelector(".link-position").textContent=String(index+1);
-    if(active!==name)name.value=draftSlot(slot).name;
-    color.dataset.color=draftSlot(slot).color;color.style.setProperty("--selected-color",color.dataset.color);
-    const textColor=row.querySelector(".link-text-color"),textMode=draftSlot(slot).ink;
-    showInkValue(textColor,textMode);
+    name.textContent=label;name.title=label;
+    color.dataset.color=background;color.style.setProperty("--selected-color",background);
+    const textColor=row.querySelector(".link-text-color");
+    showInkValue(textColor,ink);
     textColor.setAttribute("aria-label",`順序 ${index+1} 連結文字顏色`);
-    color.style.setProperty("--selected-ink",linkTextInk(textMode,color.dataset.color));
-    name.setAttribute("aria-label",`順序 ${index+1} 預設連結名稱`);color.setAttribute("aria-label",`順序 ${index+1} 連結顏色`);
+    color.style.setProperty("--selected-ink",linkTextInk(ink,background));
+    color.setAttribute("aria-label",`順序 ${index+1} 連結顏色`);
+    row.querySelector(".link-setting-rename").setAttribute("aria-label",`重新命名第 ${index+1} 項「${label}」`);
+    row.querySelector(".link-setting-delete").setAttribute("aria-label",`刪除第 ${index+1} 項「${label}」`);
     const handle=row.querySelector(".link-drag");
-    handle.disabled=order.length<2;
-    handle.setAttribute("aria-label",`${draftSlot(slot).name}，第 ${index+1} 項，拖曳排序`);
+    handle.disabled=slots.length<2;
+    handle.setAttribute("aria-label",`${label}，第 ${index+1} 項，拖曳排序`);
   });
   let renamed=host.querySelector(".link-renamed-row");
   if(!renamed){renamed=make("div","link-setting-row link-renamed-row");const color=make("button","link-setting-color");color.type="button";color.dataset.linkColorSlot="renamed";color.setAttribute("aria-label","單獨改名連結的共同顏色");color.setAttribute("aria-haspopup","dialog");color.setAttribute("aria-expanded","false");color.onclick=()=>openPalette(color);const textColor=makeLinkTextColorButton("renamed");textColor.setAttribute("aria-label","單獨改名連結的文字顏色");renamed.append(make("span","","單獨改名顏色"),color,textColor);host.append(renamed);}
