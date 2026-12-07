@@ -1996,7 +1996,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <div class="search-help-pop" id="searchHelpPop" role="region" aria-label="搜尋說明" hidden>
           <p>輸入部分文字即可搜尋；多個條件用 /（半形或全形都可） 隔開，而且必須全部符合。</p>
           <p class="search-help-fields"><strong>會搜尋：</strong><span>案名、地址、類別、格局、樓層、售價、承辦、門市、備註三欄的內容與標題。</span></p>
-          <p class="search-help-fields"><strong>不搜尋：</strong><span>電話、到期日、連結欄名稱、網址。</span></p>
+          <p class="search-help-fields"><strong>不搜尋：</strong><span>電話、到期日、連結欄的名稱與網址、備註三欄內的網址。</span></p>
         </div>
         <!-- search-help:end -->
         <button class="add-obj" id="fab">＋ 新增物件</button>
@@ -3144,7 +3144,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07A";
+const APP_VERSION = "2026.12.07B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
