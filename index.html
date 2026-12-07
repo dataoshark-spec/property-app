@@ -3170,7 +3170,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07F";
+const APP_VERSION = "2026.12.07G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7822,7 +7822,7 @@ function alignCardSelections(){
       range.selectNodeContents(price);
       const text=range.getBoundingClientRect();
       if(text.height)anchor=text;
-    }else if(title.textContent.trim()){
+    }else if(!card.classList.contains("compact-card") && title.textContent.trim()){
       const textNodes=document.createTreeWalker(title,NodeFilter.SHOW_TEXT);
       for(let node=textNodes.nextNode();node;node=textNodes.nextNode()){
         if(!node.textContent.trim())continue;
