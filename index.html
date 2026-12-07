@@ -521,7 +521,9 @@
   .controls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px 0;}
   .sortsel .cselect-btn{width:auto;gap:6px;padding:9px 12px;font-size:.85rem;font-weight:600;border-radius:11px;background:var(--card);}
   .sortsel .sort-ic{flex:none;font-size:.95rem;color:var(--accent);font-weight:700;line-height:1;}
-  .sortsel .cselect-txt{flex:none;}
+  .sortsel .cselect-txt{display:flex;flex:none;overflow:visible;}
+  .sortsel .sort-direction{white-space:pre;}
+  .sortsel.is-short .sort-direction{position:absolute;visibility:hidden;}
   .sortsel .cselect-menu{left:0;right:auto;min-width:168px;}
 
   .tabs-row{display:flex;align-items:center;gap:8px;padding:12px 18px 0;}
@@ -1965,15 +1967,13 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 .needexp .history-highlight{outline:2px solid #58a58c;outline-offset:-2px}
 @media(max-width:819px){
   #app #list .controls{display:flex;flex-wrap:nowrap;gap:6px}
-  #list .controls .sortsel{min-width:0}
-  #sortBtn{max-width:100%}
-  #sortTxt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .history-controls{margin:0;gap:6px}
   .history-tools button{width:36px;min-height:38px;padding:0}
   .history-tools button span{display:none}
   .controls>.ctrl-right{flex:none;margin-left:auto;gap:5px}
   .history-feedback{bottom:8px}
 }
+#app #list .controls.sort-controls-wrap{flex-wrap:wrap}
 @media(max-width:380px){
   #app #list .controls{padding-inline:8px;gap:4px}
   #sortBtn{gap:3px;padding-inline:6px}
@@ -2053,10 +2053,10 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
       <div class="controls">
         <div class="cselect sortsel" id="sortSel">
-          <button type="button" class="cselect-btn" id="sortBtn" aria-haspopup="listbox" aria-expanded="false">
-            <span class="sort-ic">⇅</span>
-            <span class="cselect-txt" id="sortTxt">到期 遠→近</span>
-            <span class="cselect-chev">▾</span>
+          <button type="button" class="cselect-btn" id="sortBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="排序 到期 遠→近">
+            <span class="sort-ic" aria-hidden="true">⇅</span>
+            <span class="cselect-txt" id="sortTxt"><span>到期</span><span class="sort-direction"> 遠→近</span></span>
+            <span class="cselect-chev" aria-hidden="true">▾</span>
           </button>
           <div class="cselect-menu" id="sortMenu" role="listbox"></div>
         </div>
@@ -3201,7 +3201,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08D";
+const APP_VERSION = "2026.12.08E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6936,6 +6936,28 @@ const sortSel = document.getElementById("sortSel");
 const sortBtn = document.getElementById("sortBtn");
 const sortTxt = document.getElementById("sortTxt");
 const sortMenu = document.getElementById("sortMenu");
+const [sortName, sortDirection] = sortTxt.children;
+const sortControlRow = sortSel.parentElement;
+function fitSortLabel(){
+  if (!sortControlRow.clientWidth) return;
+  const width = node => parseFloat(getComputedStyle(node).width);
+  const rowStyle = getComputedStyle(sortControlRow);
+  const buttonStyle = getComputedStyle(sortBtn);
+  const siblings = Array.from(sortControlRow.children).filter(node => node !== sortSel && node.offsetWidth);
+  const available = sortControlRow.clientWidth - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight)
+    - siblings.reduce((used, node) => used + width(node), 0) - siblings.length * parseFloat(rowStyle.columnGap);
+  const shortWidth = [buttonStyle.paddingLeft, buttonStyle.paddingRight, buttonStyle.borderLeftWidth,
+    buttonStyle.borderRightWidth].reduce((used, dim) => used + parseFloat(dim), 0) + 2 * parseFloat(buttonStyle.columnGap)
+    + width(sortBtn.firstElementChild) + width(sortName) + width(sortBtn.lastElementChild);
+  sortSel.classList.toggle("is-short", available < shortWidth + width(sortDirection) + 1);
+  sortControlRow.classList.toggle("sort-controls-wrap", available < shortWidth + 1);
+}
+document.addEventListener("DOMContentLoaded", () => {
+  const resize = new ResizeObserver(fitSortLabel);
+  [sortControlRow, sortName, sortDirection, ...Array.from(sortControlRow.children).filter(node => node !== sortSel)]
+    .forEach(node => resize.observe(node));
+  fitSortLabel();
+});
 function renderSortOptions(){
   sortMenu.innerHTML = SORTS.map(s => `
     <button type="button" class="cselect-opt" data-key="${s.key}" role="option">
@@ -6945,7 +6967,12 @@ function renderSortOptions(){
   reflectSortChoice();
 }
 function reflectSortChoice(){
-  sortTxt.textContent = SORTS.find(s => s.key === currentSort).label;
+  const {label} = SORTS.find(s => s.key === currentSort);
+  const space = label.indexOf(" ");
+  sortName.textContent = label.slice(0, space);
+  sortDirection.textContent = label.slice(space);
+  sortBtn.setAttribute("aria-label", "排序 " + label);
+  fitSortLabel();
   sortMenu.querySelectorAll(".cselect-opt").forEach(o=>{
     const selected=o.dataset.key===currentSort;
     o.classList.toggle("sel",selected);
