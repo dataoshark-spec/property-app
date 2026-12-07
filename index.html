@@ -2055,7 +2055,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <div class="cselect sortsel" id="sortSel">
           <button type="button" class="cselect-btn" id="sortBtn" aria-haspopup="listbox" aria-expanded="false">
             <span class="sort-ic">⇅</span>
-            <span class="cselect-txt" id="sortTxt">到期日 遠→近</span>
+            <span class="cselect-txt" id="sortTxt">到期 遠→近</span>
             <span class="cselect-chev">▾</span>
           </button>
           <div class="cselect-menu" id="sortMenu" role="listbox"></div>
@@ -3201,7 +3201,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08B";
+const APP_VERSION = "2026.12.08C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3714,10 +3714,10 @@ let needOrderBusy=false;
 let closeNeedOrderUI=()=>{};
 let openNeedId = null;  // 目前展開「備註」的列 id(同上,trowHTML 讀它決定 exp-open,必須前置宣告避免 TDZ)
 const SORTS = [
-  {key:"price_desc", label:"售價額 高→低"},
-  {key:"price_asc",  label:"售價額 低→高"},
-  {key:"due_asc",    label:"到期日 近→遠"},
-  {key:"due_desc",   label:"到期日 遠→近"},
+  {key:"price_desc", label:"售價 高→低"},
+  {key:"price_asc",  label:"售價 低→高"},
+  {key:"due_asc",    label:"到期 近→遠"},
+  {key:"due_desc",   label:"到期 遠→近"},
 ];
 function loadSort(){ if (storageOK){ try { return normalizeSort(localStorage.getItem("property_app_sort_v1")); } catch (e) {} } return DEFAULT_SORT; }
 function saveSort(){ if (storageOK){ try { localStorage.setItem("property_app_sort_v1", currentSort); } catch (e) {} } }
