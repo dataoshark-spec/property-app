@@ -346,7 +346,14 @@
   .s-btn{font-family:inherit;font-size:.92rem;font-weight:700;cursor:pointer;text-align:left;
     background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:14px 16px;
     transition:background .15s ease,border-color .15s ease;}
-  .set-actions > a.s-btn{text-decoration:none;}
+  .windows-file-download{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:16px 18px;text-decoration:none;color:var(--ink);white-space:nowrap;}
+  .windows-file-download .set-card-title{margin:0;flex-wrap:nowrap;}
+  .windows-file-download-label{font-size:.92rem;font-weight:700;}
+  .windows-file-download:focus-visible{outline:2px solid var(--accent-deep);outline-offset:2px;}
+  @media (hover:hover){
+    .windows-file-download:hover{background:var(--surface-2);border-color:var(--border-2);}
+  }
   .s-btn-danger{color:var(--danger);}
   .s-btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;text-align:center;}
   /* Google 檔案選擇器開啟時:鎖住背景捲動、並把後方蓋成不透明白底,避免看到雜亂內容 */
@@ -2136,11 +2143,11 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         </div>
       </div>
 
-      <div class="set-card" id="windowsFileSettings" hidden>
-        <div class="set-card-title">Windows 開檔工具</div>
-        <div class="set-actions">
-          <a class="s-btn" id="windowsFileDownload" href="windows-file-opener.zip" download="Windows開檔工具-社區總覽／物件總覽共用版.zip">下載共用版</a>
-        </div>
+      <div id="windowsFileSettings" hidden>
+        <a class="set-card windows-file-download" id="windowsFileDownload" href="windows-file-opener.zip" download="Windows開檔工具-社區總覽／物件總覽共用版.zip">
+          <span class="set-card-title">Windows 開檔工具</span>
+          <span class="windows-file-download-label">點擊下載</span>
+        </a>
       </div>
 
       <div class="ver-line" id="verLine"></div>
@@ -3194,7 +3201,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07P";
+const APP_VERSION = "2026.12.08A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
