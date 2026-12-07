@@ -518,7 +518,8 @@
   .density button{font-family:inherit;font-size:.8rem;font-weight:700;color:var(--ink-soft);background:none;border:none;
     border-radius:8px;height:31px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease;}
   .density button.active{background:var(--ink);color:#fff;}
-  .controls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px 0;}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px 0;}
+  .controls>.sortsel{flex:none;}
   .sortsel .cselect-btn{width:auto;gap:6px;padding:9px 12px;font-size:.85rem;font-weight:600;border-radius:11px;background:var(--card);}
   .sortsel .cselect-txt{display:flex;align-items:baseline;flex:none;gap:6px;overflow:visible;}
   .sortsel .sort-main{font-size:1.125rem;line-height:1.2;font-weight:700;color:var(--ink);}
@@ -528,7 +529,6 @@
     .sortsel .sort-main{font-size:1rem;}
     .sortsel .sort-direction{font-size:.6875rem;}
   }
-  .sortsel.is-short .sort-direction{position:absolute;visibility:hidden;}
   .sortsel .cselect-menu{left:0;right:auto;min-width:168px;}
 
   .tabs-row{display:flex;align-items:center;gap:8px;padding:12px 18px 0;}
@@ -993,7 +993,6 @@
   .link-filter-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;flex:none;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink-soft);font:inherit;font-size:.79rem;cursor:pointer;}
   .link-filter-trigger.on{color:var(--accent-deep);border-color:var(--accent);background:var(--accent-tint);}
   #app.table-mode .link-filter-trigger{display:none;}
-  #app:not(.table-mode) .controls{flex-wrap:wrap;}
   #app:not(.table-mode) .controls .ctrl-right{margin-left:auto;}
   #linkFilterBg{z-index:60;padding:16px;}
   .link-filter-panel{max-width:350px;}
@@ -1971,17 +1970,16 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 .card.history-highlight{outline:2px solid #58a58c;outline-offset:-2px}
 .needexp .history-highlight{outline:2px solid #58a58c;outline-offset:-2px}
 @media(max-width:819px){
-  #app #list .controls{display:flex;flex-wrap:nowrap;gap:6px}
+  #app #list .controls{gap:6px}
   .history-controls{margin:0;gap:6px}
   .history-tools button{width:36px;min-height:38px;padding:0}
   .history-tools button span{display:none}
   .controls>.ctrl-right{flex:none;margin-left:auto;gap:5px}
   .history-feedback{bottom:8px}
 }
-#app #list .controls.sort-controls-wrap{flex-wrap:wrap}
 @media(max-width:380px){
   #app #list .controls{padding-inline:8px;gap:4px}
-  #sortBtn{gap:3px;padding-inline:6px}
+  #sortBtn{gap:2px;padding-inline:4px}
 }
 
 [data-theme="dark"] tr.history-highlight>td{background-color:#264337!important}
@@ -3205,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08G";
+const APP_VERSION = "2026.12.08H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6941,32 +6939,6 @@ const sortBtn = document.getElementById("sortBtn");
 const sortTxt = document.getElementById("sortTxt");
 const sortMenu = document.getElementById("sortMenu");
 const [sortName, sortDirection] = sortTxt.children;
-const sortControlRow = sortSel.parentElement;
-function fitSortLabel(){
-  if (!sortControlRow.clientWidth) return;
-  const width = node => parseFloat(getComputedStyle(node).width);
-  const rowStyle = getComputedStyle(sortControlRow);
-  const buttonStyle = getComputedStyle(sortBtn);
-  const siblings = Array.from(sortControlRow.children).filter(node => node !== sortSel && node.offsetWidth);
-  const rowWidth = sortControlRow.clientWidth - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight);
-  const gap = parseFloat(rowStyle.columnGap);
-  const available = rowWidth - siblings.reduce((used, node) => used + width(node) + gap, 0);
-  const shortWidth = [buttonStyle.paddingLeft, buttonStyle.paddingRight, buttonStyle.borderLeftWidth,
-    buttonStyle.borderRightWidth].reduce((used, dim) => used + parseFloat(dim), 0) + parseFloat(buttonStyle.columnGap)
-    + width(sortName) + width(sortBtn.lastElementChild);
-  const wrap = available < shortWidth + 1;
-  const history = wrap && siblings.find(node => node.classList.contains("history-controls"));
-  const sortSpace = wrap ? rowWidth - (history ? width(history) + gap : 0) : available;
-  const fullWidth = shortWidth + parseFloat(getComputedStyle(sortTxt).columnGap) + width(sortDirection);
-  sortSel.classList.toggle("is-short", sortSpace < fullWidth + 1);
-  sortControlRow.classList.toggle("sort-controls-wrap", wrap);
-}
-document.addEventListener("DOMContentLoaded", () => {
-  const resize = new ResizeObserver(fitSortLabel);
-  [sortControlRow, sortName, sortDirection, ...Array.from(sortControlRow.children).filter(node => node !== sortSel)]
-    .forEach(node => resize.observe(node));
-  fitSortLabel();
-});
 function renderSortOptions(){
   sortMenu.innerHTML = SORTS.map(s => `
     <button type="button" class="cselect-opt" data-key="${s.key}" role="option">
@@ -6981,7 +6953,6 @@ function reflectSortChoice(){
   sortName.textContent = label.slice(0, space);
   sortDirection.textContent = label.slice(space);
   sortBtn.setAttribute("aria-label", "排序 " + label);
-  fitSortLabel();
   sortMenu.querySelectorAll(".cselect-opt").forEach(o=>{
     const selected=o.dataset.key===currentSort;
     o.classList.toggle("sel",selected);
