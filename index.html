@@ -3169,7 +3169,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07C";
+const APP_VERSION = "2026.12.07D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3379,11 +3379,21 @@ function nameSegmentsHTML(name){
   }
   return html || esc(s);
 }
+const cardContentFields = ["name","cat","layout","floor","price","addr","agent","tel","store","note","note2","note3"];
+function emptyCardRecord(d){
+  if(cardContentFields.some(key=>String(d[key]??"").trim()) || dueValue(d))return false;
+  if([1,2,3].some(section=>{
+    const title=String(needTitle(d,section)).trim();
+    return title && title!==needDefTitle(section);
+  }))return false;
+  return !linkSlotIds().some(slot=>linkState(d,slot)!=="empty" || (linkIsRenamed(d,slot) && d["linkName"+slot].trim()));
+}
 function cardHTML(d){
   const sel = selected.has(d.id) ? " selected" : "";
   const ds = dueStatus(d.due);   // 到期狀態:正常/緊湊都用「右側邊條」提醒;左側類別色條已退役(類別以右上灰字呈現)
-  if (density === "compact"){
-    return `<article class="card compact-card${sel}${ds ? " due-"+ds : ""}" data-id="${esc(d.id)}"><svg class="lp-ring" aria-hidden="true"><rect class="lp-track"/><rect class="lp-draw" pathLength="100"/><rect class="lp-tip" pathLength="100"/></svg>
+  const empty=emptyCardRecord(d),hasPrice=String(d.price??"").trim()!=="";
+  if (density === "compact" || empty){
+    return `<article class="card compact-card${sel}${ds ? " due-"+ds : ""}" data-id="${esc(d.id)}"${empty?' aria-label="未填寫的物件"':''}><svg class="lp-ring" aria-hidden="true"><rect class="lp-track"/><rect class="lp-draw" pathLength="100"/><rect class="lp-tip" pathLength="100"/></svg>
     ${selMark(d)}
     <div class="body">
       <div class="card-head">
@@ -3391,8 +3401,8 @@ function cardHTML(d){
         <span class="badge">${esc(d.cat)}</span>
       </div>
       <div class="sub-row">
-        <span class="addr"><span class="cv" data-copy="${esc(d.addr)}">${esc(d.addr)}</span></span>
-        ${d.price ? `<span class="price-tag" data-copy="${esc(d.price)}">${money(d.price)}<small>萬</small></span>` : `<span class="price-tag"></span>`}
+        <span class="addr">${empty?"":`<span class="cv" data-copy="${esc(d.addr)}">${esc(d.addr)}</span>`}</span>
+        ${hasPrice ? `<span class="price-tag" data-copy="${esc(d.price)}">${money(d.price)}<small>萬</small></span>` : `<span class="price-tag"></span>`}
       </div>
     </div>
   </article>`;
@@ -3403,7 +3413,7 @@ function cardHTML(d){
     <div class="body">
       <div class="card-head listing-head">
         <h3 class="name">${nameSegmentsHTML(d.name)}</h3>
-        ${d.price ? `<span class="price-value" data-copy="${esc(d.price)}"><span class="num">${money(d.price)}</span><span class="unit">萬</span></span>` : ""}
+        ${hasPrice ? `<span class="price-value" data-copy="${esc(d.price)}"><span class="num">${money(d.price)}</span><span class="unit">萬</span></span>` : ""}
       </div>
       <div class="addr listing-location"><span class="cv" data-copy="${esc(d.addr)}">${esc(d.addr)}</span></div>
       <div class="links card-platforms">${linkSlotIds().map(slot=>linkChip(d,slot)).join("")}</div>
@@ -6746,7 +6756,7 @@ document.getElementById("backBtn").addEventListener("click", showCover);
 tableWrap.addEventListener("focusin", function(){ if (window.refreshLed) window.refreshLed(); });
 tableWrap.addEventListener("focusout", function(){ setTimeout(function(){ if (window.refreshLed) window.refreshLed(); }, 0); });
 
-// ---- Card density (正常 / 緊湊):不再有獨立按鈕,藏在卡片「正常」模式的長按裡 ----
+// ---- Card density (正常 / 緊湊): 非編輯模式可長按或用滑鼠右鍵切換 ----
 function loadDensity(){ if (storageOK){ try { return localStorage.getItem("property_app_density_v1") || "normal"; } catch (e) {} } return "normal"; }
 function saveDensity(){ if (storageOK){ try { localStorage.setItem("property_app_density_v1", density); } catch (e) {} } }
 let density = loadDensity();
@@ -6759,12 +6769,13 @@ function setDensity(d){
 }
 function toggleDensity(anchorId){
   const next = (density === "compact") ? "normal" : "compact";
-  // 以長按的那張卡片為錨點:記住它切換前在畫面上的位置,切換後捲回同一位置,使用者不用重找
-  const before = anchorId ? cardsEl.querySelector(`[data-id="${anchorId}"]`) : null;
+  // 以操作的卡片為錨點，切換後回到同一位置。
+  const selector=anchorId?`.card[data-id="${CSS.escape(anchorId)}"]`:"";
+  const before = selector ? cardsEl.querySelector(selector) : null;
   const beforeTop = before ? before.getBoundingClientRect().top : null;
   setDensity(next);   // 會重繪卡片(緊湊/正常高度不同)
   if (anchorId && beforeTop != null){
-    const after = cardsEl.querySelector(`[data-id="${anchorId}"]`);
+    const after = cardsEl.querySelector(selector);
     if (after){
       const delta = after.getBoundingClientRect().top - beforeTop;
       if (delta) window.scrollBy(0, delta);
@@ -7789,6 +7800,7 @@ const selCount = document.getElementById("selCount");
 const selDelete = document.getElementById("selDelete");
 const selCancel = document.getElementById("selCancel");
 let pressTimer = null, pressX = 0, pressY = 0, longPressed = false, pressId = null, pressCard = null;
+let lastCardPointerType = "";
 let suppressClick = false; // set by swipe-back to swallow the trailing ghost click
 const isLink = t => t.closest("a, .chip, .more-links, .tel");
 
@@ -7837,6 +7849,8 @@ function endPress(){
 cardsEl.addEventListener("pointerdown", e => {
   const card = e.target.closest("[data-id]");
   if (!card) return;
+  lastCardPointerType=e.pointerType;
+  if(e.button!==0)return;
   if (!selectMode && isLink(e.target)) return;
   if (e.isPrimary === false){ endPress(); return; }   // 第二根手指(雙指縮放):取消長按,不另起新的
   endPress();                                          // 先清乾淨上一輪(含別張卡沒清到的描邊)
@@ -7926,7 +7940,19 @@ document.addEventListener("pointercancel", _cselDragEnd);
 // 拖曳連選進行中:擋掉瀏覽器的原生捲動手勢,拖曳才不會被中斷(平常的捲動完全不受影響)
 cardsEl.addEventListener("touchmove", e => { if (cselDrag) e.preventDefault(); }, { passive:false });
 cardsEl.addEventListener("pointerleave", endPress);
-cardsEl.addEventListener("contextmenu", e => { if (longPressed) e.preventDefault(); });
+cardsEl.addEventListener("contextmenu", e => {
+  const fromMouse=e.button===2 && !e.sourceCapabilities?.firesTouchEvents &&
+    (e.pointerType || lastCardPointerType)==="mouse";
+  if(!fromMouse){
+    if(longPressed)e.preventDefault();
+    return;
+  }
+  const card=e.target.closest(".card[data-id]");
+  if(!card || viewMode!=="card" || editMode || selectMode || isLink(e.target))return;
+  e.preventDefault();
+  endPress();
+  toggleDensity(card.dataset.id);
+});
 
 // ---- 表格:垃圾桶長按(600ms) → 批次刪除選取模式(與客戶總覽同款) ----
 // 進入後:點任一列切換選取(所有互動元素暫停命中,由 capture 處理器統一接管),
