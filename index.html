@@ -3190,7 +3190,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07L";
+const APP_VERSION = "2026.12.07M";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3499,6 +3499,7 @@ function cardHTML(d){
   const sel = selected.has(d.id) ? " selected" : "";
   const ds = dueStatus(d.due);   // 到期狀態:正常/緊湊都用「右側邊條」提醒;左側類別色條已退役(類別以右上灰字呈現)
   const filled = value => String(value??"").trim()!=="";
+  const title=filled(d.name)?nameSegmentsHTML(d.name):"（未填社區）";
   const hasPrice=filled(d.price);
   if (density === "compact"){
     const empty=emptyCardRecord(d);
@@ -3507,7 +3508,7 @@ function cardHTML(d){
     ${selMark(d)}
     <div class="body">
       <div class="card-head">
-        <h3 class="name">${nameSegmentsHTML(d.name)}</h3>
+        <h3 class="name">${title}</h3>
         ${urlMatch ? `<span class="compact-url-match"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="currentColor"/><path d="m4.4 8.2 2.4 2.4 4.8-5.2" fill="none" stroke="white" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg><span>網址命中</span></span>` : ""}
         <span class="badge">${esc(d.cat)}</span>
       </div>
@@ -3526,7 +3527,7 @@ function cardHTML(d){
     ${selMark(d)}
     <div class="body">
       <div class="card-head listing-head">
-        <h3 class="name">${filled(d.name)?nameSegmentsHTML(d.name):"（未填社區）"}</h3>
+        <h3 class="name">${title}</h3>
         ${hasPrice ? `<span class="price-value" data-copy="${esc(d.price)}"><span class="num">${money(d.price)}</span><span class="unit">萬</span></span>` : cardMissing("售價")}
       </div>
       <div class="addr listing-location">${filled(d.addr)?`<span class="cv" data-copy="${esc(d.addr)}">${esc(d.addr)}</span>`:cardMissing("地址")}</div>
