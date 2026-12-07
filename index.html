@@ -346,6 +346,7 @@
   .s-btn{font-family:inherit;font-size:.92rem;font-weight:700;cursor:pointer;text-align:left;
     background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:14px 16px;
     transition:background .15s ease,border-color .15s ease;}
+  .set-actions > a.s-btn{text-decoration:none;}
   .s-btn-danger{color:var(--danger);}
   .s-btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;text-align:center;}
   /* Google 檔案選擇器開啟時:鎖住背景捲動、並把後方蓋成不透明白底,避免看到雜亂內容 */
@@ -759,8 +760,6 @@
   @media (hover:hover){ .link-toggle:hover{background:var(--accent-tint);} }
   .link-toggle svg{width:14px;height:14px;transition:transform .18s ease;}
   .link-group:not(.collapsed) .link-toggle svg{transform:rotate(180deg);}   /* 展開時箭頭朝上 */
-  .file-helper-link{font-size:12px;color:var(--accent-deep);display:inline-block;margin-top:6px;}
-  .file-helper-link[hidden]{display:none;}
   #cards .property-link[data-property-file]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
   .link-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
   .link-group.collapsed .link-fields{gap:4px;}
@@ -2137,6 +2136,13 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         </div>
       </div>
 
+      <div class="set-card" id="windowsFileSettings" hidden>
+        <div class="set-card-title">Windows 開檔工具</div>
+        <div class="set-actions">
+          <a class="s-btn" id="windowsFileDownload" href="windows-file-opener.zip" download>下載共用版</a>
+        </div>
+      </div>
+
       <div class="ver-line" id="verLine"></div>
     </div>
   </section>
@@ -2181,7 +2187,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
             </button>
           </div>
           <div class="link-fields"></div>
-          <a class="file-helper-link" href="windows-file-opener.zip" download>下載 Windows 開檔工具</a>
           <section class="form-link-options" id="formLinkOptions" aria-label="此物件的連結欄位設定" hidden>
             <label>此物件的連結名稱<input id="formLinkOptionName" maxlength="20" autocomplete="off"></label>
             <label class="link-none-check"><input type="checkbox" id="formLinkOptionNone">這個物件沒有此連結</label>
@@ -2371,7 +2376,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     </div>
   </div>
   <div class="lp-hint" id="lpCaseName"></div>
-  <a class="file-helper-link" id="lpFileHelper" href="windows-file-opener.zip" download hidden>下載 Windows 開檔工具</a>
 </div>
 
 <script id="property-core-source">
@@ -3190,7 +3194,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07M";
+const APP_VERSION = "2026.12.07N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3303,7 +3307,7 @@ async function openPropertyFiles(files){
     if(files.length>1)toast("已交給 Windows 開啟 "+opened+" 個檔案"+(failure?"，"+failure:""));
   }catch(error){
     toast(error instanceof TypeError||error.name==="TimeoutError"
-      ?"無法連接 Windows 開檔工具。請從連結欄下載或更新、啟動工具，並允許瀏覽器連接本機。"
+      ?"無法連接 Windows 開檔工具。請確認工具已啟動，並允許瀏覽器連接本機。下載或更新請到「設定」。"
       :error.message);
   }finally{openingPropertyFile=false;}
 }
@@ -6408,7 +6412,6 @@ function lpRefresh(){
   const none=!!lpTableTarget&&lpNone.checked,empty=none||!lpInput.value.trim();
   lpInput.type=lpTableTarget?"text":"url";
   lpInput.placeholder=lpTableTarget?PROPERTY_LINK_PROMPT:"貼上網址（Ctrl+V）…";
-  document.getElementById("lpFileHelper").hidden=!lpTableTarget;
   lpInput.disabled=none;lpOpenBtn.classList.toggle("disabled",empty);lpOpenBtn.disabled=empty;lpCopyBtn.disabled=empty;
   document.getElementById("lpPaste").disabled=none;document.getElementById("lpClear").disabled=none;
 }
@@ -10687,6 +10690,7 @@ importFile.addEventListener("change", e => {
 document.getElementById("importBtn").addEventListener("click", () => importFile.click());
 // ---- Settings page ----
 const settingsView = document.getElementById("settings");
+document.getElementById("windowsFileSettings").hidden = !supportsWindowsFiles();
 const listGear=document.getElementById("coverGear").cloneNode(true);
 listGear.id="listGear";
 listGear.type="button";
