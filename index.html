@@ -759,6 +759,9 @@
   @media (hover:hover){ .link-toggle:hover{background:var(--accent-tint);} }
   .link-toggle svg{width:14px;height:14px;transition:transform .18s ease;}
   .link-group:not(.collapsed) .link-toggle svg{transform:rotate(180deg);}   /* 展開時箭頭朝上 */
+  .file-helper-link{font-size:12px;color:var(--accent-deep);display:inline-block;margin-top:6px;}
+  .file-helper-link[hidden]{display:none;}
+  #cards .property-link[data-property-file]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
   .link-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
   .link-group.collapsed .link-fields{gap:4px;}
   .link-f{display:grid;grid-template-columns:clamp(70px,22%,104px) minmax(0,1fr);align-items:center;gap:8px;min-width:0;}
@@ -2178,6 +2181,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
             </button>
           </div>
           <div class="link-fields"></div>
+          <a class="file-helper-link" href="windows-file-opener.zip" download>下載 Windows 開檔工具</a>
           <section class="form-link-options" id="formLinkOptions" aria-label="此物件的連結欄位設定" hidden>
             <label>此物件的連結名稱<input id="formLinkOptionName" maxlength="20" autocomplete="off"></label>
             <label class="link-none-check"><input type="checkbox" id="formLinkOptionNone">這個物件沒有此連結</label>
@@ -2367,6 +2371,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     </div>
   </div>
   <div class="lp-hint" id="lpCaseName"></div>
+  <a class="file-helper-link" id="lpFileHelper" href="windows-file-opener.zip" download hidden>下載 Windows 開檔工具</a>
 </div>
 
 <script id="property-core-source">
@@ -3185,7 +3190,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.07K";
+const APP_VERSION = "2026.12.07L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3226,6 +3231,89 @@ function openExtUrl(value){
   if(href)window.open(href,"_blank","noopener");
 }
 const normUrl = u => safeUrl(u);
+const PROPERTY_FILE_SERVICE = "http://127.0.0.1:41783/community-files/";
+const PROPERTY_FILE_MARK = PROPERTY_FILE_SERVICE+"#file=";
+const PROPERTY_FILE_PAIR = "property-windows-opener-v1";
+const PROPERTY_LINK_PROMPT = "輸入網址／檔案路徑";
+function propertyLocalPath(value){
+  let path=String(value??"").trim();
+  if(path.startsWith(PROPERTY_FILE_MARK)){
+    try{path=decodeURIComponent(path.slice(PROPERTY_FILE_MARK.length));}catch{return "";}
+  }
+  if(path.startsWith('"')&&path.endsWith('"'))path=path.slice(1,-1);
+  if(/^file:/i.test(path)){
+    try{
+      const url=new URL(path);
+      if(url.hostname||url.username||url.password||url.port||url.search||url.hash)return "";
+      path=decodeURIComponent(url.pathname).replace(/^\/(?=[a-z]:\/)/i,"");
+    }catch{return "";}
+  }
+  path=path.replaceAll("/","\\");
+  if(!/^[a-z]:\\/i.test(path)||path.length>5000)return "";
+  if(path.slice(3).split("\\").some(part=>!part||/[<>:"|?*\u0000-\u001f]/.test(part)||/[. ]$/.test(part)))return "";
+  return path[0].toUpperCase()+path.slice(1);
+}
+function propertyWebHref(value){
+  const raw=String(value??"").trim();
+  if(raw.startsWith(PROPERTY_FILE_MARK)||/^"?(?:file:|[a-z]:|\\)/i.test(raw))return "";
+  return safeUrl(raw);
+}
+function propertyLinkTarget(value){return propertyLocalPath(value)||propertyWebHref(value);}
+function supportsWindowsFiles(){
+  const ua=navigator.userAgent;
+  if(/Android|iPhone|iPad|iPod/i.test(ua))return false;
+  return /^Win/i.test(navigator.userAgentData?.platform||navigator.platform||"")||/Windows NT/i.test(ua);
+}
+function propertyFileRequest(action,token,body){
+  return fetch(PROPERTY_FILE_SERVICE+action,{method:"POST",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",
+    headers:{"Content-Type":"text/plain;charset=UTF-8","X-Community-Opener":token},body,
+    signal:AbortSignal.timeout(action==="pair"?120000:20000)});
+}
+async function requestPropertyFile(file){
+  let token=localStorage.getItem(PROPERTY_FILE_PAIR);
+  let response=token?await propertyFileRequest("open",token,file):null;
+  if(!response||response.status===401){
+    toast("首次使用，請在 Windows 視窗確認連接。");
+    const pair=await propertyFileRequest("pair","pair","");
+    const body=await pair.text();
+    if(!pair.ok)throw new Error(body||"未能連接 Windows 開檔工具。");
+    if(!/^[A-Za-z0-9+/]{43}=$/.test(body))throw new Error("Windows 開檔工具回應不正確，請檢查工具版本。");
+    token=body;
+    localStorage.setItem(PROPERTY_FILE_PAIR,token);
+    response=await propertyFileRequest("open",token,file);
+  }
+  return {ok:response.ok,message:await response.text()};
+}
+let openingPropertyFile=false;
+async function openPropertyFiles(files){
+  if(!supportsWindowsFiles()){
+    toast("這是 Windows 檔案路徑，請在 Windows 電腦開啟。");
+    return;
+  }
+  if(openingPropertyFile){toast("開檔工具正在使用中，請稍候。");return;}
+  openingPropertyFile=true;
+  try{
+    let opened=0,failure="";
+    for(const file of files){
+      const result=await requestPropertyFile(file);
+      if(files.length===1)toast(result.message||"請檢查 Windows 開檔工具。");
+      if(result.ok)opened++;
+      else if(!failure)failure=result.message;
+    }
+    if(files.length>1)toast("已交給 Windows 開啟 "+opened+" 個檔案"+(failure?"，"+failure:""));
+  }catch(error){
+    toast(error instanceof TypeError||error.name==="TimeoutError"
+      ?"無法連接 Windows 開檔工具。請從連結欄下載或更新、啟動工具，並允許瀏覽器連接本機。"
+      :error.message);
+  }finally{openingPropertyFile=false;}
+}
+function openPropertyTarget(value){
+  const file=propertyLocalPath(value);
+  if(file)return openPropertyFiles([file]);
+  const href=propertyWebHref(value);
+  if(href)openExtUrl(href);
+  else if(String(value??"").trim())toast("請使用有效網址，或輸入含磁碟代號的 Windows 檔案路徑。");
+}
 // 欄位識別碼不隨名稱或順序改變。舊欄位沿用原本儲存的網址名稱。
 const LINK_FIELDS=["url591","urlLeju","urlI","url4"];
 function linkUrlField(slot){return LINK_FIELDS[slot-1]||"url"+slot;}
@@ -3236,7 +3324,7 @@ function linkLookupUrl(value){
   try{return new URL(text).href;}catch{return "";}
 }
 function matchesLinkLookup(d,slot){
-  return !!activeLinkLookup && !linkIsNone(d,slot) && linkLookupUrl(safeUrl(d[linkUrlField(slot)]))===activeLinkLookup;
+  return !!activeLinkLookup && !linkIsNone(d,slot) && linkLookupUrl(propertyWebHref(d[linkUrlField(slot)]))===activeLinkLookup;
 }
 function linkState(d,slot){return linkIsNone(d,slot)?"none":String(d?.[linkUrlField(slot)]??"").trim()?"has":"empty";}
 const LINK_NAMES=["591","樂居","永慶","其他"];
@@ -3269,10 +3357,10 @@ function propertyLinkInk(d,slot){
 }
 function linkStyle(d,slot){const color=linkColor(d,slot);return `--link-color:${color};--link-ink:${propertyLinkInk(d,slot)}`;}
 function linkChip(d,slot){
-  const none=linkIsNone(d,slot),href=none?"":safeUrl(d[linkUrlField(slot)]),label=linkName(d,slot),attrs=`data-slot="${slot}" style="${linkStyle(d,slot)}" title="${esc(label+(none?"：無連結":""))}"`;
+  const none=linkIsNone(d,slot),target=none?"":d[linkUrlField(slot)],file=propertyLocalPath(target),href=file?"#":propertyWebHref(target),label=linkName(d,slot),attrs=`data-slot="${slot}" style="${linkStyle(d,slot)}" title="${esc(label+(none?"：無連結":""))}"`;
   const matched=matchesLinkLookup(d,slot);
   return href
-    ? `<a class="chip on property-link${matched?' url-link-match':''}" ${attrs}${matched?' aria-description="符合查詢網址"':''} href="${esc(href)}" target="_blank" rel="noopener"><span class="link-text">${esc(label)}</span><span class="ext">↗</span></a>`
+    ? `<a class="chip on property-link${matched?' url-link-match':''}" ${attrs}${matched?' aria-description="符合查詢網址"':''} href="${esc(href)}"${file?' data-property-file="'+esc(file)+'" aria-description="在 Windows 開啟本機檔案"':' target="_blank" rel="noopener"'}><span class="link-text">${esc(label)}</span><span class="ext">↗</span></a>`
     : `<span class="chip off property-link${none?' link-none':''}" ${attrs}><span class="link-text">${none?'無':esc(label)}</span></span>`;
 }
 function detailLinkRowsHTML(d,slots){
@@ -4675,7 +4763,7 @@ if (document.fonts){
   if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", refreshDueFonts);
 }
 function tchip(d,slot,tab){
-  const url=d[linkUrlField(slot)]||"",label=linkName(d,slot),none=linkIsNone(d,slot),on=!none&&!!safeUrl(url);
+  const url=d[linkUrlField(slot)]||"",label=linkName(d,slot),none=linkIsNone(d,slot),on=!none&&!!propertyLinkTarget(url);
   const tip=label+(none?"：無連結":on?"："+url:"：尚未加入連結");
   const tabAttr=tab?' role="button" tabindex="0"':on?' role="link" tabindex="0"':"";
   const matched=matchesLinkLookup(d,slot);
@@ -6239,7 +6327,7 @@ function visitPropertyLink(item,slot){
   if(!item||!linkSlotById(slot))return;
   const name=linkName(item,slot),url=String(item[linkUrlField(slot)]||"").trim();
   if(linkIsNone(item,slot))toast(name+" 已標記無連結");
-  else if(url)openExtUrl(normUrl(url));
+  else if(url)openPropertyTarget(url);
   else toast(name+" 尚未設定連結");
 }
 function openMoreLinks(button){
@@ -6317,6 +6405,9 @@ const lpCopyBtn = document.getElementById("lpCopy");
 let lpTableTarget = null, lpNeed = null, lpSession = 0;   // Table links retain the record and slot IDs independently of row layout.
 function lpRefresh(){
   const none=!!lpTableTarget&&lpNone.checked,empty=none||!lpInput.value.trim();
+  lpInput.type=lpTableTarget?"text":"url";
+  lpInput.placeholder=lpTableTarget?PROPERTY_LINK_PROMPT:"貼上網址（Ctrl+V）…";
+  document.getElementById("lpFileHelper").hidden=!lpTableTarget;
   lpInput.disabled=none;lpOpenBtn.classList.toggle("disabled",empty);lpOpenBtn.disabled=empty;lpCopyBtn.disabled=empty;
   document.getElementById("lpPaste").disabled=none;document.getElementById("lpClear").disabled=none;
 }
@@ -6338,11 +6429,14 @@ function openLinkPop(source,slot=Number(source.dataset.slot)){
   lpNoneWrap.hidden=false;lpNone.checked=linkIsNone(item,slot);
   setLinkTitle(label);
   setLinkCaseName(item.name);
-  lpInput.value = item[linkUrlField(slot)]||"";
+  lpTableTarget.originalValue=item[linkUrlField(slot)]||"";
+  lpInput.value=propertyLocalPath(lpTableTarget.originalValue)||lpTableTarget.originalValue;
+  lpTableTarget.initialValue=lpInput.value;
   lpop.classList.add("show");
   if (window.refreshLed) window.refreshLed();
+  lpRefresh();
   positionTableLinkPanel(lpop,anchor);
-  lpRefresh(); if(lpInput.disabled)lpNone.focus();else{lpInput.focus();lpInput.select();}
+  if(lpInput.disabled)lpNone.focus();else{lpInput.focus();lpInput.select();}
   setTimeout(()=>{if(lpop.classList.contains("show"))document.addEventListener("click",lpOutside);},0);
 }
 function lpOutside(e){ if (e.target.closest("#linkpop") || e.target.closest(".tchip") || e.target.closest(".need-link-chip")) return; commitLink(); }
@@ -6371,13 +6465,18 @@ function openLinkPopNeed(chip){
   const r = chip.getBoundingClientRect();
   lpop.classList.add("show");
   if (window.refreshLed) window.refreshLed();
+  lpRefresh();
   const w = lpop.offsetWidth;
   const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;   // clientWidth 不含捲軸;innerWidth 含捲軸會讓面板壓進捲軸底下,看起來跑出視窗外
   let left = Math.min(r.left, vw - w - 12); left = Math.max(12, left);
   let top = r.bottom + 6; if (top + lpop.offsetHeight > vh - 8) top = Math.max(8, r.top - lpop.offsetHeight - 6);
   lpop.style.left = left + "px"; lpop.style.top = top + "px";
-  lpRefresh(); lpInput.focus(); lpInput.select();
+  lpInput.focus(); lpInput.select();
   setTimeout(()=>document.addEventListener("click", lpOutside), 0);
+}
+function propertyTableLinkValue(){
+  if(lpTableTarget && lpInput.value===lpTableTarget.initialValue)return lpTableTarget.originalValue;
+  return propertyLocalPath(lpInput.value)||lpInput.value.trim();
 }
 function commitLink(refreshTable=true){
   if (lpNeed){                                    // 備註欄「連結」標籤:寫回 data-url;清空後完成 = 整顆移除
@@ -6393,7 +6492,7 @@ function commitLink(refreshTable=true){
     closeLinkPop(); return;
   }
   if (!lpTableTarget){ closeLinkPop(); return; }
-  const url = lpInput.value.trim();
+  const url = propertyTableLinkValue();
   const {itemId,slot,initialLabel}=lpTableTarget,it=items.find(d=>d.id===itemId),field=linkUrlField(slot);
   if(!linkSlotById(slot)){closeLinkPop();return;}
   let changed=false;
@@ -6445,7 +6544,7 @@ document.getElementById("lpPaste").addEventListener("click", ()=>{
 });
 function copyWebsiteText(text, fallbackFocus, failed = () => toast("複製失敗，請選取網址後手動複製")){
   if (!text) return;
-  const copied = () => toast("已複製網址");
+  const copied = () => toast(propertyLocalPath(text)?"已複製檔案路徑":"已複製網址");
   const fallback = () => {
     const ok = legacyCopy(text); fallbackFocus?.focus({preventScroll:true});
     if (ok) copied(); else failed();
@@ -6453,8 +6552,15 @@ function copyWebsiteText(text, fallbackFocus, failed = () => toast("複製失敗
   if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(copied).catch(fallback); }
   else fallback();
 }
-lpCopyBtn.addEventListener("click", ()=>copyWebsiteText(lpInput.value.trim(), lpInput));
-lpOpenBtn.addEventListener("click", ()=>{ const u=lpInput.value.trim(); if (u) openExtUrl(normUrl(u)); });
+lpCopyBtn.addEventListener("click", ()=>{
+  const text=lpInput.value.trim();
+  copyWebsiteText(lpTableTarget?(propertyLocalPath(text)||text):text, lpInput);
+});
+lpOpenBtn.addEventListener("click", ()=>{
+  const value=lpInput.value.trim();
+  if(lpTableTarget)openPropertyTarget(value);
+  else if(value)openExtUrl(normUrl(value));
+});
 
 // ---- toggle handlers ----
 document.getElementById("coverVT").addEventListener("click", e=>{
@@ -7127,7 +7233,7 @@ function formLinkRowValues(slot,row,normalizeUrl=false){
   const values=editing?linkNameEditValues(row.names,slot,formLinkOptionName.value,formLinkOptionInitialName):{...row.names};
   const url=row.none?row.retainedUrl:row.url.value;
   values["linkNone"+slot]=editing?formLinkOptionNone.checked:row.none;
-  values[linkUrlField(slot)]=normalizeUrl?(safeUrl(url.trim())||null):url;
+  values[linkUrlField(slot)]=normalizeUrl?(propertyLinkTarget(url)||null):url;
   return values;
 }
 function formLinkValues(normalizeUrl=false){
@@ -7141,9 +7247,9 @@ function paintFormLinkRow(slot,row){
   row.trigger.style.setProperty("--link-color",linkColor(row.names,slot));
   row.trigger.title="設定「"+label+"」連結";
   row.trigger.setAttribute("aria-label",row.trigger.title);
-  row.url.setAttribute("aria-label",label+(row.none?" 無連結":" 網址"));
+  row.url.setAttribute("aria-label",label+(row.none?" 無連結":" 網址／檔案路徑"));
   row.url.disabled=row.none;
-  row.url.placeholder=row.none?"無連結":"輸入網址";
+  row.url.placeholder=row.none?"無連結":PROPERTY_LINK_PROMPT;
 }
 function setFormLinkNone(row,none){
   if(row.none===none)return;
@@ -7194,7 +7300,7 @@ function createFormLinkRow(slot,record){
   trigger.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.83 2.83 0 0 0-4-4l-12 12L4 20z"/></svg>';
   trigger.prepend(label);trigger.addEventListener("click",()=>openFormLinkOptions(slot));
   url.id=({1:"f_591",2:"f_leju",3:"f_i",4:"f_4"})[slot]||"f_url"+slot;
-  url.value=record[linkUrlField(slot)]||"";
+  url.value=propertyLocalPath(record[linkUrlField(slot)])||record[linkUrlField(slot)]||"";
   block.append(trigger,url);
   const names={["linkName"+slot]:record["linkName"+slot]||"",["linkBaseName"+slot]:record["linkBaseName"+slot]||""};
   const row={block,trigger,label,url,names,retainedUrl:"",none:false};
@@ -7574,7 +7680,7 @@ function openDetail(id){
     <div class="dtl-card3">${cell("售價", _price, "dtl-price")}${cell("格局", d.layout)}${cell("樓層", d.floor)}${cell("地址", d.addr, "dtl-addr")}</div>
   </div>`;
   const detailSlots=linkSlotIds();
-  const _hasLink = detailSlots.some(slot=>safeUrl(d[linkUrlField(slot)])||linkIsNone(d,slot));
+  const _hasLink = detailSlots.some(slot=>propertyLinkTarget(d[linkUrlField(slot)])||linkIsNone(d,slot));
   const links = _hasLink ? `<div class="dtl-sec">
     <div class="dtl-h">${IC_LINK}連結</div>
     ${detailLinkRowsHTML(d,detailSlots)}
@@ -7631,7 +7737,7 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
 // 按滿半秒就複製。放開只結束手勢，並攔下同一次按壓的開頁。
 (function(){
   let press = null, suppressClick = null, copyRequest = 0;
-  const linkSelector = ".dtl-links a.property-link[href]";
+  const linkSelector = ".dtl-links a.property-link[href], #cards .card-platforms a[data-property-file]";
   function finishPress(suppress){
     if (!press) return;
     clearTimeout(press.timer);
@@ -7640,29 +7746,30 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
   }
   const moved = (event, start) => Math.hypot(event.clientX-start.x, event.clientY-start.y) > 9 ||
     !start.link.contains(document.elementFromPoint(event.clientX, event.clientY));
-  detailBg.addEventListener("pointerdown", e => {
+  document.addEventListener("pointerdown", e => {
     if (!e.isPrimary){ finishPress(true); return; }
     if (e.button !== 0) return;
     finishPress(false);
     suppressClick = null;
     const link = e.target.closest(linkSelector);
-    if (!link) return;
+    if (!link || (cardsEl.contains(link)&&selectMode)) return;
+    const inDetail=detailBg.contains(link);
     const request = ++copyRequest;
-    const retry = detailBg.querySelector(".dtl-copy-retry");
-    retry.hidden = true;
+    const retry = inDetail?detailBg.querySelector(".dtl-copy-retry"):null;
+    if(retry)retry.hidden = true;
     const {pointerId:id, clientX:x, clientY:y} = e;
     const timer = setTimeout(() => {
       finishPress(true);
-      if (detailBg.classList.contains("open") && link.isConnected && link.contains(document.elementFromPoint(x, y))){
-        const url = link.getAttribute("href");
-        copyWebsiteText(url, link, () => {
+      if ((!inDetail||detailBg.classList.contains("open")) && link.isConnected && link.contains(document.elementFromPoint(x, y))){
+        const url = link.dataset.propertyFile||link.getAttribute("href");
+        copyWebsiteText(url, link, retry?() => {
           if (request !== copyRequest || !link.isConnected || !detailBg.classList.contains("open")) return;
           retry.hidden = false;
           retry.onclick = () => {
             retry.hidden = true;
             copyWebsiteText(url, link);
           };
-        });
+        }:undefined);
       }
     }, 500);
     press = {link, id, x, y, timer};
@@ -7672,14 +7779,14 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
   }, {passive:true});
   window.addEventListener("pointercancel", e => { if (press?.id === e.pointerId) finishPress(true); });
   window.addEventListener("blur", () => finishPress(true));
-  detailBg.addEventListener("scroll", () => finishPress(true), {capture:true,passive:true});
-  detailBg.addEventListener("contextmenu", e => {
+  document.addEventListener("scroll", () => finishPress(true), {capture:true,passive:true});
+  document.addEventListener("contextmenu", e => {
     if (press?.link.contains(e.target) || (e.pointerType === "touch" && suppressClick?.contains(e.target))) e.preventDefault();
   });
   window.addEventListener("pointerup", e => {
     if (press?.id === e.pointerId && e.button === 0) finishPress(moved(e, press));
   });
-  detailBg.addEventListener("click", e => {
+  document.addEventListener("click", e => {
     if (e.detail !== 0 && suppressClick?.contains(e.target)){
       suppressClick = null;
       e.preventDefault();
@@ -7687,6 +7794,15 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
     }
   }, true);
 })();
+document.addEventListener("click",e=>{
+  const link=e.target.closest("a[data-property-file]");
+  if(!link||e.defaultPrevented)return;
+  e.preventDefault();
+  openPropertyTarget(link.dataset.propertyFile);
+});
+document.addEventListener("auxclick",e=>{
+  if(e.target.closest("a[data-property-file]"))e.preventDefault();
+});
 let _dtlDownOnBg = false;
 detailBg.addEventListener("pointerdown", e => { _dtlDownOnBg = (e.target === detailBg); });
 detailBg.addEventListener("click", e => { if (e.target === detailBg && _dtlDownOnBg) closeDetail(); _dtlDownOnBg = false; });
@@ -12759,7 +12875,7 @@ function commitQuickPlatformLink(session){
   if(!target||target.itemId!==session.id)return false;
   const item=getItem(target.itemId),slot=target.slot,field=linkUrlField(slot);
   if(!item||!field||!linkSlotById(slot))return quickLinkProblem('此物件或連結欄位已不存在');
-  const url=lpInput.value.trim(); // Same trimming semantics as original commitLink.
+  const url=propertyTableLinkValue();
   const names=linkNameEditValues(item,slot,lpNameEdit.value,target.initialLabel);
   const changed=(item[field]||'')!==url||linkIsNone(item,slot)!==lpNone.checked||
     Object.entries(names).some(([key,value])=>(item[key]||'')!==value);
@@ -14494,8 +14610,8 @@ function selectedLinkTargets(){
   if(!item)continue;
   for(const slot of linkSlotIds()){
    if(!selection.has(token(id,'link:'+slot))||linkIsNone(item,slot))continue;
-   const href=safeUrl(item[linkUrlField(slot)]);
-   if(href&&URL.canParse(href))targets.push(href);
+   const value=item[linkUrlField(slot)],file=propertyLocalPath(value),href=propertyWebHref(value);
+   if(file||href&&URL.canParse(href))targets.push({file,href});
   }
  }
  return targets;
@@ -14503,14 +14619,18 @@ function selectedLinkTargets(){
 openLinksAction.onclick=()=>{
  const targets=selectedLinkTargets();hideMenu(true);
  let opened=0;
- for(const href of targets){
+ const files=[];
+ for(const {file,href} of targets){
+  if(file){files.push(file);continue;}
   let tab;
   try{
    tab=window.open('about:blank','_blank');
    if(tab){tab.opener=null;tab.location.replace(href);opened++;}
   }catch{tab?.close();}
  }
- if(targets.length)report('已送出 '+opened+' 個開啟要求'+(opened<targets.length?'，'+(targets.length-opened)+' 個未能開啟':''));
+ const websites=targets.length-files.length;
+ if(websites)report('已送出 '+opened+' 個網頁開啟要求'+(opened<websites?'，'+(websites-opened)+' 個未能開啟':''));
+ if(files.length)openPropertyFiles(files);
 };
 function showMenu(x,y){
  if(!on()||!selection.size)return;
@@ -14546,7 +14666,7 @@ function noteField(item){return noteFields.find(f=>item[f]&&noteContent(item,f))
 function cellValue(item,field){
  const slot=slotFor(field);
  if(slot){
-  return {value:linkIsNone(item,slot)?'無連結':String(item[linkUrlField(slot)]??''),extra:{
+  return {value:linkIsNone(item,slot)?'無連結':propertyLocalPath(item[linkUrlField(slot)])||String(item[linkUrlField(slot)]??''),extra:{
    name:String(item['linkName'+slot]||''),base:String(item['linkBaseName'+slot]||'')
   }};
  }
@@ -14628,9 +14748,9 @@ function write(entries,operation,base=visibleState()){
   let value=raw.trim();
   if(slot){
    const none=value==='無連結'||value==='無';
-   const href=safeUrl(value);
-   if(value&&!none&&(!href||!URL.canParse(href)))throw Error('請輸入有效的網址，或輸入「無連結」');
-   item[linkUrlField(slot)]=none?'':value;
+   const file=propertyLocalPath(value),href=propertyWebHref(value);
+   if(value&&!none&&!file&&(!href||!URL.canParse(href)))throw Error('請輸入網址／檔案路徑，或輸入「無連結」');
+   item[linkUrlField(slot)]=none?'':file||value;
    item['linkNone'+slot]=none;
    if(source?.field===field&&typeof source.extra?.name==='string'&&typeof source.extra?.base==='string'){
     item['linkName'+slot]=source.extra.name;
