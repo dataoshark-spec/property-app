@@ -3201,7 +3201,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08C";
+const APP_VERSION = "2026.12.08D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14362,7 +14362,7 @@ gutter.addEventListener('click',e=>{
 (()=>{
 'use strict';
 const table=tableWrap, counter=document.getElementById('listCountSpace');
-const controls=document.querySelector('.ctrl-right');
+const expandFocusButton=document.getElementById('expFocusBtn');
 table.tabIndex=-1;
 const badge=document.createElement('button');
 badge.id='bulkCount';badge.type='button';badge.hidden=true;
@@ -14374,7 +14374,7 @@ counter.append(badge);
 const touch=document.createElement('button'),exitButton=document.createElement('button');
 touch.id='bulkTouch';touch.type='button';touch.textContent='多選';touch.hidden=true;
 exitButton.id='bulkDesktopExit';exitButton.type='button';exitButton.textContent='多選關閉';exitButton.hidden=true;
-controls.append(touch);
+expandFocusButton.before(touch);
 document.querySelector('.history-tools').after(exitButton);
 
 const menu=document.createElement('div');
