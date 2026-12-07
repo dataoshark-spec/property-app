@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08J";
+const APP_VERSION = "2026.12.08K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14295,12 +14295,12 @@ gutter.addEventListener('click',e=>{
 #bulkCount{padding:5px 9px}
 #bulkTouch{position:relative;padding-inline:.7em}
 #bulkTouch[aria-pressed=true] .bulk-touch-label{position:relative;inset-inline-start:-.36em}
-#bulkTouch .bulk-touch-close{display:none;position:absolute;inset-inline-end:.22em;top:50%;transform:translateY(-50%);font:700 .9em/1 system-ui,sans-serif}
+#bulkTouch .bulk-touch-close{display:none;position:absolute;inset-inline-start:calc(50% + .9em);top:50%;transform:translateY(-50%);font:700 .9em/1 system-ui,sans-serif}
 #bulkTouch[aria-pressed=true] .bulk-touch-close{display:block}
 #bulkCount .bulk-actions-label,#bulkCount[hidden],#bulkTouch,#bulkDesktopExit[hidden],#listCountSpace.bulk-counting #listCount{display:none}
 #bulkDesktopExit,#bulkTouch[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 @media(pointer:coarse){
- #bulkTouch:not([hidden]){display:inline-block}
+ #bulkTouch:not([hidden]){display:inline-flex;align-items:center;justify-content:center}
  #bulkDesktopExit:not([hidden]){display:none}
  #bulkCount:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:38px;background:var(--ink);color:var(--card);border-color:var(--ink)}
  #bulkCount .bulk-actions-label{display:inline-flex;align-items:center;font-weight:700;gap:4px}
@@ -14309,7 +14309,7 @@ gutter.addEventListener('click',e=>{
 }
 @media(pointer:coarse) and (max-width:819px){
  .table-mode .controls>.ctrl-right:has(>#bulkTouch:not([hidden])){flex:1 1 min-content;justify-content:flex-end}
- #bulkTouch:not([hidden]){flex:1 0 auto;max-inline-size:calc(3.4em + 8px)}
+ #bulkTouch:not([hidden]){flex:1 0 auto;max-inline-size:calc(3.4em + 16px)}
 }
 /* Match Community Overview's selection colors without changing the property theme. */
 :is(.table-wrap.bulk-on,#tableMoreLinks.bulk-link-picker){
