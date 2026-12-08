@@ -1973,7 +1973,11 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
   .controls>.ctrl-right{flex:none;margin-left:auto;gap:5px}
   .history-feedback{bottom:8px}
 }
+@media(max-width:540px){
+  #app #list .history-tools button{width:32px}
+}
 @media(max-width:380px){
+  #app #list .history-tools button{width:clamp(24px,calc(15vw - 24px),30px)}
   #app #list .controls{padding-inline:8px;gap:4px}
   #sortBtn{gap:2px;padding-inline:4px}
 }
@@ -3199,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08P";
+const APP_VERSION = "2026.12.09A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14286,6 +14290,14 @@ gutter.addEventListener('click',e=>{
 @media(pointer:coarse) and (max-width:819px){
  .table-mode .controls>.ctrl-right:has(>#bulkTouch:not([hidden])){flex:1 1 min-content;justify-content:flex-end}
  #bulkTouch:not([hidden]){flex:1 0 auto;max-inline-size:calc(3.4em + 16px)}
+}
+@media(max-width:450px){
+ #app #list .controls{padding-inline:clamp(6px,calc(14vw - 39px),18px);gap:3px}
+ #app #list #sortBtn{gap:2px;padding-inline:4px}
+ #app #list .controls>.ctrl-right{flex:1 0 0;min-width:0;justify-content:flex-end;gap:2px}
+ #app #list .ctrl-right>:is(#fltClearAll,#expFocusBtn,#viewBtn,#modeBtn){flex:0 1 34px;min-width:26px;padding-inline:0}
+ #app #list .ctrl-right>#bulkTouch:not([hidden]){flex:0 1 auto;min-width:48px;padding-inline:5px}
+ #app #list .ctrl-right>#linkFilterBtn{flex:0 1 auto;min-width:max-content;padding-inline:7px}
 }
 /* Match Community Overview's selection colors without changing the property theme. */
 :is(.table-wrap.bulk-on,#tableMoreLinks.bulk-link-picker){
