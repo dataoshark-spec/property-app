@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09B";
+const APP_VERSION = "2026.12.09C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14295,23 +14295,19 @@ gutter.addEventListener('click',e=>{
  /* Match the shared toolbar spacing, reserving room for five reference actions,
     or six when the clear-filter button is visible. */
  #app #list .controls{
-   flex-wrap:nowrap;
+   flex-wrap:nowrap;justify-content:flex-start;
    padding-inline:clamp(4px,calc(15vw - 44px),18px);
    column-gap:clamp(3px,1vw,4px);
  }
  #app #list .controls>.ctrl-right{
-   flex:0 1 calc(5 * 34px + 4 * 5px - var(--sort-gap-offset,0px));
-   min-width:0;margin-inline-start:0;justify-content:flex-end;
+   flex:0 1 calc(5 * 34px + 4 * 5px);
+   min-width:0;margin-inline-start:auto;justify-content:flex-end;
  }
  #app #list .controls>.ctrl-right:has(>#fltClearAll.on){
-   flex-basis:calc(6 * 34px + 5 * 5px - var(--sort-gap-offset,0px));
+   flex-basis:calc(6 * 34px + 5 * 5px);
  }
  #app #list .ctrl-right>:is(#fltClearAll,#expFocusBtn,#viewBtn,#modeBtn){flex:0 1 34px;min-width:26px}
  #app #list .ctrl-right>#bulkTouch:not([hidden]){flex:1 1 auto;min-width:48px}
-}
-@media(min-width:381px) and (max-width:430px){
- /* Keep the restored 6px chevron gap while matching the reference outer spacing. */
- #app #list .controls{--sort-gap-offset:4px}
 }
 @media(max-width:380px){
  #app #list #sortBtn{
