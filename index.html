@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09C";
+const APP_VERSION = "2026.12.09D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3609,7 +3609,7 @@ function persistLocal(opts){
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
     visiblePreferences=PropertyCore.clone(shown);window._saveBlocked=false;
-    window.queuePropertyRefresh?.();
+    window.queuePropertyRefresh?.(opts.sortPainted ? state : undefined);
     return true;
   }catch(e){
     PropertyCore.showSaveError(e,()=>persistLocal({retry:true}),()=>PropertyCore.download(backupData(),"物件總覽_未儲存資料.json"));
@@ -4378,6 +4378,7 @@ function openColFlt(f,trigger){
   if(f==="due")fltBg.querySelector(".fpanel").focus({preventScroll:true});
 }
 function closeColFlt(){
+  if (!fltBg.classList.contains("open")) return;
   const wasDue = fltField==="due";
   fltBg.classList.remove("open"); fltField=null; unlockOverlay(); applyPendingMergeIfAny();
   if(wasDue)tableWrap.querySelector('.th-flt[data-flt="due"]')?.focus({preventScroll:true});
@@ -4935,7 +4936,7 @@ function reorderList(list){
     else if (parent.moveBefore) parent.moveBefore(node, next);
     else parent.insertBefore(node, next);
   }
-  if (scroller.scrollTop !== top) scroller.scrollTop = top;
+  if (top && scroller.scrollTop !== top) scroller.scrollTop = top;
   if (table){hideNeedHover();observeTableLinks();}
   return true;
 }
@@ -6932,17 +6933,43 @@ function reflectSortChoice(){
     o.setAttribute("aria-selected",String(selected));
   });
 }
+let sortSavePending=false, sortSaveFrame=0, sortSaveTimer=0, sortSaveDeadline=0;
+function flushSortSave(){
+  if(!sortSavePending)return;
+  sortSavePending=false;
+  cancelAnimationFrame(sortSaveFrame);
+  clearTimeout(sortSaveTimer);
+  clearTimeout(sortSaveDeadline);
+  sortSaveFrame=sortSaveTimer=sortSaveDeadline=0;
+  onLocalChange("settings",{sortPainted:true});
+}
+function queueSortSave(){
+  sortSavePending=true;
+  if(document.hidden){flushSortSave();return;}
+  if(sortSaveFrame || sortSaveTimer)return;
+  // Let the closed menu and updated list paint before the full store transaction.
+  sortSaveFrame=requestAnimationFrame(()=>{
+    sortSaveFrame=0;
+    sortSaveTimer=setTimeout(flushSortSave,0);
+  });
+  sortSaveDeadline=setTimeout(flushSortSave,100);
+}
+// Commit before the existing background sync handlers take their snapshot.
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flushSortSave();},true);
+window.addEventListener("pagehide",flushSortSave,true);
 function setSort(key){
-  currentSort = normalizeSort(key);
+  const next=normalizeSort(key);
+  if(next===currentSort)return;
+  currentSort=next;
   reflectSortChoice();
   saveSort();
   applyFilter("sort");
-  onLocalChange("settings");
+  queueSortSave();
 }
 function openSortSel(){ if (typeof closeOtherOverlays === "function") closeOtherOverlays("sort"); sortSel.classList.add("open"); sortBtn.setAttribute("aria-expanded","true"); }
 function closeSortSel(){ sortSel.classList.remove("open"); sortBtn.setAttribute("aria-expanded","false"); }
 sortBtn.addEventListener("click", e => { e.stopPropagation(); sortSel.classList.contains("open") ? closeSortSel() : openSortSel(); });
-sortMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ setSort(o.dataset.key); closeSortSel(); } });
+sortMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ closeSortSel(); setSort(o.dataset.key); } });
 document.addEventListener("click", e => { if (!sortSel.contains(e.target)) closeSortSel(); });
 renderSortOptions();
 
@@ -11822,7 +11849,7 @@ let syncConnected = false, syncEmail = null;
   // expose touch/schedule hooks (called from mutation sites)
   window.touchCats = function(){ window.__catsTs = Date.now(); saveTs("cats", window.__catsTs); };
   window.touchSettings = function(){ window.__settingsTs = Date.now(); saveTs("settings", window.__settingsTs); };
-  window.onLocalChange = function(kind){ if(window._saveBlocked)return; if(kind==="cats")window.touchCats();if(kind==="settings")window.touchSettings(); if(!persistLocal())return; window.scheduleSync(); };
+  window.onLocalChange = function(kind,opts){ if(window._saveBlocked)return; if(kind==="cats")window.touchCats();if(kind==="settings")window.touchSettings(); if(!persistLocal(opts))return; window.scheduleSync(); };
   let pushTimer = null;
   let dirty = false;
   window.scheduleSync = function(){ if(window._saveBlocked || !PropertyCore.ready)return; dirty = true; clearSyncCheck(); if (!syncConnected) return; refreshLed(); clearTimeout(pushTimer); pushTimer = setTimeout(function(){ syncNow(); }, 1500); };
@@ -12177,7 +12204,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     if(cls==="warn"||cls==="offline"){completedCheckContent=null;completedCheckEmail=null;}
     let complete=false;
     try{
-      if(completedCheckContent!==null&&completedCheckEmail===syncEmail&&syncConnected&&navigator.onLine&&!inFlight&&!dirty&&!needReauth&&syncFailCount===0&&!window._saveBlocked&&!window._pendingMerge&&!remoteChangePending&&lastVersion&&!window.isTableBusy({includeCategoryManager:false})&&!document.querySelector?.('.tcell[aria-invalid="true"]')){
+      if(completedCheckContent!==null&&completedCheckEmail===syncEmail&&syncConnected&&navigator.onLine&&!inFlight&&!dirty&&!sortSavePending&&!needReauth&&syncFailCount===0&&!window._saveBlocked&&!window._pendingMerge&&!remoteChangePending&&lastVersion&&!window.isTableBusy({includeCategoryManager:false})&&!document.querySelector?.('.tcell[aria-invalid="true"]')){
         complete=savedSyncContent()===completedCheckContent;
       }
     }catch(_){complete=false;}
@@ -12548,7 +12575,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
 })();
 // Background convergence follows the customer app: receive now, repaint after editing.
 function propertyViewBusy(ignoreSaveError=false){
- return !!(window.isTableBusy?.() || detailBg.classList.contains("open") || (!ignoreSaveError && document.getElementById("dataSafetyPanel")));
+ return !!(sortSavePending || window.isTableBusy?.() || detailBg.classList.contains("open") || (!ignoreSaveError && document.getElementById("dataSafetyPanel")));
 }
 function showFormConflict(message){
  formConflict=true;saveFormDraft();
@@ -12570,7 +12597,19 @@ function paintPropertyState(state){
  let timer=null,pending=false,refreshing=false,lastPaint="";
  const signature=s=>JSON.stringify(PropertyCore.mainFrom(s));
  lastPaint=signature(PropertyCore.local().current);
- function queue(){pending=true;clearTimeout(timer);timer=setTimeout(run,2000);}
+ function withoutSort(main){
+  const {sort,_updatedAt,linkSlotMeta,deletedLinkSlots=[],...settings}=main.settings;
+  return JSON.stringify({...main,settings:{...settings,deletedLinkSlots}});
+ }
+ function queue(sortPainted){
+  // Sorting already painted this preference. Keep the normal readback for any
+  // other data or settings that the transaction may have merged.
+  if(sortPainted?.settings?.sort===currentSort){
+   const next=PropertyCore.mainFrom(sortPainted);
+   if(withoutSort(next)===withoutSort(JSON.parse(lastPaint)))lastPaint=JSON.stringify(next);
+  }
+  pending=true;clearTimeout(timer);timer=setTimeout(run,2000);
+ }
  function run(force=false){
   if(force)pending=true;
   clearTimeout(timer);timer=null;
