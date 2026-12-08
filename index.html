@@ -1175,16 +1175,12 @@
   #app.table-mode .list-header{flex:none;}
   #app.table-mode .table-wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-bottom:12px;}
   #app.table-mode .tbody-wrap{flex:1 1 auto;min-height:0;max-height:none;}
-  /* 表頭層:固定不動、天生填滿到圓角;右側留出捲軸等寬並以同色綠填滿;可左右捲動但隱藏自身捲軸(與表身同步) */
-  .thead-wrap{flex:none;overflow-x:auto;overflow-y:hidden;background:var(--accent-deep);padding-right:var(--sbw,0px);
-    scrollbar-width:none;}
-  .thead-wrap::-webkit-scrollbar{display:none;}
+  .thead-wrap{background:var(--accent-deep);}
   [data-theme="dark"] .thead-wrap{background:#1E3A31;}
-  /* 表身層:垂直+水平捲動都在這裡,捲軸只出現在資料列範圍 */
+  /* 表頭和資料列共用原生的垂直與水平捲動區。 */
   .tbody-wrap{overflow:auto;scrollbar-gutter:stable;max-height:max(220px, calc(100dvh - var(--lh,240px) - 178px));scrollbar-width:thin;scrollbar-color:var(--border-2) transparent;}   /* gutter:捲軸空間常駐,筆數變化時最後一欄不會左右跳(與客戶總覽一致) */
   /* 備註欄選字中:禁水平自動捲,避免與還原 scrollLeft 震盪造成表頭狂晃 */
   .table-wrap.need-sel-hlock .tbody-wrap{overflow-x:hidden;}
-  .table-wrap.need-sel-hlock .thead-wrap{overflow-x:hidden;}
   .tbody-wrap::-webkit-scrollbar{height:12px;width:12px;}
   .tbody-wrap::-webkit-scrollbar-track{background:transparent;}
   .tbody-wrap::-webkit-scrollbar-track:vertical{margin:0 0 12px 0;}     /* 底部避開圓角 */
@@ -3203,7 +3199,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08O";
+const APP_VERSION = "2026.12.08P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3890,8 +3886,6 @@ const observeCardDueAlerts = (() => {
   };
 })();
 const tableWrap = document.getElementById("tableWrap");
-const nativeTableScroll = matchMedia("(pointer:coarse)").matches;
-tableWrap.classList.toggle("native-table-scroll", nativeTableScroll);
 function tableRowActionsBlocked(){return tableWrap.matches(".bulk-on,.tsel-on");}
 function hideTableRowActions(){
   tableWrap.classList.remove("gen-open");
@@ -4988,8 +4982,7 @@ function renderTable(list, reopening, modeSwitch){
       const scroller = tableWrap.querySelector(".tbody-wrap");
       scroller.scrollTop = hiddenTablePosition.top;
       scroller.scrollLeft = hiddenTablePosition.left;
-      tableWrap.querySelector(".thead-wrap").scrollLeft = scroller.scrollLeft;
-      syncTableChrome();
+      queueTableDueFit();
     }
     return;
   }
@@ -5011,9 +5004,9 @@ function renderTable(list, reopening, modeSwitch){
     }
     updateTableModeRows(body.rows,list);
     lastListMarkup=new Map();modeSource.edit=editMode;
-    oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;headWrap.scrollLeft=oldScroll.scrollLeft;
+    oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;
     if(key)renderedTable={key,body};
-    syncTableChrome();queueTableLinkFit();
+    queueTableDueFit();queueTableLinkFit();
     return;
   }
   const rows = list.length ? listMarkup(list,trowHTML)
@@ -5021,16 +5014,14 @@ function renderTable(list, reopening, modeSwitch){
   const cls = editMode ? "" : "ro";
   const header = `<div class="thead-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead></table></div>`;
   const bodyTable = `<table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><tbody>${rows}</tbody></table>`;
-  // 觸控手勢讓表頭與資料共用原生捲動層，慣性期間也不必等 scroll 事件追位置。
-  tableWrap.innerHTML = nativeTableScroll
-    ? `<div class="tbody-wrap"><div class="table-scroll-content">${header}${bodyTable}</div></div>`
-    : `${header}<div class="tbody-wrap">${bodyTable}</div>`;
+  // 兩張表共用欄寬及同一個原生捲動區，表頭固定在捲動區頂端。
+  tableWrap.innerHTML = `<div class="tbody-wrap"><div class="table-scroll-content">${header}${bodyTable}</div></div>`;
   const headWrap = tableWrap.querySelector(".thead-wrap");
   const bodyWrap = tableWrap.querySelector(".tbody-wrap");
   tableWrap.style.display = "";
-  if (bodyWrap){ bodyWrap.scrollTop = sTop; bodyWrap.scrollLeft = sLeft; }
-  if (headWrap) headWrap.scrollLeft = sLeft;
-  if (headWrap && bodyWrap) bindTableScrollSync(headWrap, bodyWrap);
+  bodyWrap.scrollTop = sTop;
+  bodyWrap.scrollLeft = sLeft;
+  observeTableHeader(headWrap, bodyWrap);
   modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode};
   if (key) renderedTable = {body:modeSource.body, key};
   // 重繪後還原展開中的備註列(搜尋/同步/切換造成重繪時,展開狀態不消失)
@@ -5044,16 +5035,8 @@ function renderTable(list, reopening, modeSwitch){
     // 讓備註能縮到「剛好容納欄名」(先前渲染時 flexMinWidth 只拿得到保底值)
     const mw2 = colSumMinWidth() + "px";
     tableWrap.querySelectorAll(".ptable").forEach(t => { if (t.style.minWidth !== mw2) t.style.minWidth = mw2; });
-    syncTableChrome();
+    queueTableDueFit();
   });
-}
-// 量測表身垂直捲軸實際寬度→設 CSS 變數,讓表頭右側留出等寬(對齊欄位、並以同色綠填滿到圓角)。手機懸浮式捲軸為 0,表頭直接滿版
-function syncTableChrome(){
-  const bw = tableWrap.querySelector(".tbody-wrap");
-  if (!bw) return;
-  const sbw = Math.max(0, bw.offsetWidth - bw.clientWidth);
-  tableWrap.style.setProperty("--sbw", sbw + "px");
-  queueTableDueFit();
 }
 // ---- 欄寬:量測欄名最小寬、雙擊自適應、拖曳 ----
 function _measText(text, srcEl, preserveSpaces=false){
@@ -5152,60 +5135,33 @@ window.addEventListener("pointermove", e => {
 function _rzEnd(){ if (!_rz) return; const moved = _rz.moved; _rz.h.classList.remove("dragging"); document.body.classList.remove("col-resizing"); _rz = null; if (moved){ saveColW(); onLocalChange("settings"); } }
 window.addEventListener("pointerup", _rzEnd);
 window.addEventListener("pointercancel", _rzEnd);
-function bindTableScrollSync(headWrap, bodyWrap){
-  if (tableWrap._scrollUnbind){ tableWrap._scrollUnbind(); tableWrap._scrollUnbind = null; }
-  if (nativeTableScroll){
-    function syncHeaderHeight(){
-      if (headWrap.offsetHeight) bodyWrap.style.setProperty("--table-head-height", headWrap.offsetHeight + "px");
-    }
-    syncHeaderHeight();
-    if (window.ResizeObserver){
-      const resize = new ResizeObserver(syncHeaderHeight);
-      resize.observe(headWrap);
-      tableWrap._scrollUnbind = () => resize.disconnect();
-    }
-    return;
+function observeTableHeader(headWrap, bodyWrap){
+  tableWrap._headerResize?.disconnect();
+  function syncHeaderHeight(){
+    if (headWrap.offsetHeight) bodyWrap.style.setProperty("--table-head-height", headWrap.offsetHeight + "px");
   }
-  // scroll 事件會延後送達。記住兩側已處理的位置，避免回寫正在滑動的那一側。
-  const lastLeft = new Map([[bodyWrap, bodyWrap.scrollLeft], [headWrap, headWrap.scrollLeft]]);
-  function follow(source, target){
-    const left = source.scrollLeft;
-    if (left === lastLeft.get(source)) return;
-    lastLeft.set(source, left);
-    if (target.scrollLeft !== left) target.scrollLeft = left;
-    const applied = target.scrollLeft;
-    lastLeft.set(target, applied);
-    // 桌面捲軸可能讓兩側的最右界不同，只在超出共同範圍時校正。
-    if (Math.abs(applied - left) > 1){
-      source.scrollLeft = applied;
-      lastLeft.set(source, source.scrollLeft);
-    }
+  syncHeaderHeight();
+  if (window.ResizeObserver){
+    tableWrap._headerResize = new ResizeObserver(syncHeaderHeight);
+    tableWrap._headerResize.observe(headWrap);
   }
-  const onBody = () => follow(bodyWrap, headWrap);
-  const onHead = () => follow(headWrap, bodyWrap);
-  bodyWrap.addEventListener("scroll", onBody, {passive:true});
-  headWrap.addEventListener("scroll", onHead, {passive:true});
-  tableWrap._scrollUnbind = () => { bodyWrap.removeEventListener("scroll", onBody); headWrap.removeEventListener("scroll", onHead); };
 }
-// 備註欄拖曳選字:關掉表頭/表身水平 overflow(勿用 scrollLeft 對拉,會震盪→標題狂晃)
+// 備註展開後拖曳選字時，暫停水平自動捲動。
 (function(){
-  let lockL = null, bw = null, hw = null;
+  let lockL = null, bw = null;
   function endLock(){
     if (lockL == null) return;
     tableWrap.classList.remove("need-sel-hlock");
     if (bw) bw.scrollLeft = lockL;
-    if (hw) hw.scrollLeft = lockL;
-    lockL = null; bw = null; hw = null;
+    lockL = null; bw = null;
   }
   document.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
     const ed = e.target && e.target.closest && e.target.closest(".nseg-ed, .needexp-ed, .fneed-ed, .ov-need-in");
     if (!ed) return;
     bw = tableWrap.querySelector(".tbody-wrap");
-    hw = tableWrap.querySelector(".thead-wrap");
     if (!bw) return;
     lockL = bw.scrollLeft;
-    if (hw) hw.scrollLeft = lockL;
     tableWrap.classList.add("need-sel-hlock");
   }, true);
   document.addEventListener("pointerup", endLock, true);
@@ -6272,9 +6228,8 @@ function finishTableDuplicate(){
   // 新表格的彈性欄寬在下一幀才定案；此後還原，避免水平位置被暫時較窄的表格夾住。
   requestAnimationFrame(()=>{
     if(viewMode!=="table" || !view || view.key!==tableDuplicateViewKey())return;
-    const body=tableWrap.querySelector(".tbody-wrap"),head=tableWrap.querySelector(".thead-wrap");
+    const body=tableWrap.querySelector(".tbody-wrap");
     if(body){body.scrollTop=view.top;body.scrollLeft=view.left;}
-    if(head)head.scrollLeft=body?body.scrollLeft:view.left;
   });
   setTimeout(()=>{
     tableWrap.querySelector(`tr[data-id="${CSS.escape(id)}"]`)?.classList.remove("duplicate-new");
@@ -6744,8 +6699,6 @@ function openList(cat){
   if (viewMode==="table"){
     const body = tableWrap.querySelector(".tbody-wrap");
     if(body)body.scrollTo(0,0);
-    const head = tableWrap.querySelector(".thead-wrap");
-    if(head)head.scrollLeft=0;
   }
   if(viewMode==="table")fitTableDueDates();
   window.scrollTo(0,0);
@@ -10774,12 +10727,11 @@ function closeSettings(event){
     listView.classList.add("active");
     syncTableMode();
     updateLH();
-    if(viewMode==="table")syncTableChrome();
-    const body=tableWrap.querySelector(".tbody-wrap"),head=tableWrap.querySelector(".thead-wrap");
+    if(viewMode==="table")queueTableDueFit();
+    const body=tableWrap.querySelector(".tbody-wrap");
     if(body){
       body.scrollTop=position.top;
       body.scrollLeft=position.left;
-      if(head)head.scrollLeft=body.scrollLeft;
     }
     document.getElementById("tabs").scrollLeft=position.tabsLeft;
     window.scrollTo(position.windowLeft,position.windowTop);
@@ -11619,7 +11571,7 @@ document.addEventListener("scroll", e => {
   if(!palettePop.contains(e.target))closePalette();
 }, true);
 window.addEventListener("resize", () => {if(!paletteFor?.hasAttribute("data-table-category-color"))closePalette();});
-window.addEventListener("resize", () => { if (viewMode === "table" && listView.classList.contains("active")) syncTableChrome(); });
+window.addEventListener("resize", () => { if (viewMode === "table" && listView.classList.contains("active")) queueTableDueFit(); });
 document.getElementById("catManage").addEventListener("click", openCatManager);
 document.getElementById("catCloseX").addEventListener("click", closeCatManager);
 document.getElementById("catDone").addEventListener("click", closeCatManager);
@@ -13306,8 +13258,8 @@ function handleQuickLinkClick(event){
         if(row)openNeedExp(row,false);
       }
       const restorePosition=()=>{
-        const s=document.querySelector('.tbody-wrap'),h=document.querySelector('.thead-wrap');
-        if(s){s.scrollLeft=pos[0];s.scrollTop=pos[1];if(h)h.scrollLeft=s.scrollLeft;}
+        const s=document.querySelector('.tbody-wrap');
+        if(s){s.scrollLeft=pos[0];s.scrollTop=pos[1];}
         window.scrollTo(pos[2],pos[3]);
       };
       restorePosition();requestAnimationFrame(restorePosition);signal(step,rev);
@@ -13876,16 +13828,14 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
    stays at the left edge during horizontal scrolling. */
 #tableWrap{--mark-width:26px}
 #app.table-mode #tableWrap{overflow:visible}
-#tableWrap>.thead-wrap{border-radius:13px 13px 0 0}
-#tableWrap>.tbody-wrap{display:grid;grid-template-columns:var(--mark-width) minmax(0,1fr);align-content:start;margin-left:calc(-1 * var(--mark-width));border-bottom-right-radius:13px}
-/* Focused rows and editors can stack within the table, below the sticky marker gutter. */
-#tableWrap>.tbody-wrap>.ptable{grid-column:2;grid-row:1;align-self:start;isolation:isolate}
-#tableWrap.native-table-scroll>.tbody-wrap{grid-template-columns:var(--mark-width) minmax(min-content,1fr);border-top-right-radius:13px}
-#tableWrap.native-table-scroll .table-scroll-content{grid-area:1/2;min-width:min-content}
-#tableWrap.native-table-scroll .table-scroll-content>.ptable{isolation:isolate}
-#tableWrap.native-table-scroll .thead-wrap{position:sticky;top:0;z-index:5;overflow:visible;padding-right:0;border-radius:13px 13px 0 0}
+#tableWrap>.tbody-wrap{display:grid;grid-template-columns:var(--mark-width) minmax(min-content,1fr);
+  align-content:start;margin-left:calc(-1 * var(--mark-width));border-radius:0 13px 13px 0}
+#tableWrap .table-scroll-content{grid-area:1/2;min-width:min-content}
+/* Focused rows and editors stack within the table, below the sticky marker gutter. */
+#tableWrap .table-scroll-content>.ptable{isolation:isolate}
+#tableWrap .thead-wrap{position:sticky;top:0;z-index:5;border-radius:13px 13px 0 0}
 /* Hide headers sliding beneath the marker gutter and keep the visible upper corner rounded. */
-#tableWrap.native-table-scroll .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
+#tableWrap .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
   width:calc(var(--mark-width) + 13px);height:var(--table-head-height,32px);z-index:6;pointer-events:none;
   background:linear-gradient(var(--paper),var(--paper)) left / var(--mark-width) 100% no-repeat,
     radial-gradient(circle at bottom right,transparent 12.5px,var(--paper) 13px) right top / 13px 13px no-repeat}
@@ -14265,7 +14215,7 @@ function layout(){
    rows=Array.from(body.querySelectorAll('tr[data-id]'));
  }
  if(recordList!==items){recordList=items;records=new Map(items.map(row=>[row.id,row]))}
- const origin=(nativeTableScroll ? scroll.getBoundingClientRect().top + scroll.clientTop - scroll.scrollTop : body.closest('table').getBoundingClientRect().top);
+ const origin=scroll.getBoundingClientRect().top+scroll.clientTop-scroll.scrollTop;
  const positions=new Map();
  for(const row of rows){
    const box=row.getBoundingClientRect();
