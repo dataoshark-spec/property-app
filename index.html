@@ -3203,7 +3203,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.08M";
+const APP_VERSION = "2026.12.08N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14375,7 +14375,30 @@ gutter.addEventListener('click',e=>{
 #imageExportPreview .ix-tools select:focus-visible:not([data-pointer-focus]){outline:2px solid #46777b;outline-offset:2px}
 @media(forced-colors:active){#imageExportPreview .ix-tools select:focus-visible:not([data-pointer-focus]){outline-color:Highlight}}
 #imageExportPreview .ix-tools select{font:inherit;color:#203940;background:#fff;border:1px solid #bdcfd2;border-radius:7px;padding:6px;min-height:34px;width:auto}
-@media(max-width:540px){#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{padding:8px 12px;gap:8px}#imageExportPreview .ix-head{padding:6px 12px}#imageExportPreview .ix-stage{min-height:0}}.ix-tools{border-top:1px solid #d8e2e3}.ix-title{font:inherit;color:#203940;padding:6px 9px;border:1px solid #bdcfd2;border-radius:7px;width:min(300px,47vw)}.ix-stage{overflow:auto;min-height:60px;background:#e8eeee;padding:12px;max-height:65dvh}.ix-stage .ix-sheet{display:block;width:min(100%,var(--ix-width));height:auto;margin:0 auto;background:white;box-shadow:0 1px 6px #173b3f1a}/* Keep wide lists readable at layout width and enlarge lists that already fit. */
+@media(max-width:540px){
+  #imageExportPreview .ix-head{padding:6px 12px}
+  #imageExportPreview .ix-tools,
+  #imageExportPreview .ix-foot{display:grid;gap:8px;padding:8px 12px;flex:none}
+  #imageExportPreview .ix-tools{grid-template-columns:minmax(0,1fr) auto}
+  #imageExportPreview .ix-title-field,
+  #imageExportPreview .ix-options label{display:grid;grid-template-columns:auto minmax(0,1fr);min-width:0;white-space:nowrap}
+  #imageExportPreview .ix-title,
+  #imageExportPreview .ix-options select{width:100%;min-width:0;min-height:44px}
+  #imageExportPreview .ix-title{font-size:16px}
+  #imageExportPreview .ix-group{white-space:nowrap;font-size:.875rem}
+  #imageExportPreview .ix-group input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+  #imageExportPreview .ix-options{
+    grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;margin:0
+  }
+  #imageExportPreview .ix-options select{font-size:.875rem}
+  #imageExportPreview .ix-stage{min-height:0}
+  #imageExportPreview .ix-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #imageExportPreview .ix-foot .ix-summary{grid-column:1/-1;justify-content:flex-end;gap:4px 8px}
+  #imageExportPreview .ix-summary strong{margin-inline-end:auto}
+  #imageExportPreview .ix-foot button{align-self:stretch;width:100%;min-height:44px;margin:0}
+}
+.ix-tools{border-top:1px solid #d8e2e3}.ix-title{font:inherit;color:#203940;padding:6px 9px;border:1px solid #bdcfd2;border-radius:7px;width:min(300px,47vw)}.ix-stage{overflow:auto;min-height:60px;background:#e8eeee;padding:12px;max-height:65dvh}.ix-stage .ix-sheet{display:block;width:min(100%,var(--ix-width));height:auto;margin:0 auto;background:white;box-shadow:0 1px 6px #173b3f1a}/* Keep wide lists readable at layout width and enlarge lists that already fit. */
 .ix-stage.ix-large .ix-sheet{width:max(var(--ix-width),min(150%,calc(var(--ix-width) * 1.5)));max-width:none}
 #imageExportPreview .ix-summary{
   display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;flex:1 1 0;min-width:0;
@@ -14389,7 +14412,7 @@ gutter.addEventListener('click',e=>{
   #imageExportPreview .ix-summary{flex-basis:100%;column-gap:9px;}
   #imageExportPreview .ix-foot{justify-content:flex-end;}
 }
-#imageExportPreview .ix-download:disabled{opacity:.5;cursor:default}.ix-tools label{display:flex;align-items:center;gap:6px}#imageExportPreview .ix-group input{width:auto} #imageExportPreview{color-scheme:light} #imageExportPreview .ix-title{background:#fff}
+#imageExportPreview .ix-download:disabled{opacity:.5;cursor:default}.ix-tools label{display:flex;align-items:center;gap:6px}.ix-group input{width:auto} #imageExportPreview{color-scheme:light} #imageExportPreview .ix-title{background:#fff}
 #imageExportPreview .ix-options select{border-radius:10px}
 #imageExportPreview #appChoiceList{position:fixed;inset:auto;z-index:1;box-sizing:border-box;margin:0;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink-soft);box-shadow:0 6px 20px #17232c24;overflow:auto;overscroll-behavior:contain;text-align:start}
 #imageExportPreview #appChoiceList [role=option]{display:block;box-sizing:border-box;min-height:34px;padding:8px 10px;border-radius:7px;font:inherit;font-size:13px;line-height:18px;cursor:pointer;overflow-wrap:anywhere}
@@ -14964,7 +14987,19 @@ window.addEventListener('keydown',e=>{
 const exportBtn=document.createElement('button');
 exportBtn.type='button';exportBtn.setAttribute('role','menuitem');exportBtn.textContent='匯出圖片';actions.querySelector('[data-copy-image]').after(exportBtn);
 const dialog=document.createElement('dialog');dialog.id='imageExportPreview';dialog.setAttribute('aria-label','匯出圖片');
-dialog.innerHTML='<div class="ix-head"><strong>匯出圖片</strong><button type="button" class="ix-close" aria-label="關閉">×</button></div><div class="ix-tools"><label>圖片標題 <input class="ix-title" maxlength="80"></label><label class="ix-group"><input type="checkbox"> 依物件類別分組</label><div class="ix-options"><label>字色 <select class="ix-ink"><option value="source">原欄位字色</option><option value="black">全部黑字色</option></select></label><label>版面 <select class="ix-density"><option value="normal">正常</option><option value="compact">緊湊</option></select></label></div></div><div class="ix-stage"><svg class="ix-sheet" xml:space="preserve" role="img" aria-label="匯出圖片預覽"></svg><canvas hidden aria-hidden="true"></canvas></div><div class="ix-foot"><small class="ix-summary" aria-label="選取範圍與圖片尺寸"></small><button type="button" class="ix-zoom btn-ghost">放大檢視</button><button type="button" class="ix-download btn-primary">下載 PNG</button></div>';document.body.append(dialog);
+dialog.innerHTML=`
+ <div class="ix-head"><strong>匯出圖片</strong><button type="button" class="ix-close" aria-label="關閉">×</button></div>
+ <div class="ix-tools">
+  <label class="ix-title-field"><span>標題</span><input class="ix-title" maxlength="80"></label>
+  <label class="ix-group"><input type="checkbox"><span>依類別分組</span></label>
+  <div class="ix-options">
+   <label><span id="ix-ink-label">字色</span><select class="ix-ink" aria-labelledby="ix-ink-label"><option value="source">原欄字色</option><option value="black">全部黑字</option></select></label>
+   <label><span id="ix-density-label">版面</span><select class="ix-density" aria-labelledby="ix-density-label"><option value="normal">正常顯示</option><option value="compact">緊湊顯示</option></select></label>
+  </div>
+ </div>
+ <div class="ix-stage"><svg class="ix-sheet" xml:space="preserve" role="img" aria-label="匯出圖片預覽"></svg><canvas hidden aria-hidden="true"></canvas></div>
+ <div class="ix-foot"><small class="ix-summary" aria-label="選取範圍與圖片尺寸"></small><button type="button" class="ix-zoom btn-ghost">放大檢視</button><button type="button" class="ix-download btn-primary">下載 PNG</button></div>`;
+document.body.append(dialog);
 
 const cv=dialog.querySelector('canvas'),field=dialog.querySelector('.ix-title'),groupBox=dialog.querySelector('[type=checkbox]'),stage=dialog.querySelector('.ix-stage');
 const sheet=dialog.querySelector('.ix-sheet');
