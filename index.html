@@ -1412,7 +1412,10 @@
   .dtl-due-toggle:focus-visible{outline:1px solid var(--accent-deep);outline-offset:2px;}
   #dtlDueFields{margin-block-start:7px;}
   #dtlDueFields[hidden]{display:none;}
-  #dtlDueFields.dtl-due-highlight .dtl-due-heading{color:#FFD45C;}
+  @media(prefers-reduced-motion:no-preference){
+    #dtlDueFields:not([hidden]) .dtl-due-heading{animation:detail-due-pulse 700ms ease-in-out 2;}
+  }
+  @keyframes detail-due-pulse{0%,100%{opacity:1;}50%{opacity:.48;}}
   @media(hover:hover){.dtl-due-toggle:hover .dtl-due-arrow{background:var(--surface-2);}}
   @media(prefers-reduced-motion:reduce){.dtl-due-toggle .dtl-chevron{transition:none;}}
   .dtl-price .dtl-v{white-space:nowrap;}
@@ -3215,7 +3218,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09J";
+const APP_VERSION = "2026.12.09K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7625,7 +7628,6 @@ function closeForm(){
 
 // ===== 物件明細(唯讀,卡片檢視正常模式點卡片開啟) =====
 const detailBg = document.getElementById("detailBg");
-let detailDueHighlightTimer=0;
 function fitDetailFacts(){
   if(!detailBg.classList.contains("open")) return;
   const grid=detailBg.querySelector(".dtl-card3");
@@ -7751,7 +7753,6 @@ function openDetail(id){
 }
 function closeDetail(){
   closeNeedOrderUI();
-  clearTimeout(detailDueHighlightTimer);
   detailBg.classList.remove("open");
   unlockOverlay();
   applyPendingMergeIfAny();
@@ -7852,12 +7853,7 @@ document.getElementById("detailBody").addEventListener("click", e => {
     const fields = document.getElementById(toggle.getAttribute("aria-controls"));
     fields.hidden = !fields.hidden;
     toggle.setAttribute("aria-expanded", String(!fields.hidden));
-    clearTimeout(detailDueHighlightTimer);
-    fields.classList.toggle("dtl-due-highlight",!fields.hidden);
-    if (!fields.hidden){
-      detailDueHighlightTimer=setTimeout(()=>fields.classList.remove("dtl-due-highlight"),1000);
-      alignDetailEmptyLines();
-    }
+    if (!fields.hidden) alignDetailEmptyLines();
     return;
   }
   const cp = e.target.closest(".dtl-copy"); if (cp) copyFieldText(cp);
