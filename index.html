@@ -1241,10 +1241,11 @@
   .ptable .tcell,.ptable .tdue-btn{min-height:calc(var(--table-row-height) - 1px);padding:4.5px 10px;line-height:22px;}
   .tcell{outline:none;cursor:text;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  #tableWrap .tcell[data-store-preview]:not([contenteditable=true])>.store-full{
+  #tableWrap .tcell[data-store-preview]>.store-letter{display:inline-block;width:1em;text-align:center;}
+  #tableWrap .tcell[data-store-preview]>.store-tail{
     position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
   }
-  #tableWrap .tcell[data-store-preview]:not([contenteditable=true])::before{content:attr(data-store-preview) / "";}
+  #tableWrap .tcell[data-store-preview]::after{content:"…" / "";}
   .ptable:not(.ro) .tcell[data-field]{transition:background .04s ease;}
   .ptable:not(.ro) .tcell[data-field]:focus{transition:none;}
   .tcell[data-field="due"],.tcell[data-field="addr"],.tcell[data-field="tel"],.tcell[data-field="store"]{font-size:.77rem;}
@@ -3270,7 +3271,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10R";
+const APP_VERSION = "2026.12.10S";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4919,24 +4920,36 @@ function fitStoreNames(){
   storeMeasure.letterSpacing=css.letterSpacing==="normal"?"0px":css.letterSpacing;
   const measure=text=>storeMeasure.measureText(text).width;
   const ellipsis="…", room=available-measure(ellipsis);
-  let limit=Math.max(0,Math.floor(room/measure("門")));
+  let limit=Math.max(0,Math.floor(room/parseFloat(css.fontSize)));
   const shortened=new Map();
   for(const name of new Set(Array.from(cells,cell=>cell.textContent))){
     if(measure(name)<=available)continue;
     const chars=storeSegments?Array.from(storeSegments.segment(name),part=>part.segment):Array.from(name);
-    while(limit>0 && measure(chars.slice(0,limit).join("")+ellipsis)>available)limit--;
+    limit=Math.min(limit,Math.max(0,chars.length-1));
     shortened.set(name,chars);
   }
   for(const cell of cells){
     const full=cell.textContent,chars=shortened.get(full);
     if(cell.title!==full)cell.title=full;
-    if(!chars){cell.removeAttribute("data-store-preview");continue;}
-    if(!cell.querySelector(".store-full")){
-      const span=document.createElement("span");span.className="store-full";span.textContent=full;
-      cell.replaceChildren(span);
+    if(!chars){
+      if(cell.hasAttribute("data-store-preview")){
+        cell.removeAttribute("data-store-preview");
+        cell.textContent=full;
+      }
+      continue;
     }
-    const shown=chars.slice(0,limit).join("")+ellipsis;
-    if(cell.dataset.storePreview!==shown)cell.dataset.storePreview=shown;
+    const prefix=chars.slice(0,limit),shown=prefix.join("")+ellipsis;
+    if(cell.dataset.storePreview===shown && cell.lastElementChild?.className==="store-tail")continue;
+    const letters=prefix.map(char=>{
+      const span=document.createElement("span");
+      span.className="store-letter";span.textContent=char;
+      return span;
+    });
+    // Keep the suffix in the cell so copy, edit and assistive technology retain the original name.
+    const tail=document.createElement("span");
+    tail.className="store-tail";tail.textContent=chars.slice(limit).join("");
+    cell.replaceChildren(...letters,tail);
+    cell.dataset.storePreview=shown;
   }
 }
 let storeFitPending=false;
