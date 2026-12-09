@@ -1198,6 +1198,16 @@
   .tbody-wrap::-webkit-scrollbar-thumb{background:var(--border-2);border-radius:999px;border:3px solid transparent;background-clip:padding-box;}
   .tbody-wrap::-webkit-scrollbar-thumb:hover{background:var(--ink-soft);}
   .tbody-wrap::-webkit-scrollbar-corner{background:transparent;}
+  @media (min-width:820px){
+    #tableWrap > .tbody-wrap{scrollbar-gutter:auto;}
+    @supports selector(::-webkit-scrollbar-thumb){
+      #tableWrap > .tbody-wrap{scrollbar-width:auto;scrollbar-color:auto;}
+      #tableWrap > .tbody-wrap::-webkit-scrollbar{width:10px;height:10px;}
+      #tableWrap > .tbody-wrap::-webkit-scrollbar-button{display:none;width:0;height:0;}
+      #tableWrap > .tbody-wrap::-webkit-scrollbar-track:horizontal{margin:0 6px 0 calc(var(--mark-width) + 6px);}
+      #tableWrap > .tbody-wrap::-webkit-scrollbar-thumb{border-width:2px;}
+    }
+  }
   .ptable{--table-row-height:32px;border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;font-size:.85rem;}   /* width:100%:表格撐滿容器,備註(彈性欄)吸收剩餘寬度;與客戶總覽一致 */
   .ptable thead th{position:relative;background:var(--accent-deep);color:var(--accent-tint);font-weight:700;font-size:.8rem;
     height:var(--table-row-height);text-align:center;padding:0 4px;white-space:nowrap;border-right:1px solid rgba(255,255,255,.08);}
@@ -3242,7 +3252,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10E";
+const APP_VERSION = "2026.12.10F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
