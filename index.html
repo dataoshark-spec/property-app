@@ -3242,7 +3242,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10D";
+const APP_VERSION = "2026.12.10E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14018,36 +14018,30 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #tableWrap{margin-inline-start:max(28px,1.6vw)}
 /* Keep marks and rows in one native scroll layer. The first grid column
    stays at the left edge during horizontal scrolling. */
-#tableWrap{--mark-width:26px}
+/* Clip the scrolling table and its marker rail separately, leaving the
+   frame's 1px left border exposed along both rounded corners. */
+#tableWrap{--mark-width:26px;--inner-corner:13px;
+  --scroll-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='26' width='100%25' height='100%25' rx='13'/%3E%3C/svg%3E");}
+@media(max-width:819px){
+  #tableWrap{--inner-corner:11px;border-radius:12px;
+    --scroll-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='25' height='100%25'/%3E%3Crect x='26' width='100%25' height='100%25' rx='11'/%3E%3C/svg%3E");}
+}
 #app.table-mode #tableWrap{overflow:visible}
 #tableWrap>.tbody-wrap{display:grid;grid-template-columns:var(--mark-width) minmax(min-content,1fr);
-  align-content:start;margin-left:calc(-1 * var(--mark-width));border-radius:0 13px 13px 0}
-#tableWrap .table-scroll-content{grid-area:1/2;min-width:min-content}
-/* Focused rows and editors stack within the table, below the sticky marker gutter. */
-#tableWrap .table-scroll-content>.ptable{isolation:isolate}
-#tableWrap .thead-wrap{position:sticky;top:0;z-index:5;border-radius:13px 13px 0 0}
-/* Hide headers sliding beneath the marker gutter and keep the visible upper corner rounded. */
-#tableWrap .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
-  width:calc(var(--mark-width) + 13px);height:var(--table-head-height,32px);z-index:6;pointer-events:none;
-  background:linear-gradient(var(--paper),var(--paper)) left / var(--mark-width) 100% no-repeat,
-    radial-gradient(circle at bottom right,transparent 12.5px,var(--paper) 13px) right top / 13px 13px no-repeat}
-#mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
-/* The sticky marker gutter covers the table's left border along the body. */
-#mark-outside{box-shadow:inset -1px 0 var(--line)}
-@media(max-width:819px){
-  #tableWrap{--table-corner:12px;--inner-corner:calc(var(--table-corner) - 1px);border-radius:var(--table-corner);}
-  /* Keep the marker rail scrollable beside the table. Leave the frame's own
-     rounded border exposed between the rail and the clipped table surface. */
-  #tableWrap>.tbody-wrap{
-    border-radius:0 var(--inner-corner) var(--inner-corner) 0;
-    /* Two independent silhouettes: the 25px marker area and the table,
-       which starts at 26px and has 11px inner corners. */
-    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='25' height='100%25'/%3E%3Crect x='26' width='100%25' height='100%25' rx='11'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  }
-  #tableWrap .thead-wrap{border-radius:0;}
-  #tableWrap .tbody-wrap::before{width:var(--mark-width);background:var(--paper);}
-  #mark-outside{box-shadow:none;}
+  align-content:start;margin-left:calc(-1 * var(--mark-width));border-radius:0 var(--inner-corner) var(--inner-corner) 0;
+  mask:var(--scroll-mask) 0 0 / 100% 100% no-repeat;}
+@media(min-width:820px){
+  /* The rail is part of the scrollable content, not the horizontal scrollbar. */
+  #tableWrap>.tbody-wrap{mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='-3' width='28' height='100%25' rx='3' ry='18'/%3E%3C/svg%3E") left top / var(--mark-width) var(--mark-viewport-height,100%) no-repeat,
+    var(--scroll-mask) 0 0 / 100% 100% no-repeat;}
 }
+#tableWrap .table-scroll-content{grid-area:1/2;min-width:min-content}
+#tableWrap .table-scroll-content>.ptable{isolation:isolate}
+#tableWrap .thead-wrap{position:sticky;top:0;z-index:5}
+#tableWrap .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
+  width:var(--mark-width);height:var(--table-head-height,32px);z-index:6;pointer-events:none;background:var(--paper)}
+#mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
 #mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
@@ -14414,6 +14408,10 @@ function layout(){
  frame=0;
  syncMarkInput();
  const scroll=table.querySelector('.tbody-wrap'),body=scroll?.querySelector('tbody');
+ if(scroll && matchMedia('(min-width:820px)').matches){
+   const height=scroll.clientHeight+'px';
+   if(scroll.style.getPropertyValue('--mark-viewport-height')!==height)scroll.style.setProperty('--mark-viewport-height',height);
+ }
  if(!body||shouldHideGutter()||!scroll.clientHeight){gutter.hidden=true;return}
  if(gutter.parentNode!==scroll)scroll.prepend(gutter);
  if(rowBody!==body){
