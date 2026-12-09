@@ -3234,7 +3234,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09T";
+const APP_VERSION = "2026.12.09U";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14465,12 +14465,13 @@ gutter.addEventListener('click',e=>{
 #bulkFillPicker .bulk-values{overflow:auto;overscroll-behavior:contain;min-height:0}
 #bulkFillPicker,#bulkFillPicker .bulk-values{scrollbar-width:none}
 #bulkFillPicker::-webkit-scrollbar,#bulkFillPicker .bulk-values::-webkit-scrollbar{display:none}
-#bulkFillPicker .bulk-scroll-hint{position:absolute;left:50%;transform:translateX(-50%);display:grid;place-items:center;width:24px;height:14px;border-radius:7px;pointer-events:none;background:var(--surface-2);color:var(--ink-soft);box-shadow:0 0 0 1px var(--line)}
-#bulkFillPicker .bulk-scroll-hint::before{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0}
-#bulkFillPicker .bulk-scroll-up{top:1px}
-#bulkFillPicker .bulk-scroll-down{bottom:1px}
-#bulkFillPicker .bulk-scroll-up::before{transform:translateY(1px) rotate(225deg)}
-#bulkFillPicker .bulk-scroll-down::before{transform:translateY(-1px) rotate(45deg)}
+#bulkFillPicker .bulk-scroll-hint{position:absolute;inset-inline:0;height:16px;display:flex;align-items:center;justify-content:center;gap:5px;pointer-events:none;color:var(--ink-soft);background:linear-gradient(var(--hint-direction),var(--card),transparent)}
+#bulkFillPicker .bulk-scroll-hint::before,#bulkFillPicker .bulk-scroll-hint::after{content:"";width:16px;height:1px;background:linear-gradient(to right,transparent,var(--line))}
+#bulkFillPicker .bulk-scroll-hint::after{transform:rotate(180deg)}
+#bulkFillPicker .bulk-scroll-hint i{width:9px;height:6px;background:currentColor;clip-path:polygon(0 18%,12% 0,50% 62%,88% 0,100% 18%,50% 100%)}
+#bulkFillPicker .bulk-scroll-up{top:0;--hint-direction:to bottom}
+#bulkFillPicker .bulk-scroll-down{bottom:0;--hint-direction:to top}
+#bulkFillPicker .bulk-scroll-up i{transform:rotate(180deg)}
 #bulkFillPicker .bulk-value{display:grid;grid-template-columns:12px minmax(0,1fr) 14px;align-items:center;column-gap:7px;min-height:42px;padding:0 9px;overflow-wrap:anywhere;cursor:pointer}
 #bulkFillPicker .bulk-value input{appearance:none;box-sizing:border-box;margin:0;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink-soft);background:transparent}
 #bulkFillPicker .bulk-value input:checked{border:4px solid var(--accent-deep)}
@@ -14600,7 +14601,7 @@ document.body.append(menu);
 const actions=menu.firstElementChild;
 const picker=document.createElement('dialog');
 picker.id='bulkFillPicker';picker.setAttribute('aria-labelledby','bulkFillTitle');
-picker.innerHTML='<form><header><strong id="bulkFillTitle"></strong><button type="button" data-close aria-label="關閉" autofocus>×</button></header><p data-scope></p><div class="bulk-list-frame"><div class="bulk-values" role="radiogroup" aria-labelledby="bulkFillTitle"></div><span class="bulk-scroll-hint bulk-scroll-up" aria-hidden="true" hidden></span><span class="bulk-scroll-hint bulk-scroll-down" aria-hidden="true" hidden></span></div><input class="fo-input" autocomplete="off"><textarea rows="3" hidden aria-label="填入備註"></textarea><div role="alert"></div><footer><button type="button" class="btn-ghost" data-cancel>取消</button><button type="submit" class="btn-primary">套用</button></footer></form>';
+picker.innerHTML='<form><header><strong id="bulkFillTitle"></strong><button type="button" data-close aria-label="關閉" autofocus>×</button></header><p data-scope></p><div class="bulk-list-frame"><div class="bulk-values" role="radiogroup" aria-labelledby="bulkFillTitle"></div><span class="bulk-scroll-hint bulk-scroll-up" aria-hidden="true" hidden><i></i></span><span class="bulk-scroll-hint bulk-scroll-down" aria-hidden="true" hidden><i></i></span></div><input class="fo-input" autocomplete="off"><textarea rows="3" hidden aria-label="填入備註"></textarea><div role="alert"></div><footer><button type="button" class="btn-ghost" data-cancel>取消</button><button type="submit" class="btn-primary">套用</button></footer></form>';
 document.body.append(picker);
 const form=picker.querySelector('form'),input=form.querySelector('.fo-input'),memo=form.querySelector('textarea');
 const choices=form.querySelector('.bulk-values'),apply=form.querySelector('[type=submit]'),error=form.querySelector('[role=alert]');
