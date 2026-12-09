@@ -207,7 +207,7 @@
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
   html,body{height:100%;}
   body{
-    font-family:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+    --ui-font:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-family:var(--ui-font);
     background:var(--paper);
     color:var(--ink);
     -webkit-font-smoothing:antialiased;
@@ -954,7 +954,11 @@
   .table-wrap.search-hint th[data-col] .th-flt.on .th-label{color:inherit;}
   .fpanel{background:var(--card);width:100%;max-width:390px;max-height:80dvh;border-radius:20px;padding:15px 16px 16px;box-shadow:0 18px 50px rgba(22,34,42,.3);display:flex;flex-direction:column;}
   .fpanel-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:1.02rem;color:var(--ink);margin-bottom:8px;}
-  .fpanel-head .fx{display:grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font-family:inherit;font-size:26px;font-weight:500;line-height:1;cursor:pointer;}
+  /* Shared close control for selection, appearance and filter panels. */
+  .fpanel-head .fx, #catCloseX, .category-change-dialog .modal-head .x,
+  #categorySheet header [data-close-category], #catmenu .fo-close, #tableCategoryPalette .fo-palette-close,
+  #bulkFillPicker header [data-close], #columnTextDialog header [data-close],
+  #mark-color-dialog .mark-dialog-head .fo-close, #imageExportPreview .ix-close{display:grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font-family:var(--ui-font);font-size:26px;font-weight:500;line-height:1;cursor:pointer;}
   .fpanel-body{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:1px;padding:2px 0;}
   #fltBg .fpanel:focus{outline:none;}
   .fopt{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:10px;transition:transform .16s ease;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
@@ -1589,8 +1593,6 @@
   #catmenu{width:300px;min-width:0;max-width:calc(100vw - 20px);padding:8px;overflow:auto;color:var(--ink);}
   #catmenu .fo-head{position:sticky;top:-8px;z-index:2;display:flex;align-items:center;
     justify-content:space-between;gap:8px;padding:4px 5px 9px;background:var(--card);font-size:17px;font-weight:700;}
-  #catmenu .fo-close{display:grid;place-items:center;width:40px;height:40px;flex:none;
-    border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui;cursor:pointer;}
   #catmenu .fo-clear{display:grid;place-items:center;width:100%;min-height:36px;margin-bottom:4px;
     border:0;border-radius:8px;background:var(--surface-2);color:var(--ink-soft);font:inherit;cursor:pointer;}
   #catmenu .fo-line{display:flex;align-items:center;gap:5px;min-height:43px;}
@@ -1613,8 +1615,6 @@
   @media(hover:hover){
     #catmenu :is(.fo-close,.fo-clear,.fo-color,.fo-delete,.category-rename):hover{background:var(--surface-2);color:var(--ink);}
   }
-  #tableCategoryPalette .fo-palette-close{display:grid;place-items:center;width:40px;height:40px;flex:none;
-    border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui;cursor:pointer;}
   #tableCategoryPalette .link-palette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
   #tableCategoryPalette .link-palette-head strong{white-space:normal;overflow-wrap:anywhere;}
   #tableCategoryPalette .palette-pop{position:static;width:100%;margin-top:8px;box-shadow:none;}
@@ -1663,7 +1663,6 @@
   #categorySheet[open]{display:flex;flex-direction:column;}
   #categorySheet::backdrop{background:#10192366;}
   #categorySheet header{display:flex;flex:none;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);}
-  #categorySheet header button{width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui;}
   #categorySheet :is(#catmenu,#catSelMenu){display:block;position:static;box-sizing:border-box;min-height:0;width:100%;max-width:none;min-width:0;padding:4px 8px 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;border:0;box-shadow:none;}
   #categorySheet #catmenu{padding:8px;}
   #categorySheet #catmenu .fo-line{min-height:48px;}
@@ -2281,7 +2280,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     <div class="modal">
       <div class="modal-head">
         <h2 id="catManagerTitle">管理類別</h2>
-        <button class="x" id="catCloseX" aria-label="關閉">✕</button>
+        <button class="x" id="catCloseX" aria-label="關閉">×</button>
       </div>
       <div class="cat-add">
         <div class="cat-new-box">
@@ -3262,7 +3261,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10M";
+const APP_VERSION = "2026.12.10N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6191,7 +6190,7 @@ function openCategoryRename(oldKey,onRenamed){
   const dialog=document.createElement("dialog");
   dialog.className="category-change-dialog category-rename-dialog";
   dialog.setAttribute("aria-labelledby","categoryRenameHeading");
-  dialog.innerHTML='<form><header class="modal-head"><div><h3 id="categoryRenameHeading">重新命名類別</h3><p class="category-original"></p></div><button class="x" type="button" aria-label="關閉">✕</button></header><div class="category-change-body"><label for="categoryRenameName">新名稱</label><input id="categoryRenameName" maxlength="80" autocomplete="off" aria-describedby="categoryRenameCount categoryRenameError"><p class="category-error" id="categoryRenameError" role="status"></p><p class="category-impact" id="categoryRenameCount"></p><footer><button class="btn-ghost" type="button">取消</button><button class="btn-primary" type="submit">確認改名</button></footer></div></form>';
+  dialog.innerHTML='<form><header class="modal-head"><div><h3 id="categoryRenameHeading">重新命名類別</h3><p class="category-original"></p></div><button class="x" type="button" aria-label="關閉">×</button></header><div class="category-change-body"><label for="categoryRenameName">新名稱</label><input id="categoryRenameName" maxlength="80" autocomplete="off" aria-describedby="categoryRenameCount categoryRenameError"><p class="category-error" id="categoryRenameError" role="status"></p><p class="category-impact" id="categoryRenameCount"></p><footer><button class="btn-ghost" type="button">取消</button><button class="btn-primary" type="submit">確認改名</button></footer></div></form>';
   document.body.append(dialog);
   const input=dialog.querySelector("input"),save=dialog.querySelector("[type=submit]"),hint=dialog.querySelector(".category-error");
   dialog.querySelector(".category-original").textContent="原名稱　"+oldKey;
@@ -13543,7 +13542,6 @@ function handleQuickLinkClick(event){
 :is(#columnTextDialog,#linkFilterBg) .ink-help-button:focus-visible:not([data-pointer-focus]) svg{outline:2px solid var(--ink-soft);outline-offset:2px;}
 @media(forced-colors:active){:is(#columnTextDialog,#linkFilterBg) .ink-help-button:focus-visible:not([data-pointer-focus]) svg{outline-color:Highlight;}}
 @media(forced-colors:active){#columnTextDialog :is(button,select,input,[tabindex="0"]):focus-visible{outline-color:Highlight;}}
-#columnTextDialog header button{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-soft);border-radius:10px;width:44px;height:44px;flex:none;font-size:26px;line-height:1;font-weight:500;display:grid;place-items:center;cursor:pointer;}
 #columnTextDialog .ct-preview{border:1px solid var(--line);border-radius:10px;overflow:hidden auto;text-align:center;
   margin:14px 0;max-height:min(200px,32dvh);scrollbar-width:thin;}
 #columnTextDialog .ptable{min-width:0;}
@@ -14219,7 +14217,6 @@ html[data-mark-style=rail] #mark-outside .mark-action .mark-star-glyph{display:n
 #mark-color-dialog .mark-shapes .mark-follow{float:right;display:inline-block;padding:2px 7px;font-size:12px;font-weight:400}
 #mark-color-dialog .mark-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
 #mark-color-dialog .mark-dialog-head h3{margin:0}
-#mark-color-dialog .mark-dialog-head .fo-close{width:44px;height:44px;display:grid;place-items:center;font:500 22px/1 system-ui;background:var(--surface-2);color:var(--ink-soft);border:1px solid var(--line);border-radius:10px;cursor:pointer}
 #mark-color-dialog .mark-shape-head{display:flex;justify-content:space-between;align-items:center;margin:2px 0 3px}
 #mark-color-dialog .mark-fill-toggle{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--surface-2)}
 #mark-color-dialog .mark-fill-toggle button{padding:4px 10px;border:0;background:transparent;box-shadow:none;border-radius:6px}
@@ -14692,7 +14689,6 @@ gutter.addEventListener('click',e=>{
 #bulkFillPicker header,#bulkFillPicker footer{display:flex;align-items:center;gap:8px}
 #bulkFillPicker header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
 #bulkFillPicker button{cursor:pointer}
-#bulkFillPicker [data-close]{flex:none;width:36px;height:36px;border:0;border-radius:9px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui}
 #bulkFillPicker [data-scope]{margin:0;font-size:.85rem;color:var(--ink-soft)}
 #bulkFillPicker .bulk-list-frame{position:relative;display:flex;flex-direction:column;min-height:44px}
 #bulkFillPicker .bulk-values{overflow:auto;overscroll-behavior:contain;min-height:0}
@@ -14721,7 +14717,7 @@ gutter.addEventListener('click',e=>{
 #bulkFillPicker button:disabled{opacity:.5;cursor:default}
 @media(pointer:coarse){#bulkMenu button{min-height:40px}}
 
-#imageExportPreview button:where(:not(.btn-primary,.btn-ghost)){color:#233c41;background:#fff;border:1px solid var(--border,#ccd8dc);border-radius:7px;padding:5px 10px;cursor:pointer}#imageExportPreview{padding:0;border:1px solid #ccd9dc;border-radius:16px;width:min(1160px,94vw);max-width:94vw;color:#233c41;background:white;box-shadow:0 18px 80px #0d242e35;font:15px/1.4 "Microsoft JhengHei",sans-serif;margin:auto}#imageExportPreview::backdrop{background:#10282c80}#imageExportPreview[open]{display:flex;flex-direction:column;max-height:92dvh}#imageExportPreview .ix-head,#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}.ix-head strong{font-size:19px}#imageExportPreview .ix-close{margin-left:auto;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border-radius:10px;background:#eff4f4;color:#29464d;font:400 30px/1 Arial,sans-serif}
+#imageExportPreview button:where(:not(.btn-primary,.btn-ghost,.ix-close)){color:#233c41;background:#fff;border:1px solid var(--border,#ccd8dc);border-radius:7px;padding:5px 10px;cursor:pointer}#imageExportPreview{padding:0;border:1px solid #ccd9dc;border-radius:16px;width:min(1160px,94vw);max-width:94vw;color:#233c41;background:white;box-shadow:0 18px 80px #0d242e35;font:15px/1.4 "Microsoft JhengHei",sans-serif;margin:auto}#imageExportPreview::backdrop{background:#10282c80}#imageExportPreview[open]{display:flex;flex-direction:column;max-height:92dvh}#imageExportPreview .ix-head,#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}.ix-head strong{font-size:19px}#imageExportPreview .ix-close{margin-left:auto;}
 #imageExportPreview .ix-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px}
 #imageExportPreview .ix-head strong{grid-column:2;text-align:center}
 #imageExportPreview .ix-group:has(input:disabled){opacity:.5;cursor:default}
@@ -14791,7 +14787,7 @@ gutter.addEventListener('click',e=>{
     color-scheme:dark;color:var(--ink);background:var(--card);border-color:var(--border-2)
   }
   [data-theme="dark"] #imageExportPreview .ix-tools{border-color:var(--line)}
-  [data-theme="dark"] #imageExportPreview :is(.ix-title,.ix-options select,.ix-close){
+  [data-theme="dark"] #imageExportPreview :is(.ix-title,.ix-options select){
     background:var(--surface-2);color:var(--ink);border-color:var(--border-2)
   }
   [data-theme="dark"] #imageExportPreview .ix-close:hover{background:var(--surface-3)}
