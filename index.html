@@ -3218,7 +3218,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09O";
+const APP_VERSION = "2026.12.09P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -15301,7 +15301,8 @@ function snapshot(){
    styles[j]=textStyle(content.querySelector('.tneed-has')||content);
    return value;
   });
-  return {category:record?.cat||'',cells,styles,rowBackground:''};
+  const community=String(record?.name||'').split(/[／/]/,1)[0].trim();
+  return {community,category:record?.cat||'',cells,styles,rowBackground:''};
  });
  return {fs,headers,headerStyles,selectedCount:selection.size,rows:projected,
   palette:{card:colors.getPropertyValue('--card').trim()||(dark?'#152022':'#fff'),
@@ -15345,12 +15346,13 @@ function drawImageSheet(shot,cv,options,sheet=null){
    if(vector)node('rect',{x,y,width:w,height:h,fill:ctx.fillStyle});
  }
  const baselines=new Map();
- function text(value,x,middle){
+ function text(value,x,middle,inkMetrics=null){
    if(!baselines.has(ctx.font)){
      const m=ctx.measureText('國Ag');
      baselines.set(ctx.font,(m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)/2 || 0);
    }
-   const y=middle+baselines.get(ctx.font);
+   const offset=inkMetrics?(inkMetrics.actualBoundingBoxAscent-inkMetrics.actualBoundingBoxDescent)/2:baselines.get(ctx.font);
+   const y=middle+offset;
    ctx.fillText(value,x,y);
    if(value&&vector)node('text',{x,y,fill:ctx.fillStyle,'text-anchor':ctx.textAlign==='center'?'middle':'start','font-family':fontFamily,'font-weight':weight,'font-size':size}).textContent=value;
  }
@@ -15415,14 +15417,14 @@ function drawImageSheet(shot,cv,options,sheet=null){
  ctx.fillStyle=headerFill;rect(margin,top,width-2*margin,head);cells(headers.map(h=>[h]),headerStyles,top,head,true);
  ctx.fillStyle=headerLine;rect(margin,top+head-1,width-2*margin,1);
  let idx=0;for(const row of layouts){if(row.group){
-   const midX=width/2,midY=row.y+row.h/2;
+   const midX=width/2,midY=row.y+(row.h-1)/2;
    ctx.fillStyle=row.colors.fill;rect(margin,row.y,width-2*margin,row.h);
    ctx.fillStyle=headerLine;
    rect(margin,row.y+row.h-1,width-2*margin,1);
    font(700,headSize+2);
-   const gap=ctx.measureText(row.group).width/2+10;
-   ctx.fillStyle=row.colors.line;rect(midX-gap-22,midY,22,1);rect(midX+gap,midY,22,1);
-   ctx.textAlign='center';ctx.fillStyle=black?'#000':row.colors.ink;text(row.group,midX,midY);ctx.textAlign='left';
+   const metrics=ctx.measureText(row.group),gap=metrics.width/2+10;
+   ctx.fillStyle=row.colors.line;rect(midX-gap-22,midY-.5,22,1);rect(midX+gap,midY-.5,22,1);
+   ctx.textAlign='center';ctx.fillStyle=black?'#000':row.colors.ink;text(row.group,midX,midY,metrics);ctx.textAlign='left';
    idx=0;continue}
  const background=(!black&&row.rowBackground)||(idx%2?palette.stripe:'');idx++;
  if(background){ctx.fillStyle=background;rect(margin,row.y,width-2*margin,row.h)}cells(row.lines,row.styles,row.y,row.h);ctx.fillStyle=palette.line;rect(margin,row.y+row.h-1,width-2*margin,1);}
@@ -15445,7 +15447,9 @@ function draw(){
 }
 function imageDefaults(shot){
  const categories=new Set(shot.rows.map(row=>row.category||'未分類'));
- const title=categories.size===1?[...categories][0]+'｜物件清單':'物件清單';
+ const first=shot.rows[0]?.community;
+ const oneCommunity=shot.rows.length===1||(first&&shot.rows.every(row=>row.community===first));
+ const title=oneCommunity&&categories.size===1?[...categories][0]+'｜物件清單':'物件清單';
  return {...readExportStyle(),title,group:false};
 }
 function openExport(){
