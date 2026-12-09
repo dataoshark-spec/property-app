@@ -3213,7 +3213,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09F";
+const APP_VERSION = "2026.12.09G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -11728,10 +11728,10 @@ document.addEventListener("pointercancel", endCatDrag);
    滑動返回:在列表頁/設定頁，水平滑動(左或右)即返回上一頁(回到封面)。
    忽略:類別橫向捲動列、輸入框、下拉選單、以及任何彈窗開啟時。
    ========================================================================= */
+function horizontalBackSwipe(dx,dy,elapsed){
+  return Math.abs(dx)>=70 && Math.abs(dx)>1.5*Math.abs(dy) && elapsed<=800;
+}
 (function(){
-  const H_MIN = 70;     // 觸發返回所需的最小水平距離(px)
-  const RATIO = 1.5;    // 水平位移須明顯大於垂直(避免和上下捲動衝突)
-  const T_MAX = 800;    // 手勢最長時間(ms)
   let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureDialog = null;
 
   function overlayOpen(){
@@ -11770,7 +11770,7 @@ document.addEventListener("pointercancel", endCatDrag);
   }
 
   document.addEventListener("touchstart", function(e){
-    if (e.touches.length !== 1){ track = false; return; }
+    if (e.touches.length !== 1 || document.querySelector("#imageExportPreview[open]")){ track = false; return; }
     const t = e.touches[0];
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true;
     detailWasOpen = detailBg.classList.contains("open");
@@ -11798,8 +11798,7 @@ document.addEventListener("pointercancel", endCatDrag);
     if (e.changedTouches.length !== 1) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - sx, dy = t.clientY - sy, dt = Date.now() - st;
-    const ax = Math.abs(dx), ay = Math.abs(dy);
-    if (ax >= H_MIN && ax > ay * RATIO && dt <= T_MAX){
+    if (horizontalBackSwipe(dx,dy,dt)){
       if(gestureDialog){
         if(gestureDialog.open){
           if(e.cancelable)e.preventDefault();
@@ -14417,6 +14416,11 @@ gutter.addEventListener('click',e=>{
 @media(pointer:coarse){#bulkMenu button{min-height:40px}}
 
 #imageExportPreview button:where(:not(.btn-primary,.btn-ghost)){color:#233c41;background:#fff;border:1px solid var(--border,#ccd8dc);border-radius:7px;padding:5px 10px;cursor:pointer}#imageExportPreview{padding:0;border:1px solid #ccd9dc;border-radius:16px;width:min(1160px,94vw);max-width:94vw;color:#233c41;background:white;box-shadow:0 18px 80px #0d242e35;font:15px/1.4 "Microsoft JhengHei",sans-serif;margin:auto}#imageExportPreview::backdrop{background:#10282c80}#imageExportPreview[open]{display:flex;flex-direction:column;max-height:92dvh}#imageExportPreview .ix-head,#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}.ix-head strong{font-size:19px}#imageExportPreview .ix-close{margin-left:auto;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border-radius:10px;background:#eff4f4;color:#29464d;font:400 30px/1 Arial,sans-serif}
+#imageExportPreview::backdrop{touch-action:none}
+#imageExportPreview .ix-stage{overscroll-behavior:contain}
+@media (pointer:coarse){
+  #imageExportPreview :is(.ix-head,.ix-tools,.ix-foot){touch-action:pan-y pinch-zoom}
+}
 #imageExportPreview .ix-close:hover{background:#e1eaeb}
 #imageExportPreview .ix-close:focus-visible{outline:2px solid #46777b;outline-offset:2px}
 #imageExportPreview .ix-options{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;margin-inline-start:auto;max-width:100%}#imageExportPreview .ix-tools select:focus{outline:none}
@@ -15067,6 +15071,36 @@ dialog.innerHTML=`
  <div class="ix-stage"><svg class="ix-sheet" xml:space="preserve" role="img" aria-label="匯出圖片預覽"></svg><canvas hidden aria-hidden="true"></canvas></div>
  <div class="ix-foot"><small class="ix-summary" aria-label="選取範圍與圖片尺寸"></small><button type="button" class="ix-zoom btn-ghost">放大檢視</button><button type="button" class="ix-download btn-primary">下載 PNG</button></div>`;
 document.body.append(dialog);
+
+// Keep touches in the export dialog, and let the preview scroll on its own.
+let exportSwipeStart=null;
+dialog.addEventListener('touchstart',event=>{
+  event.stopPropagation();
+  exportSwipeStart=null;
+  if(!dialog.open||!matchMedia('(max-width:819px)').matches||event.touches.length!==1||
+     event.target.closest('input,textarea,select,[contenteditable=true],.ix-stage,#appChoiceList'))return;
+  const t=event.touches[0];
+  exportSwipeStart={x:t.clientX,y:t.clientY,id:t.identifier,time:event.timeStamp};
+},{passive:true});
+dialog.addEventListener('touchmove',event=>{
+  if(!exportSwipeStart)return;
+  const t=event.touches[0],start=exportSwipeStart;
+  if(event.touches.length!==1||t.identifier!==start.id){exportSwipeStart=null;return;}
+  const dx=Math.abs(t.clientX-start.x),dy=Math.abs(t.clientY-start.y);
+  if(dy>Math.max(16,dx)){exportSwipeStart=null;return;}
+  if(dx>=12&&dx>1.5*dy&&event.cancelable)event.preventDefault();
+},{passive:false});
+dialog.addEventListener('touchcancel',()=>{exportSwipeStart=null;},{passive:true});
+dialog.addEventListener('touchend',event=>{
+  event.stopPropagation();
+  const start=exportSwipeStart;
+  exportSwipeStart=null;
+  if(!start||!dialog.open||event.touches.length||event.changedTouches.length!==1||document.getElementById('dataSafetyPanel'))return;
+  const t=event.changedTouches[0];
+  if(t.identifier!==start.id||!horizontalBackSwipe(t.clientX-start.x,t.clientY-start.y,event.timeStamp-start.time))return;
+  if(event.cancelable)event.preventDefault();
+  dialog.close();
+},{passive:false});
 
 const cv=dialog.querySelector('canvas'),field=dialog.querySelector('.ix-title'),groupBox=dialog.querySelector('[type=checkbox]'),stage=dialog.querySelector('.ix-stage');
 const sheet=dialog.querySelector('.ix-sheet');
