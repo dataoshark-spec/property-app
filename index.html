@@ -1035,6 +1035,12 @@
   .cal{background:var(--card);width:100%;max-width:420px;border-radius:26px;padding:20px 22px 22px;box-shadow:0 22px 60px rgba(22,34,42,.32);}
   #calBg .cal{max-height:100%;overflow-y:auto;overscroll-behavior:contain;}
   .cal-fmt{display:flex;justify-content:flex-end;margin-bottom:2px;}
+  #calBatchHeading{margin-right:auto;line-height:1.35;color:var(--ink);}
+  #calBatchScope{display:block;font-size:.8rem;margin-top:3px;color:var(--ink-soft);}
+  #calBg.batch-date .cal-fmt{align-items:center;gap:6px;}
+  #calBg.batch-date #calUnknown{grid-column:1/-1;}
+  #calBg.batch-date #calClear[aria-current=true]{background:var(--accent-tint);border-color:var(--accent);}
+  #calBatchApply:disabled{opacity:.48;}
   .cal-fmt button{border:1px solid var(--line);background:var(--surface-1);color:var(--ink-soft);font-size:.82rem;font-weight:700;padding:8px 14px;border-radius:999px;cursor:pointer;}
   .cal-fmt button:active{background:var(--surface-2);}
   .cal-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 14px;}
@@ -2282,7 +2288,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
   <!-- ===== 到期日日曆(卡片表單 / 表格編輯模式 共用) ===== -->
   <div class="modal-bg center" id="calBg">
     <div class="cal">
-      <div class="cal-fmt"><button type="button" id="calFmt">日期格式切換</button></div>
+      <div class="cal-fmt"><div id="calBatchHeading" hidden><strong>到期（批次填入）</strong><small id="calBatchScope"></small></div><button type="button" id="calFmt">日期格式切換</button></div>
       <div class="cal-head">
         <button type="button" class="cal-nav" id="calPrev" aria-label="上個月">‹</button>
         <div class="cal-title" id="calTitle"></div>
@@ -2298,6 +2304,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         <button type="button" class="cal-fbtn cal-clear" data-cal-days="90">90天</button>
         <button type="button" class="cal-fbtn cal-clear" id="calUnknown" aria-current="false">不確定時間</button>
         <button type="button" class="cal-fbtn cal-cancel" id="calCancel">取消</button>
+        <button type="button" class="cal-fbtn cal-today" id="calBatchApply" hidden>套用</button>
       </div>
     </div>
   </div>
@@ -3236,7 +3243,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09X";
+const APP_VERSION = "2026.12.09Y";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7444,7 +7451,14 @@ function todayROC(){
     if (calBg.classList.contains("open")) return;
     calTarget = target || FORM_TARGET;
     calBg.classList.toggle("over-modal", modalBg.classList.contains("open"));   // 只有疊在編輯表單上時才用不透明遮罩
+    const bulk=Boolean(calTarget.apply);
+    calBg.classList.toggle("batch-date",bulk);
+    document.getElementById("calBatchHeading").hidden=!bulk;
+    document.getElementById("calBatchApply").hidden=!bulk;
+    document.getElementById("calBatchApply").disabled=true;
     const value = calTarget.get();
+    if(bulk)document.getElementById("calBatchScope").textContent="多選模式 已選"+calTarget.count+"格";
+    document.getElementById("calClear").setAttribute("aria-current",String(bulk&&value===""));
     unknownButton.setAttribute("aria-current", String(value === UNKNOWN_DUE));
     const cur = rocToDate(value) || new Date();
     calY = cur.getFullYear(); calM = cur.getMonth();
@@ -7462,15 +7476,29 @@ function todayROC(){
   }
   document.getElementById("calPrev").addEventListener("click", () => { calM--; if (calM<0){calM=11;calY--;} if (calY < 1912){ calY = 1912; calM = 0; } render(); });
   document.getElementById("calNext").addEventListener("click", () => { calM++; if (calM>11){calM=0;calY++;} render(); });
-  calGrid.addEventListener("click", e => { const b = e.target.closest(".cal-day[data-roc]"); if (b){ if(calTarget.set(b.dataset.roc)!==false)closeCal(); } });
-  document.getElementById("calToday").addEventListener("click", () => { if(calTarget.set(todayROC())!==false)closeCal(); });
-  document.getElementById("calClear").addEventListener("click", () => { if(calTarget.set("")!==false)closeCal(); });
+  function pickDate(value){
+    if(calTarget.set(value)===false)return;
+    if(!calTarget.apply){closeCal();return;}
+    const chosen=rocToDate(value);
+    if(chosen&&(calY!==chosen.getFullYear()||calM!==chosen.getMonth())){
+      calY=chosen.getFullYear();calM=chosen.getMonth();render();
+    }else{
+      for(const day of calGrid.querySelectorAll('[data-roc]'))day.classList.toggle('sel',day.dataset.roc===value);
+    }
+    unknownButton.setAttribute("aria-current",String(value===UNKNOWN_DUE));
+    document.getElementById("calClear").setAttribute("aria-current",String(value===""));
+    document.getElementById("calBatchApply").disabled=false;
+  }
+  document.getElementById("calBatchApply").onclick=()=>{if(calTarget.apply?.())closeCal();};
+  calGrid.addEventListener("click", e => { const b = e.target.closest(".cal-day[data-roc]"); if(b)pickDate(b.dataset.roc); });
+  document.getElementById("calToday").addEventListener("click", () => { pickDate(todayROC()); });
+  document.getElementById("calClear").addEventListener("click", () => { pickDate(""); });
   calBg.querySelectorAll("[data-cal-days]").forEach(button => button.addEventListener("click", () => {
     const date = new Date();
     date.setDate(date.getDate() + Number(button.dataset.calDays));
-    if(calTarget.set(dateToRoc(date))!==false)closeCal();
+    pickDate(dateToRoc(date));
   }));
-  unknownButton.addEventListener("click", () => { if(calTarget.set(UNKNOWN_DUE)!==false)closeCal(); });
+  unknownButton.addEventListener("click", () => { pickDate(UNKNOWN_DUE); });
   document.getElementById("calCancel").addEventListener("click", closeCal);
   document.getElementById("calFmt").addEventListener("click", () => { calFmtROC = !calFmtROC; render(); });
   calBg.addEventListener("click", e => { if (e.target === calBg) closeCal(); });
@@ -15083,15 +15111,27 @@ actions.querySelector('[data-fill]').onclick=()=>{
   return field==='note'?String(row[noteField(row)]||''):cellValue(row,field).value;
  }));
  const same=values.size===1?[...values][0]:null;
+ if(field==='due'){
+  let draft=same;
+  window.openCalFor({
+   count:fill.keys.length,get:()=>draft,set:value=>{draft=value;},
+   apply:()=>{
+    try{commitBulkFill(draft);return true;}
+    catch(err){report(err.message);return false;}
+   },
+   onClose:()=>{fill=null;focusTable();applyPendingMergeIfAny();}
+  });
+  return;
+ }
  form.querySelector('#bulkFillTitle').textContent=label+'（批次填入）';
  form.querySelector('[data-scope]').textContent='多選模式 已選'+fill.keys.length+'格';
  choices.replaceChildren();error.textContent='';
- const hasOptions=field==='cat'||field==='due'||!!slot;
+ const hasOptions=field==='cat'||!!slot;
  input.hidden=field==='note';memo.hidden=!input.hidden;
  const editor=input.hidden?memo:input;
  editor.value='';input.removeAttribute('maxlength');
  input.inputMode=field==='price'?'decimal':field==='tel'?'tel':'text';
- input.placeholder=field==='cat'?'自訂…':field==='due'?'民國年月日，例如 1160125':slot?'輸入網址／檔案路徑':'填入內容';
+ input.placeholder=field==='cat'?'自訂…':slot?'輸入網址／檔案路徑':'填入內容';
  input.setAttribute('aria-label',field==='cat'?'自訂類別':label);
  fillOption('','—');
  if(hasOptions){
@@ -15100,14 +15140,6 @@ actions.querySelector('[data-fill]').onclick=()=>{
    for(const c of cats)fillOption(c.key,c.key,c.color);
    for(const value of values)if(value&&!cats.some(c=>c.key===value))fillOption(value,value);
   }else if(slot)fillOption('無連結','無連結');
-  else{
-   for(const days of [0,30,60,90]){
-    const d=new Date();d.setDate(d.getDate()+days);
-    const roc=String(d.getFullYear()-1911)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
-    fillOption(roc,days?days+'天':'回到今天');
-   }
-   fillOption(PropertyCore.UNKNOWN_DUE,'不確定時間');
-  }
  }
  const matched=[...choices.querySelectorAll('input')].find(r=>r.value===same);
  if(matched)matched.checked=true;
@@ -15126,14 +15158,17 @@ form.oninput=e=>{
 for(const button of form.querySelectorAll('[data-cancel],[data-close]'))button.onclick=()=>picker.close();
 picker.addEventListener('keydown',e=>e.stopPropagation());
 picker.addEventListener('close',()=>{if(!picker.open){fill=null;focusTable();applyPendingMergeIfAny();}});
+function commitBulkFill(value){
+ if(!fill||!on()||fill.keys.length!==selection.size||fill.keys.some(k=>!selection.has(k)))throw Error('選取範圍已變更，請重新選取');
+ const category=fill.field==='cat'?value.trim():'';
+ write(fill.keys.map(k=>[k,value]),'fill',fill.base,category);
+}
 form.onsubmit=e=>{
  e.preventDefault();
  if(!picker.open||!fill||apply.disabled)return;
  try{
-  if(fill.keys.length!==selection.size||fill.keys.some(k=>!selection.has(k)))throw Error('選取範圍已變更，請重新選取');
-  const option=choices.querySelector(':checked'),value=option?.value??(input.hidden?memo.value:input.value);
-  const category=fill.field==='cat'&&value.trim()?value.trim():'';
-  write(fill.keys.map(k=>[k,value]),'fill',fill.base,category);
+  const option=choices.querySelector(':checked');
+  commitBulkFill(option?.value??(input.hidden?memo.value:input.value));
   picker.close();
  }catch(err){error.textContent=err.message;}
 };
