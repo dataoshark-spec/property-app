@@ -1029,6 +1029,7 @@
   #f_due{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%2394a0ac' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='4.5' width='18' height='16' rx='2.5'/%3E%3Cpath d='M3 9.5h18M8 2.5v4M16 2.5v4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:18px;padding:10px 40px 10px 12px;cursor:pointer;}
   /* 日曆彈窗:一般情況維持標準遮罩;只有疊在「編輯物件」表單上時才用近乎不透明的底,避免疊視窗感 */
   #calBg{z-index:60;}
+  :is(#calBg,#catBg,#linkFilterBg,#confirmBg,.category-change-dialog,.link-settings-dialog,#columnTextDialog,#categorySheet,#mark-color-dialog,#sortMenu,#searchHelpPop){touch-action:pan-y pinch-zoom;}
   #calBg.over-modal{background:rgba(255,255,255,.99);}
   [data-theme="dark"] #calBg.over-modal{background:rgba(6,10,13,.99);}
   .cal{background:var(--card);width:100%;max-width:420px;border-radius:26px;padding:20px 22px 22px;box-shadow:0 22px 60px rgba(22,34,42,.32);}
@@ -1040,23 +1041,25 @@
   .cal-title{font-weight:800;font-size:1.35rem;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.02em;}
   .cal-nav{width:44px;height:44px;border-radius:14px;border:0;background:transparent;color:var(--ink-soft);font-size:1.5rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
   .cal-nav:active{background:var(--surface-1);}
-  .cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:6px;}
+  .cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:6px;}
   .cal-week span{text-align:center;font-size:.9rem;font-weight:600;color:var(--text-faint);padding:4px 0;}
   .cal-week span:first-child,.cal-week span:last-child{color:#C4737B;}
   .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 4px;}
   .cal-grid .cal-day{width:100%;min-width:0;}
   .cal-day{aspect-ratio:1;min-height:44px;border:0;background:transparent;border-radius:50%;font-size:1.12rem;font-weight:600;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;line-height:1;padding:0;box-sizing:border-box;}
-  .cal-day .cal-dnum{display:block;line-height:1;transform:translateY(1.5px);}
+  .cal-day-face{width:100%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;}
+  .cal-day .cal-dnum{line-height:1;text-box:trim-both cap alphabetic;}
   .cal-day.wkend{color:#C4737B;}
-  .cal-day.today{background:var(--accent);color:#fff;font-weight:700;}
+  .cal-day.today .cal-day-face{background:var(--accent);color:#fff;font-weight:700;}
   /* 已選=實線內圈+淡底;TAB=虛線內縮(不外擴、不碰鄰格) */
-  .cal-day.sel:not(.today){box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-tint);color:var(--accent-deep);}
-  .cal .cal-day:focus,.cal .cal-day:focus-visible{outline:2px dashed var(--accent-deep);outline-offset:-3px;box-shadow:none;background:var(--surface-2);z-index:2;}
-  .cal .cal-day.sel:not(.today):focus,.cal .cal-day.sel:not(.today):focus-visible{outline:2px dashed var(--accent-deep);outline-offset:-3px;box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-tint);}
+  .cal-day.sel:not(.today) .cal-day-face{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-tint);color:var(--accent-deep);}
+  .cal .cal-day:focus{outline:none;}
+  .cal .cal-day:focus .cal-day-face{outline:2px dashed var(--accent-deep);outline-offset:-3px;box-shadow:none;background:var(--surface-2);z-index:2;}
+  .cal .cal-day.sel:not(.today):focus .cal-day-face{outline:2px dashed var(--accent-deep);outline-offset:-3px;box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-tint);}
   /* 今天聚焦須覆寫上方 background:surface-2,否則白字疊淺底會「消失」 */
-  .cal .cal-day.today:focus,.cal .cal-day.today:focus-visible{outline:2px dashed #fff;outline-offset:-4px;box-shadow:0 0 0 2px var(--accent-deep);background:var(--accent);color:#fff;filter:brightness(1.08);}
-  .cal-day:active{background:var(--surface-2);}
-  .cal-day.today:active{background:var(--accent-deep);}
+  .cal .cal-day.today:focus .cal-day-face{outline:2px dashed #fff;outline-offset:-4px;box-shadow:0 0 0 2px var(--accent-deep);background:var(--accent);color:#fff;filter:brightness(1.08);}
+  .cal-day:active .cal-day-face{background:var(--surface-2);}
+  .cal-day.today:active .cal-day-face{background:var(--accent-deep);}
   .cal-day.empty{visibility:hidden;cursor:default;}
   .cal-foot{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:18px;}
   .cal-foot > .cal-fbtn{grid-column:span 3;}
@@ -3218,7 +3221,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09Q";
+const APP_VERSION = "2026.12.09R";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7417,7 +7420,7 @@ function todayROC(){
       if (wd === 0 || wd === 6) c += " wkend";
       if (roc === today) c += " today";
       if (roc === sel) c += " sel";
-      h += '<button type="button" class="' + c + '" data-roc="' + roc + '"><span class="cal-dnum">' + dd + '</span></button>';
+      h += '<button type="button" class="' + c + '" data-roc="' + roc + '"><span class="cal-day-face"><span class="cal-dnum">' + dd + '</span></span></button>';
     }
     for (let i=first+days;i<42;i++) h += '<button type="button" class="cal-day empty" tabindex="-1"></button>';   // 補滿 6 行(42格):各月週數不同也維持同高,切月份時箭頭不移位、可連續點
     calGrid.innerHTML = h;
@@ -11737,7 +11740,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
   return Math.abs(dx)>=70 && Math.abs(dx)>1.5*Math.abs(dy) && elapsed<=800;
 }
 (function(){
-  let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureDialog = null;
+  let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureLayer = null;
 
   function overlayOpen(){
     return modalBg.classList.contains("open")
@@ -11769,8 +11772,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
     }
     if (show("linkpop")){ if (typeof commitLink === "function") commitLink(); closed = true; }   // 連結面板:滑動視同「完成」
     if (palettePop && palettePop.classList.contains("open")){ if (typeof closePalette === "function") closePalette(); closed = true; }
-    const cal = document.getElementById("calBg");
-    if (cal && cal.classList.contains("open")){ cal.classList.remove("open"); closed = true; }
+
     return closed;
   }
 
@@ -11780,9 +11782,11 @@ function horizontalBackSwipe(dx,dy,elapsed){
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true;
     detailWasOpen = detailBg.classList.contains("open");
     const el = e.target;
-    gestureDialog=el.closest("#columnTextDialog[open],#categorySheet[open],.category-rename-dialog[open]");
-    if(gestureDialog){
-      skip=!!el.closest("input,textarea,select,.clcp-inline,[role=slider]");
+    gestureLayer=el.closest("dialog[open]") || el.closest("#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
+    if(gestureLayer){
+      sx=t.screenX;sy=t.screenY;
+      skip=!!el.closest('input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
+      if(document.getElementById("saveErrorRetry")||document.getElementById("dataSafetyPanel"))skip=true;
       return;
     }
     // 起點若在橫向捲動列 / 輸入框 / 下拉選單 / 表格 / 連結視窗上，則不攔截(讓它們正常運作)
@@ -11791,23 +11795,47 @@ function horizontalBackSwipe(dx,dy,elapsed){
     /* search-help:end */
     if (modalBg.classList.contains("open")) skip = false;  // 編輯表單開啟時,允許滑動關閉
     if (detailWasOpen) skip = false;  // 詳情頁開啟時,允許滑動關閉(只回列表,不跳封面)
-    const _cb = document.getElementById("calBg");
-    if (_cb && _cb.classList.contains("open")) skip = true;   // 日曆開啟時不攔手勢(日曆有自己的取消/點外關閉)
-    if (linkFilterBg.classList.contains("open")) skip = true;   // 篩選草稿由套用／關閉操作，不攔截手機橫滑
+    if (document.querySelector("#calBg.open,#linkFilterBg.open,dialog[open]")) skip = true;
   }, { passive: true });
 
+  document.addEventListener("touchmove",e=>{
+    if(!track||!gestureLayer||e.touches.length!==1)return;
+    const t=e.touches[0],dy=Math.abs(t.screenY-sy);
+    if(dy>16&&dy>Math.abs(t.screenX-sx))track=false;
+  },{passive:true});
+  document.addEventListener("touchcancel",()=>{track=false;},{passive:true});
   document.addEventListener("touchend", function(e){
     if (!track){ return; }
     track = false;
     if (skip) return;
     if (e.changedTouches.length !== 1) return;
     const t = e.changedTouches[0];
-    const dx = t.clientX - sx, dy = t.clientY - sy, dt = Date.now() - st;
+    const dx = (gestureLayer?t.screenX:t.clientX)-sx, dy = (gestureLayer?t.screenY:t.clientY)-sy, dt = Date.now()-st;
     if (horizontalBackSwipe(dx,dy,dt)){
-      if(gestureDialog){
-        if(gestureDialog.open){
-          if(e.cancelable)e.preventDefault();
-          if(gestureDialog.id==="categorySheet")dismissCategorySheet();else gestureDialog.close();
+      if(gestureLayer){
+        if(e.cancelable)e.preventDefault();
+        if(gestureLayer.matches("dialog[open]")){
+          if(gestureLayer.requestClose)gestureLayer.requestClose();
+          else if(gestureLayer.dispatchEvent(new Event("cancel",{cancelable:true})))gestureLayer.close();
+        }else if(gestureLayer.id==="searchHelpPop")closeSearchHelp();
+        else if(gestureLayer.id==="tableMoreLinks")closeTableMoreLinks(true);
+        else if(gestureLayer.id==="linkpop")finishLinkEditor(false);
+        else if(gestureLayer.id==="catmenu")closeCatMenuAndFocus();
+        else if(gestureLayer.classList.contains("open")){
+          switch(gestureLayer.id){
+            case "calBg":window.closeCal();break;
+            case "sortSel":closeSortSel();break;
+            case "fltBg":if(document.getElementById("fltBody").classList.contains("editing"))exitFltEditing();else closeColFlt();break;
+            case "confirmBg":document.getElementById("confirmCancel").click();break;
+            case "catBg":
+              if(catInkChoice.close(true))break;
+              if(palettePop.classList.contains("open"))closePalette();else closeCatManager();
+              break;
+            case "linkFilterBg":
+              if(linkInkChoice.close(true))break;
+              if(palettePop.classList.contains("open"))closePalette();else closeLinkFilter();
+              break;
+          }
         }
         return;
       }
