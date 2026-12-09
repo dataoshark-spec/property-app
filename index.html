@@ -501,12 +501,10 @@
     .search:has(.url-search-active) .add-obj{padding-inline:10px;}
   }
   /* search-help:start */
-  .search-help-btn{flex:0 0 32px;width:32px;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:#80898E;cursor:pointer;}
-  [data-theme="dark"] .search-help-btn{color:#98A0A5;}
+  .search-help-btn{flex:0 0 32px;width:32px;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:#858E93;cursor:pointer;}
+  [data-theme="dark"] .search-help-btn{color:#A6AEB3;}
   .search-help-btn svg{width:17px;height:17px;}
-  .search-help-btn[aria-expanded="true"]{background:var(--surface-2);}
   .search-help-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-  @media(hover:hover){.search-help-btn:hover{background:var(--surface-2);}}
   .search-help-pop{position:fixed;z-index:205;box-sizing:border-box;width:506px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:15px 17px;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink-soft);box-shadow:0 8px 24px rgba(12,39,45,.14);font-size:.82rem;line-height:1.8;}
   .search-help-pop[hidden]{display:none;}
   .search-help-pop p{margin:0;}
@@ -1228,8 +1226,8 @@
   .ptable .tcell[data-field="floor"],
   .ptable .tcell[data-field="agent"],
   .ptable .tcell[data-field="tel"],
-  .ptable .tcell[data-field="price"],
-  .ptable .tcell[data-field="store"]{text-align:center;}
+  .ptable .tcell[data-field="price"]{text-align:center;}
+  .ptable .tcell[data-field="store"]{text-align:left;}
   .ptable thead th:last-child{border-right:none;}
   .ptable tbody td{padding:0;border-bottom:1px solid var(--line-soft);border-right:1px solid var(--line-soft);
     white-space:nowrap;vertical-align:middle;}
@@ -3272,7 +3270,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10Q";
+const APP_VERSION = "2026.12.10R";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
