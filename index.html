@@ -756,8 +756,6 @@
   @keyframes sheet{from{transform:translateY(26px);opacity:.5;}to{transform:translateY(0);opacity:1;}}
   .modal-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line);}
   .modal-head h2{font-family:"Noto Serif TC",serif;font-size:1.25rem;font-weight:700;flex:1;}
-  .modal-head .x{appearance:none;border:none;background:var(--surface-2);width:34px;height:34px;border-radius:9px;
-    font-size:1rem;color:var(--ink-soft);cursor:pointer;flex:none;}
   .modal-head .x:hover{background:var(--surface-3);}
   .modal-body{padding:16px 20px;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:11px;}
   .modal-body label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.8rem;font-weight:600;color:var(--ink-soft);}
@@ -955,7 +953,7 @@
   .fpanel{background:var(--card);width:100%;max-width:390px;max-height:80dvh;border-radius:20px;padding:15px 16px 16px;box-shadow:0 18px 50px rgba(22,34,42,.3);display:flex;flex-direction:column;}
   .fpanel-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:1.02rem;color:var(--ink);margin-bottom:8px;}
   /* Shared close control for selection, appearance and filter panels. */
-  .fpanel-head .fx, #catCloseX, .category-change-dialog .modal-head .x,
+  .fpanel-head .fx, .modal-head button.x,
   #categorySheet header [data-close-category], #catmenu .fo-close, #tableCategoryPalette .fo-palette-close,
   #bulkFillPicker header [data-close], #columnTextDialog header [data-close],
   #mark-color-dialog .mark-dialog-head .fo-close, #imageExportPreview .ix-close{display:grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font-family:var(--ui-font);font-size:26px;font-weight:500;line-height:1;cursor:pointer;}
@@ -1467,9 +1465,9 @@
   .dtl-empty svg{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible;fill:var(--text-faint);}
   #detailTitle{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;}
   #detailBg > .modal{border-radius:20px;}
-  #detailBg .modal-head .x{position:relative;z-index:1;}
+  #detailBg .modal-head .x{align-self:flex-start;position:relative;z-index:1;}
   .dtl-cat{flex:none;font-family:"Noto Sans TC",-apple-system,sans-serif;font-size:.8rem;font-weight:800;line-height:1.25;color:var(--accent-deep);background:var(--accent-tint);border:1px solid var(--accent-tint-bd);border-radius:7px;padding:2px 8px;}
-  .dtl-name{min-width:0;}
+  .dtl-name{min-width:0;overflow-wrap:anywhere;}
   .dtl-copy{cursor:pointer;border-radius:7px;padding:2px 6px;margin:-2px -6px;transition:box-shadow .1s;}
   @media (hover:hover){ .dtl-copy:hover{box-shadow:inset 0 0 0 100px rgba(15,122,95,.07);} }
   .dtl-copy.copied{animation:cardCopiedFlash .7s ease;}
@@ -2203,7 +2201,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-head">
         <h2 id="modalTitle">新增物件</h2>
-        <button class="x" id="modalClose" aria-label="關閉">✕</button>
+        <button class="x" id="modalClose" aria-label="關閉">×</button>
       </div>
       <div class="modal-body">
         <div class="row2 name-row">
@@ -2269,7 +2267,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
       <div class="modal-head">
         <h2 id="detailTitle"></h2>
-        <button class="x" id="detailClose" aria-label="關閉">✕</button>
+        <button class="x" id="detailClose" aria-label="關閉">×</button>
       </div>
       <div class="modal-body dtl-body" id="detailBody"></div>
     </div>
@@ -3261,7 +3259,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10N";
+const APP_VERSION = "2026.12.10O";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
