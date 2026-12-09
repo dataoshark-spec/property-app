@@ -3252,7 +3252,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10F";
+const APP_VERSION = "2026.12.10G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14040,6 +14040,36 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #tableWrap>.tbody-wrap{display:grid;grid-template-columns:var(--mark-width) minmax(min-content,1fr);
   align-content:start;margin-left:calc(-1 * var(--mark-width));border-radius:0 var(--inner-corner) var(--inner-corner) 0;
   mask:var(--scroll-mask) 0 0 / 100% 100% no-repeat;}
+@media(max-width:819px){
+  @supports (clip-path:shape(from 0 0, hline to 1px, close)){
+    #tableWrap:has(.thead-wrap){
+      position:relative;box-shadow:none;
+      background-image:linear-gradient(var(--corner-head,var(--accent-deep)),var(--corner-head,var(--accent-deep)));
+      background-position:left top;background-size:16px 16px;background-repeat:no-repeat;background-clip:padding-box;
+    }
+    #tableWrap:has(.thead-wrap)::after{
+      content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+      z-index:7;box-shadow:0 4px 18px rgb(22 34 42 / 6%);
+    }
+    [data-theme="dark"] #tableWrap{--corner-head:#1E3A31;}
+    /* Clip the table as one continuous curve at the current zoom level.
+       The separate rail begins below the header, where row markers appear. */
+    #tableWrap>.tbody-wrap{
+      --r:var(--inner-corner);
+      --left:var(--mark-width);
+      border-radius:0;
+      mask:none;
+      --head-clip:15px;
+      clip-path:shape(from calc(var(--left) + var(--head-clip)) 0,
+        hline to calc(100% - var(--r)), arc by var(--r) var(--r) of var(--r) cw,
+        vline to calc(100% - var(--r)), arc to calc(100% - var(--r)) 100% of var(--r) cw,
+        hline to calc(var(--left) + var(--r)), arc to var(--left) calc(100% - var(--r)) of var(--r) cw,
+        vline to var(--head-clip), arc to calc(var(--left) + var(--head-clip)) 0 of var(--head-clip) cw, close,
+        move to 0 var(--table-head-height,32px), hline to calc(var(--left) - 1px),
+        vline to 100%, hline to 0, close);
+    }
+  }
+}
 @media(min-width:820px){
   /* The rail is part of the scrollable content, not the horizontal scrollbar. */
   #tableWrap>.tbody-wrap{mask:
