@@ -1242,6 +1242,10 @@
   .ptable .tcell,.ptable .tdue-btn{min-height:calc(var(--table-row-height) - 1px);padding:4.5px 10px;line-height:22px;}
   .tcell{outline:none;cursor:text;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #tableWrap .tcell[data-store-preview]:not([contenteditable=true])>.store-full{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
+  #tableWrap .tcell[data-store-preview]:not([contenteditable=true])::before{content:attr(data-store-preview) / "";}
   .ptable:not(.ro) .tcell[data-field]{transition:background .04s ease;}
   .ptable:not(.ro) .tcell[data-field]:focus{transition:none;}
   .tcell[data-field="due"],.tcell[data-field="addr"],.tcell[data-field="tel"],.tcell[data-field="store"]{font-size:.77rem;}
@@ -1543,6 +1547,9 @@
   /* ===== link paste popover ===== */
   .linkpop{position:fixed;z-index:200;display:none;width:340px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:0 16px 40px rgba(22,34,42,.22);padding:13px;}
   .linkpop.show{display:block;}
+  @media(max-width:819px){
+    #linkpop.table-link-editor{max-width:var(--lp-fit-width,calc(100vw - 16px));max-height:var(--lp-fit-height,calc(100dvh - 16px));overflow:auto;overscroll-behavior:contain;}
+  }
   .table-more-links{position:fixed;z-index:199;display:grid;gap:3px;padding:6px;min-width:124px;width:max-content;max-width:min(264px,calc(100vw - 16px));max-height:min(320px,calc(100dvh - 16px));overflow:auto;overscroll-behavior:contain;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 26px rgba(22,34,42,.16);}
   .table-more-links[hidden]{display:none;}
   .table-more-links button{display:flex;align-items:center;gap:8px;min-width:0;min-height:34px;border:0;padding:5px 8px;border-radius:7px;background:transparent;color:var(--ink);font:inherit;font-size:.83rem;text-align:left;cursor:pointer;}
@@ -3259,7 +3266,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10O";
+const APP_VERSION = "2026.12.10P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4827,7 +4834,7 @@ function setColWidth(field, w){
   tableWrap.querySelectorAll(`col[data-field="${field}"]`).forEach(c => c.style.width = w + "px");
   const mw = colSumMinWidth() + "px";
   tableWrap.querySelectorAll(".ptable").forEach(t => t.style.minWidth = mw);
-  queueTableDueFit();
+  queueTableDueFit(false,field==="store");
   if(!tableLinkObserver)queueTableLinkFit();
 }
 // Only the visible date changes. Full ROC date remains available for copy/edit/sort.
@@ -4897,10 +4904,50 @@ function fitTableDueDates(force = false, changedCell = null){
   while(tableDueTextWidths.size>1024)tableDueTextWidths.delete(tableDueTextWidths.keys().next().value);
   if(!changedCell)tableDueLayout={first,width,geometry};
 }
-function queueTableDueFit(force = false){
+const storeMeasure=document.createElement("canvas").getContext("2d");
+const storeSegments=typeof Intl.Segmenter==="function"?new Intl.Segmenter("zh-Hant",{granularity:"grapheme"}):null;
+function fitStoreNames(){
+  const cells=tableWrap.querySelectorAll('.tbody-wrap .tcell[data-field="store"]:not([contenteditable=true])');
+  if(!cells.length || !cells[0].clientWidth)return;
+  const css=getComputedStyle(cells[0]);
+  const available=cells[0].getBoundingClientRect().width-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+  storeMeasure.font=[css.fontStyle,css.fontWeight,css.fontSize,css.fontFamily].join(" ");
+  storeMeasure.letterSpacing=css.letterSpacing==="normal"?"0px":css.letterSpacing;
+  const measure=text=>storeMeasure.measureText(text).width;
+  const ellipsis="…", room=available-measure(ellipsis);
+  let limit=Math.max(0,Math.floor(room/measure("門")));
+  const shortened=new Map();
+  for(const name of new Set(Array.from(cells,cell=>cell.textContent))){
+    if(measure(name)<=available)continue;
+    const chars=storeSegments?Array.from(storeSegments.segment(name),part=>part.segment):Array.from(name);
+    while(limit>0 && measure(chars.slice(0,limit).join("")+ellipsis)>available)limit--;
+    shortened.set(name,chars);
+  }
+  for(const cell of cells){
+    const full=cell.textContent,chars=shortened.get(full);
+    if(cell.title!==full)cell.title=full;
+    if(!chars){cell.removeAttribute("data-store-preview");continue;}
+    if(!cell.querySelector(".store-full")){
+      const span=document.createElement("span");span.className="store-full";span.textContent=full;
+      cell.replaceChildren(span);
+    }
+    const shown=chars.slice(0,limit).join("")+ellipsis;
+    if(cell.dataset.storePreview!==shown)cell.dataset.storePreview=shown;
+  }
+}
+let storeFitPending=false;
+function queueTableDueFit(force = false, includeStores = true){
+  storeFitPending ||= includeStores;
   tableDueForceFit=tableDueForceFit||force;
   if (tableDueFitFrame) return;
-  tableDueFitFrame = requestAnimationFrame(() => { tableDueFitFrame = 0; const runForce=tableDueForceFit;tableDueForceFit=false;fitTableDueDates(runForce); });
+  tableDueFitFrame = requestAnimationFrame(() => {
+    tableDueFitFrame=0;
+    const runForce=tableDueForceFit, fitStores=storeFitPending;
+    tableDueForceFit=false;
+    storeFitPending=false;
+    fitTableDueDates(runForce);
+    if(fitStores)fitStoreNames();
+  });
 }
 if (window.ResizeObserver){ try { new ResizeObserver(()=>{
   const first=tableWrap.querySelector(".tbody-wrap [data-full-due]");if(!first)return;
@@ -5428,6 +5475,10 @@ tableWrap.addEventListener("blur",event=>{
   if (tCellIsEditing(event.target)) editorBoundsObserver.disconnect();
 },true);
 function startTableTextDraft(cell){
+  if(cell.dataset.field==="store"){
+    cell.removeAttribute("data-store-preview");
+    if(cell.firstElementChild)cell.textContent=cell.textContent;
+  }
   cell.toggleAttribute("data-desktop-draft",cell.closest("[data-quick-edit]") !== null || matchMedia("(hover:hover) and (pointer:fine)").matches);
   cell.removeAttribute("data-expanded-editor");
   cell.setAttribute("contenteditable","true");
@@ -5444,6 +5495,7 @@ function tCellExitEdit(cell, opts){
   editorBoundsObserver.disconnect();
   cell.setAttribute("contenteditable", "false");
   cell.removeAttribute("data-expanded-editor");
+  if(cell.dataset.field==="store")queueTableDueFit();
   if (opts.commit === false) return;
   const run = () => {
     if (!cell.isConnected) return;
@@ -6446,7 +6498,8 @@ function positionTableLinkPanel(panel,anchor){
   const right=left+(vv?.width||document.documentElement.clientWidth);
   const bottom=top+(vv?.height||document.documentElement.clientHeight);
   const y=r.bottom+6+panel.offsetHeight<=bottom-8?r.bottom+6:r.top-6-panel.offsetHeight;
-  panel.style.left=Math.max(left+8,Math.min(r.left,right-8-panel.offsetWidth))+"px";
+  const centered=panel===lpop && panel.classList.contains("table-link-editor") && matchMedia("(max-width:819px)").matches;
+  panel.style.left=(centered?(left+right-panel.offsetWidth)/2:Math.max(left+8,Math.min(r.left,right-8-panel.offsetWidth)))+"px";
   panel.style.top=Math.max(top+8,Math.min(y,bottom-8-panel.offsetHeight))+"px";
 }
 function visitPropertyLink(item,slot){
@@ -6529,6 +6582,19 @@ function setLinkCaseName(name){ const text = (name || "").trim() || "未填案�
 const lpOpenBtn = document.getElementById("lpOpen");
 const lpCopyBtn = document.getElementById("lpCopy");
 let lpTableTarget = null, lpNeed = null, lpSession = 0;   // Table links retain the record and slot IDs independently of row layout.
+function positionTableLinkEditor(){
+  if(!lpTableTarget)return;
+  const row=tableLinkRow(lpTableTarget.itemId);
+  const anchor=row?.querySelector(`.tchip[data-slot="${lpTableTarget.slot}"]`)||row?.querySelector(".more-links");
+  if(!anchor)return;
+  const viewport=window.visualViewport;
+  lpop.style.setProperty("--lp-fit-width",Math.max(1,(viewport?.width||document.documentElement.clientWidth)-16)+"px");
+  lpop.style.setProperty("--lp-fit-height",Math.max(1,(viewport?.height||document.documentElement.clientHeight)-16)+"px");
+  positionTableLinkPanel(lpop,anchor);
+}
+window.visualViewport?.addEventListener("resize",positionTableLinkEditor);
+window.visualViewport?.addEventListener("scroll",positionTableLinkEditor);
+window.addEventListener("resize",positionTableLinkEditor);
 function lpRefresh(){
   const none=!!lpTableTarget&&lpNone.checked,empty=none||!lpInput.value.trim();
   lpInput.type=lpTableTarget?"text":"url";
@@ -6560,7 +6626,8 @@ function openLinkPop(source,slot=Number(source.dataset.slot)){
   lpop.classList.add("show");
   if (window.refreshLed) window.refreshLed();
   lpRefresh();
-  positionTableLinkPanel(lpop,anchor);
+  lpop.classList.add("table-link-editor");
+  positionTableLinkEditor();
   if(lpInput.disabled)lpNone.focus();else{lpInput.focus();lpInput.select();}
   setTimeout(()=>{if(lpop.classList.contains("show"))document.addEventListener("click",lpOutside);},0);
 }
@@ -6581,6 +6648,7 @@ function openLinkPopNeed(chip){
   lpSession++;
   const ed = chip.closest(".needexp-ed, .fneed-ed");
   lpTableTarget = null;
+  lpop.classList.remove("table-link-editor");
   lpNeed = { chip, ed };
   lpNoneWrap.hidden=true;lpNone.checked=false;
   const row = ed?.closest(".needexp");
@@ -12882,6 +12950,7 @@ function paintPropertyState(state){
  }
  function replaceQuickCell(previous,next){
   previous.replaceWith(next);
+  if(next.querySelector('.tcell[data-field="store"]'))queueTableDueFit();
   const date=next.querySelector('[data-full-due]');
   if(date)fitTableDueDates(false,date);
  }
@@ -14180,6 +14249,7 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #tableWrap .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
   width:var(--mark-width);height:var(--table-head-height,32px);z-index:6;pointer-events:none;background:var(--paper)}
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
+#tableWrap .tbody-wrap:has(>#mark-outside[hidden])::after{content:"";grid-area:1/1;position:sticky;left:0;z-index:4;background:var(--paper);pointer-events:none;}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
 #mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
@@ -14533,9 +14603,9 @@ track.className='mark-track';gutter.append(track);
 const touchView=matchMedia('(hover:none)');
 let recordList=null,records=new Map(),rowBody=null,rows=[];
 
-function shouldHideGutter(){return viewMode!=='table'||!listView.classList.contains('active')||tselMode||document.body.matches('.col-resizing,.picker-open')}
+function shouldHideGutter(){return viewMode!=='table'||!listView.classList.contains('active')||tselMode||document.body.matches('.picker-open')}
 // 文字輸入或欄位文字視窗期間只暫停標記操作，保留原列的標記和位置。
-function isBlocked(){return shouldHideGutter()||window._saveBlocked||!!document.querySelector('#columnTextDialog[open]')||window.isTableBusy?.()}
+function isBlocked(){return shouldHideGutter()||document.body.classList.contains('col-resizing')||window._saveBlocked||!!document.querySelector('#columnTextDialog[open]')||window.isTableBusy?.()}
 function syncMarkInput(){
  const blocked=!!isBlocked();
  if(gutter.inert!==blocked)gutter.inert=blocked;
