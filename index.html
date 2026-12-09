@@ -3241,7 +3241,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09Z";
+const APP_VERSION = "2026.12.10A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4767,16 +4767,17 @@ function tableDueMonthDay(full){
   if (year < 1 || month < 1 || month > 12 || date.getUTCFullYear() !== year + 1911 || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return raw;
   return raw.slice(-4);
 }
-function fitTableDueDates(force = false){
-  const first=tableWrap.querySelector(".tbody-wrap [data-full-due]");
+function fitTableDueDates(force = false, changedCell = null){
+  const first=changedCell || tableWrap.querySelector(".tbody-wrap [data-full-due]");
   if(!first)return;
   const width=first.clientWidth;if(width<=0)return;
   const style=getComputedStyle(first);
   const geometry=JSON.stringify([...TABLE_DUE_FONT_PROPS.map(p=>style[p]),style.paddingLeft,style.paddingRight]);
-  if(!force&&tableDueLayout&&tableDueLayout.first===first&&tableDueLayout.width===width&&tableDueLayout.geometry===geometry)return;
+  if(!changedCell&&!force&&tableDueLayout&&tableDueLayout.first===first&&tableDueLayout.width===width&&tableDueLayout.geometry===geometry)return;
   const groups=new Map(),entries=[];
   // Read each shared style before measuring or changing any visible date.
-  tableWrap.querySelectorAll(".tbody-wrap [data-full-due]").forEach(el=>{
+  const dates=changedCell?[changedCell]:tableWrap.querySelectorAll(".tbody-wrap [data-full-due]");
+  dates.forEach(el=>{
     if(el.dataset.fullDue===UNKNOWN_DUE)return;
     const weight=el.classList.contains("warn")||el.classList.contains("over")?"alert":"normal";
     let group=groups.get(weight);
@@ -4798,7 +4799,7 @@ function fitTableDueDates(force = false){
   // Write as a batch; no layout reads are interleaved with these updates.
   updates.forEach(({el,shown})=>{if(el.textContent!==shown)el.textContent=shown;});
   while(tableDueTextWidths.size>1024)tableDueTextWidths.delete(tableDueTextWidths.keys().next().value);
-  tableDueLayout={first,width,geometry};
+  if(!changedCell)tableDueLayout={first,width,geometry};
 }
 function queueTableDueFit(force = false){
   tableDueForceFit=tableDueForceFit||force;
@@ -5269,7 +5270,7 @@ function openTableDueCal(trigger){
         trigger.classList.remove("warn","over"); if (ds) trigger.classList.add(ds);
         const tr = trigger.closest("tr");
         if (tr){ tr.classList.remove("due-warn","due-over"); if (ds) tr.classList.add("due-" + ds); }
-        fitTableDueDates(true);
+        fitTableDueDates(false,trigger);
       } else { applyFilter(); }                          // 期間表格被同步重繪過:整表重繪一次以顯示新值
     }
   });
@@ -12782,6 +12783,11 @@ function paintPropertyState(state){
   if(current.field==='links')return commitQuickLinksForCurrent();
   return ready();
  }
+ function replaceQuickCell(previous,next){
+  previous.replaceWith(next);
+  const date=next.querySelector('[data-full-due]');
+  if(date)fitTableDueDates(false,date);
+ }
  function finishQuick(discardText=false){
   if(!current)return true;
   if(!(discardText===true && textFields.has(current.field)) && !commitCurrent()){indicator();return false;}
@@ -12792,7 +12798,7 @@ function paintPropertyState(state){
    if(done.field==='note')endNote(done);
    if(done.td?.isConnected){
     const cell=done.td.querySelector('.tcell[contenteditable="true"]');if(cell)cell.setAttribute('contenteditable','false');
-    const normal=makeCell(done.id,done.field,editMode);if(normal)done.td.replaceWith(normal);
+    const normal=makeCell(done.id,done.field,editMode);if(normal)replaceQuickCell(done.td,normal);
    }
   }finally{closing=false;indicator();}
   pendingRefresh=true;window.queuePropertyRefresh?.();
@@ -12803,7 +12809,7 @@ function paintPropertyState(state){
   const tr=[...tableWrap.querySelectorAll('tr[data-id]')].find(row=>row.dataset.id===info.id);
   const td=makeCell(info.id,info.field,true),index=tableFields().indexOf(info.field);
   if(!tr||!td||index<0)return null;
-  td.dataset.quickEdit=info.field;tr.cells[index].replaceWith(td);
+  td.dataset.quickEdit=info.field;replaceQuickCell(tr.cells[index],td);
   current={...info,td};indicator();return td;
  }
  function identify(target){
