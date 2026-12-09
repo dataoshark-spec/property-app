@@ -1412,7 +1412,6 @@
   .dtl-due-toggle:focus-visible{outline:1px solid var(--accent-deep);outline-offset:2px;}
   #dtlDueFields{margin-block-start:7px;}
   #dtlDueFields[hidden]{display:none;}
-  #dtlDueFields.dtl-due-highlight .dtl-due-heading{color:#876400;}
   [data-theme="dark"] #dtlDueFields.dtl-due-highlight .dtl-due-heading{color:#FFD45C;}
   @media(hover:hover){.dtl-due-toggle:hover .dtl-due-arrow{background:var(--surface-2);}}
   @media(prefers-reduced-motion:reduce){.dtl-due-toggle .dtl-chevron{transition:none;}}
@@ -3216,7 +3215,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09H";
+const APP_VERSION = "2026.12.09I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
