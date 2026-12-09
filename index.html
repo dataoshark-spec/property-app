@@ -1841,10 +1841,9 @@
   .lp-name-edit{min-width:0;max-width:180px;flex:1;padding:4px 6px;border:1px solid var(--accent);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;}
   .lp-name[hidden],.lp-name-edit[hidden]{display:none;}
   #linkSettingsRows{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
-  .link-settings-head{display:flex;align-items:center;gap:6px;}
-  .link-settings-head{justify-content:space-between;position:relative;}
+  .link-settings-head{display:flex;align-items:center;justify-content:space-between;gap:6px;}
   .link-ink-heading,#columnTextDialog legend.has-ink-help{display:inline-flex;align-items:center;gap:4px;}
-  .link-ink-heading{position:absolute;left:var(--ink-heading-x,50%);top:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--ink-soft);white-space:nowrap;}
+  .link-ink-heading{font-size:12px;color:var(--ink-soft);white-space:nowrap;}
   .ink-help-baseline{display:inline-block;width:0;height:0;vertical-align:baseline;}
   .ink-help-button{display:inline-grid;place-items:center;padding:0;border:0;width:14px;height:16px;background:transparent;color:#909090;cursor:pointer;-webkit-tap-highlight-color:transparent;}
   .ink-help-button svg{display:block;width:14px;height:14px;pointer-events:none;transform:translateY(var(--ink-help-offset,0px));border-radius:50%;}
@@ -2389,7 +2388,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     <div class="fpanel-foot"><button type="button" class="cal-fbtn cal-clear" id="linkFilterClear">清除篩選</button><button type="button" class="cal-fbtn cal-today" id="linkFilterApply">套用</button></div>
     </div>
       <div id="linkSettingsCard" role="tabpanel" aria-labelledby="linkManageTab" hidden>
-        <div class="link-settings-head"><small class="link-filter-hint">按「套用」儲存變更。</small><span class="link-ink-heading">字色</span>
+        <div class="link-settings-head"><span class="link-ink-heading">字色</span>
           <div class="link-settings-actions">
             <button class="link-action symbol add" type="button" id="linkAddSlot" aria-label="新增連結欄位"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8h12 M8 2v12"/></svg></button>
           </div>
@@ -3263,7 +3262,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10L";
+const APP_VERSION = "2026.12.10M";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4302,13 +4301,6 @@ function addLinkInkHelp(label,message,name){
 }
 const linkSettingsHead=linkFilterBg.querySelector(".link-settings-head");
 addLinkInkHelp(linkSettingsHead.querySelector(".link-ink-heading"),"選黑字或白字，優先於連結欄的內容字色。","連結字色說明");
-function alignLinkInkHeading(){
-  const control=linkFilterBg.querySelector(".link-setting-row .link-text-color");
-  if(!control||!control.getClientRects().length)return;
-  const r=control.getBoundingClientRect();
-  linkSettingsHead.style.setProperty("--ink-heading-x",(r.left+r.width/2-linkSettingsHead.getBoundingClientRect().left)+"px");
-}
-new ResizeObserver(alignLinkInkHeading).observe(linkSettingsHead);
 document.addEventListener("pointerdown",event=>{
   if(linkInkHelpAnchor&&!linkInkHelpTip.contains(event.target)&&!linkInkHelpAnchor.contains(event.target))closeLinkInkHelp();
 },true);
@@ -11201,7 +11193,6 @@ function renderLinkSettings(){
   const renamedColor=renamed.querySelector(".link-setting-color");renamedColor.dataset.color=platformEdit.draft.renamedLinkColor;renamedColor.style.setProperty("--selected-color",renamedColor.dataset.color);
   showInkValue(renamed.querySelector(".link-text-color"),platformEdit.draft.renamedLinkTextColor);
   renamedColor.style.setProperty("--selected-ink",linkSettingInk(platformEdit.draft.renamedLinkTextColor,renamedColor.dataset.color));
-  alignLinkInkHeading();
   linkInkChoice.position();
 }
 function moveLinkSlot(id,to){
