@@ -3242,7 +3242,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10C";
+const APP_VERSION = "2026.12.10D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14034,6 +14034,20 @@ html[data-mark-style=rail] .mark-action span{font-size:0;width:4px;height:66%;bo
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
 /* The sticky marker gutter covers the table's left border along the body. */
 #mark-outside{box-shadow:inset -1px 0 var(--line)}
+@media(max-width:819px){
+  #tableWrap{--table-corner:12px;--inner-corner:calc(var(--table-corner) - 1px);border-radius:var(--table-corner);}
+  /* Keep the marker rail scrollable beside the table. Leave the frame's own
+     rounded border exposed between the rail and the clipped table surface. */
+  #tableWrap>.tbody-wrap{
+    border-radius:0 var(--inner-corner) var(--inner-corner) 0;
+    /* Two independent silhouettes: the 25px marker area and the table,
+       which starts at 26px and has 11px inner corners. */
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='25' height='100%25'/%3E%3Crect x='26' width='100%25' height='100%25' rx='11'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  }
+  #tableWrap .thead-wrap{border-radius:0;}
+  #tableWrap .tbody-wrap::before{width:var(--mark-width);background:var(--paper);}
+  #mark-outside{box-shadow:none;}
+}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
 #mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
