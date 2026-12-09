@@ -3234,7 +3234,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09S";
+const APP_VERSION = "2026.12.09T";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14461,7 +14461,16 @@ gutter.addEventListener('click',e=>{
 #bulkFillPicker button{cursor:pointer}
 #bulkFillPicker [data-close]{flex:none;width:36px;height:36px;border:0;border-radius:9px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui}
 #bulkFillPicker [data-scope]{margin:0;font-size:.85rem;color:var(--ink-soft)}
-#bulkFillPicker .bulk-values{overflow:auto;overscroll-behavior:contain;min-height:44px}
+#bulkFillPicker .bulk-list-frame{position:relative;display:flex;flex-direction:column;min-height:44px}
+#bulkFillPicker .bulk-values{overflow:auto;overscroll-behavior:contain;min-height:0}
+#bulkFillPicker,#bulkFillPicker .bulk-values{scrollbar-width:none}
+#bulkFillPicker::-webkit-scrollbar,#bulkFillPicker .bulk-values::-webkit-scrollbar{display:none}
+#bulkFillPicker .bulk-scroll-hint{position:absolute;left:50%;transform:translateX(-50%);display:grid;place-items:center;width:24px;height:14px;border-radius:7px;pointer-events:none;background:var(--surface-2);color:var(--ink-soft);box-shadow:0 0 0 1px var(--line)}
+#bulkFillPicker .bulk-scroll-hint::before{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0}
+#bulkFillPicker .bulk-scroll-up{top:1px}
+#bulkFillPicker .bulk-scroll-down{bottom:1px}
+#bulkFillPicker .bulk-scroll-up::before{transform:translateY(1px) rotate(225deg)}
+#bulkFillPicker .bulk-scroll-down::before{transform:translateY(-1px) rotate(45deg)}
 #bulkFillPicker .bulk-value{display:grid;grid-template-columns:12px minmax(0,1fr) 14px;align-items:center;column-gap:7px;min-height:42px;padding:0 9px;overflow-wrap:anywhere;cursor:pointer}
 #bulkFillPicker .bulk-value input{appearance:none;box-sizing:border-box;margin:0;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink-soft);background:transparent}
 #bulkFillPicker .bulk-value input:checked{border:4px solid var(--accent-deep)}
@@ -14591,7 +14600,7 @@ document.body.append(menu);
 const actions=menu.firstElementChild;
 const picker=document.createElement('dialog');
 picker.id='bulkFillPicker';picker.setAttribute('aria-labelledby','bulkFillTitle');
-picker.innerHTML='<form><header><strong id="bulkFillTitle"></strong><button type="button" data-close aria-label="關閉" autofocus>×</button></header><p data-scope></p><div class="bulk-values" role="radiogroup" aria-labelledby="bulkFillTitle"></div><input class="fo-input" autocomplete="off"><textarea rows="3" hidden aria-label="填入備註"></textarea><div role="alert"></div><footer><button type="button" class="btn-ghost" data-cancel>取消</button><button type="submit" class="btn-primary">套用</button></footer></form>';
+picker.innerHTML='<form><header><strong id="bulkFillTitle"></strong><button type="button" data-close aria-label="關閉" autofocus>×</button></header><p data-scope></p><div class="bulk-list-frame"><div class="bulk-values" role="radiogroup" aria-labelledby="bulkFillTitle"></div><span class="bulk-scroll-hint bulk-scroll-up" aria-hidden="true" hidden></span><span class="bulk-scroll-hint bulk-scroll-down" aria-hidden="true" hidden></span></div><input class="fo-input" autocomplete="off"><textarea rows="3" hidden aria-label="填入備註"></textarea><div role="alert"></div><footer><button type="button" class="btn-ghost" data-cancel>取消</button><button type="submit" class="btn-primary">套用</button></footer></form>';
 document.body.append(picker);
 const form=picker.querySelector('form'),input=form.querySelector('.fo-input'),memo=form.querySelector('textarea');
 const choices=form.querySelector('.bulk-values'),apply=form.querySelector('[type=submit]'),error=form.querySelector('[role=alert]');
@@ -15013,6 +15022,15 @@ function write(entries,operation,base=visibleState(),addCategory=''){
  paintPropertyState(state);window.propertyUndo?.refresh();window.scheduleSync?.();redraw();
  report(operation==='clear'?'已清空所選內容，可一次還原':'已更新 '+changed.length+' 筆物件，可一次還原');
 }
+const scrollUpHint=picker.querySelector('.bulk-scroll-up'),scrollDownHint=picker.querySelector('.bulk-scroll-down');
+function updateFillScrollHints(){
+ if(!picker.open)return;
+ const top=choices.scrollTop,limit=choices.scrollHeight-choices.clientHeight;
+ scrollUpHint.hidden=top<=1;
+ scrollDownHint.hidden=limit-top<=1;
+}
+choices.addEventListener('scroll',updateFillScrollHints,{passive:true});
+new ResizeObserver(updateFillScrollHints).observe(choices);
 function placePicker(){
  if(!picker.open||!window.visualViewport)return;
  const v=window.visualViewport;
@@ -15082,6 +15100,7 @@ actions.querySelector('[data-fill]').onclick=()=>{
  else if(same!==null)editor.value=same;
  apply.disabled=same===null;
  picker.showModal();placePicker();
+ choices.scrollTop=0;updateFillScrollHints();
  if(!hasOptions)editor.focus({preventScroll:true});
 };
 choices.onchange=()=>{input.value='';memo.value='';apply.disabled=false;error.textContent='';};
