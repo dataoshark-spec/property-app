@@ -1848,8 +1848,10 @@
   .ink-help-baseline{display:inline-block;width:0;height:0;vertical-align:baseline;}
   .ink-help-button{display:inline-grid;place-items:center;padding:0;border:0;width:14px;height:16px;background:transparent;color:#909090;cursor:pointer;-webkit-tap-highlight-color:transparent;}
   .ink-help-button svg{display:block;width:14px;height:14px;pointer-events:none;transform:translateY(var(--ink-help-offset,0px));border-radius:50%;}
-  /* Optical adjustment for the heavier content legend, independent of the hit area. */
-  #columnTextDialog .ink-help-button svg{transform:translateY(calc(var(--ink-help-offset,0px) - .5px));}
+  /* Fine-pointer desktop rendering needs a small optical correction for this bold legend. */
+  @media (pointer:fine){
+    #columnTextDialog .ink-help-button svg{transform:translateY(calc(var(--ink-help-offset,0px) - .5px));}
+  }
   .ink-help-button[hidden]{display:none;}
   #linkInkHelpTip{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(250px,calc(100vw - 20px));padding:10px 12px;border-radius:9px;border:1px solid var(--line);color:var(--ink);background:var(--card);box-shadow:0 5px 16px #18262d21;font:13px/1.6 system-ui,sans-serif;z-index:99999;}
   .link-action{background:var(--card);color:var(--ink-soft);border:1px solid var(--line);border-radius:9px;font:inherit;min-height:34px;min-width:34px;padding:3px 9px;cursor:pointer;}
@@ -3261,7 +3263,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10K";
+const APP_VERSION = "2026.12.10L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
