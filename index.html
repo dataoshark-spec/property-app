@@ -3218,7 +3218,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09K";
+const APP_VERSION = "2026.12.09L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14421,6 +14421,9 @@ gutter.addEventListener('click',e=>{
 @media(pointer:coarse){#bulkMenu button{min-height:40px}}
 
 #imageExportPreview button:where(:not(.btn-primary,.btn-ghost)){color:#233c41;background:#fff;border:1px solid var(--border,#ccd8dc);border-radius:7px;padding:5px 10px;cursor:pointer}#imageExportPreview{padding:0;border:1px solid #ccd9dc;border-radius:16px;width:min(1160px,94vw);max-width:94vw;color:#233c41;background:white;box-shadow:0 18px 80px #0d242e35;font:15px/1.4 "Microsoft JhengHei",sans-serif;margin:auto}#imageExportPreview::backdrop{background:#10282c80}#imageExportPreview[open]{display:flex;flex-direction:column;max-height:92dvh}#imageExportPreview .ix-head,#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}.ix-head strong{font-size:19px}#imageExportPreview .ix-close{margin-left:auto;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border-radius:10px;background:#eff4f4;color:#29464d;font:400 30px/1 Arial,sans-serif}
+#imageExportPreview .ix-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px}
+#imageExportPreview .ix-head strong{grid-column:2;text-align:center}
+#imageExportPreview .ix-group:has(input:disabled){opacity:.5;cursor:default}
 #imageExportPreview::backdrop{touch-action:none}
 #imageExportPreview .ix-stage{overscroll-behavior:contain}
 @media (pointer:coarse){
@@ -15244,9 +15247,7 @@ const columnTextDialog=document.getElementById("columnTextDialog");
 installDialogChoices(columnTextDialog,[...columnTextDialog.querySelectorAll(".ct-line select")],{listClass:"ct-size-menu",minWidth:105});
 let shot;
 
-// Keep the same header surface in both modes and preserve readable column colors.
-const exportHeaderFill='#dcedea';
-function readableExportHeaderStyles(styles){
+function readableExportHeaderStyles(styles,headerFill){
  const sample=document.createElement('canvas');sample.width=sample.height=1;
  const ctx=sample.getContext('2d',{willReadFrequently:true});
  const linear=value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4;
@@ -15254,11 +15255,11 @@ function readableExportHeaderStyles(styles){
   const [r,g,b]=ctx.getImageData(0,0,1,1).data;
   return 0.2126*linear(r/255)+0.7152*linear(g/255)+0.0722*linear(b/255);
  };
- ctx.fillStyle=exportHeaderFill;ctx.fillRect(0,0,1,1);
+ ctx.fillStyle=headerFill;ctx.fillRect(0,0,1,1);
  const base=luminance(),colors=new Map();
  return styles.map(style=>{
   if(!colors.has(style.color)){
-   ctx.fillStyle=exportHeaderFill;ctx.fillRect(0,0,1,1);
+   ctx.fillStyle=headerFill;ctx.fillRect(0,0,1,1);
    ctx.fillStyle=style.color;ctx.fillRect(0,0,1,1);
    const ink=luminance();
    const contrast=(Math.max(base,ink)+0.05)/(Math.min(base,ink)+0.05);
@@ -15282,9 +15283,9 @@ function snapshot(){
  const column=field=>tableFieldsNow.indexOf(slotFor(field)?'links':field);
  const headers=fs.map(field=>fieldLabel(field));
  const tableHeaders=head.querySelectorAll('th');
- const headerStyles=readableExportHeaderStyles(fs.map(field=>{
+ const headerStyles=fs.map(field=>{
   const th=tableHeaders[column(field)];return textStyle(th.querySelector('.th-label')||th);
- }));
+ });
  const projected=ids.map(id=>{
   const tr=all.get(id),record=records.get(id),styles=[];
   const cells=fs.map((field,j)=>{
@@ -15300,14 +15301,23 @@ function snapshot(){
    styles[j]=textStyle(content.querySelector('.tneed-has')||content);
    return value;
   });
-  return {category:record?.cat||'未分類',cells,styles,rowBackground:''};
+  return {category:record?.cat||'',cells,styles,rowBackground:''};
  });
  return {fs,headers,headerStyles,selectedCount:selection.size,rows:projected,
   palette:{card:colors.getPropertyValue('--card').trim()||(dark?'#152022':'#fff'),
    stripe:colors.getPropertyValue('--surface-2').trim()||(dark?'#202b2e':'#f7f9f9'),
    line:colors.getPropertyValue('--line').trim()||(dark?'#3b4c4a':'#d7e2e3'),
-   ink:colors.color,
-   group:dark?'#24473d':'#dcedea'}};
+   ink:colors.color}};
+}
+
+function exportCategoryPalette(category){
+ const neutral=[132,148,160];
+ const color=category?hexToRgb(categoryButtonFill(catColor(category))):null;
+ const base=color||neutral;
+ const pale=Math.min(...base)>=235;
+ const mix=(target,ratio)=>rgbToHex(...base.map((channel,i)=>Math.round(channel+(target[i]-channel)*ratio)));
+ return {fill:pale?mix([32,32,32],.04):mix([255,255,255],.74),
+  line:pale?mix([32,32,32],.59):mix([26,32,38],.43),ink:mix([26,32,38],.78)};
 }
 
 function drawImageSheet(shot,cv,options,sheet=null){
@@ -15345,13 +15355,16 @@ function drawImageSheet(shot,cv,options,sheet=null){
    if(value&&vector)node('text',{x,y,fill:ctx.fillStyle,'text-anchor':ctx.textAlign==='center'?'middle':'start','font-family':fontFamily,'font-weight':weight,'font-size':size}).textContent=value;
  }
  const headers=shot.headers,black=options.ink==='black',compact=options.density==='compact';
+ const group=options.group&&!fs.includes('cat');
+ const headerFill=group?'#a9c9c2':'#dcedea',headerLine='#637f7b';
+ const headerStyles=black?shot.headerStyles:readableExportHeaderStyles(shot.headerStyles,headerFill);
  const headSize=compact?14:16,bodySize=compact?16:17;
- const palette=black?{card:'#fff',stripe:'#f7f9f9',line:'#d7e2e3',ink:'#000',group:'#dcedea'}:shot.palette;
+ const palette=black?{card:'#fff',stripe:'#f7f9f9',line:'#d7e2e3',ink:'#000'}:shot.palette;
  const inset=compact?7:11,rowHeight=compact?26:35,margin=compact?18:28;
  const long=new Set(['addr','store','note','name','tel']);
  const singleLine=value=>String(value).replace(/[\r\n\u2028\u2029]+/g,' ');
  const widths=fs.map((f,j)=>{
-   cellFont(shot.headerStyles[j],headSize);
+   cellFont(headerStyles[j],headSize);
    let widest=ctx.measureText(headers[j]).width;
    for(const row of ds){
      if(!row.cells[j])continue;
@@ -15360,20 +15373,23 @@ function drawImageSheet(shot,cv,options,sheet=null){
    }
    return Math.max(compact?48:66,Math.ceil(widest)+(compact?16:28));
  });
- const groupLabel=row=>row.category;
+ const groupLabel=row=>row.category||'未分類';
  font(700,headSize+2);
- const minGroupWidth=options.group?ds.reduce((w,row)=>Math.max(w,Math.ceil(ctx.measureText(groupLabel(row)).width)+80),0):0;
+ const minGroupWidth=group?ds.reduce((w,row)=>Math.max(w,Math.ceil(ctx.measureText(groupLabel(row)).width)+80),0):0;
  const total=widths.reduce((a,b)=>a+b,0),width=Math.max(450,(Math.max(total,minGroupWidth))+2*margin);
  widths.forEach((v,i)=>widths[i]=v*(width-2*margin)/total);
  function wrap(s,limit){const out=[''];for(const ch of String(s)){if(ch==='\n'){out.push('');continue}let i=out.length-1;if(out[i]&&ctx.measureText(out[i]+ch).width>limit)out.push(ch);else out[i]+=ch;}return out;}
  font(700,27);const titleLines=wrap(options.title.trim()||'物件清單',width-2*margin);
- const top=(compact?32:48)+titleLines.length*35,head=compact?30:40,group=options.group;
+ const top=(compact?32:48)+titleLines.length*35,head=compact?30:40;
  let h=top+head;const layouts=[];let previous=null;
  const groupOrder=new Map([...new Set(ds.map(row=>row.category))].map((name,i)=>[name,i]));
  const grouped=group?[...ds].sort((a,b)=>groupOrder.get(a.category)-groupOrder.get(b.category)):ds;
  for(const row of grouped){
- const label=group?groupLabel(row):'';
- if(label&&label!==previous){layouts.push({group:label,y:h,h:rowHeight+5});h+=rowHeight+5}previous=label;
+ if(group&&row.category!==previous){
+   layouts.push({group:groupLabel(row),colors:exportCategoryPalette(row.category),y:h,h:rowHeight+5});
+   h+=rowHeight+5;
+ }
+ previous=row.category;
  const lines=row.cells.map(s=>[singleLine(s)]);
  layouts.push({lines,styles:row.styles,rowBackground:row.rowBackground,y:h,h:rowHeight});h+=rowHeight;
  }
@@ -15386,21 +15402,26 @@ function drawImageSheet(shot,cv,options,sheet=null){
    sheet.style.setProperty('--ix-width',width+'px');
  }
  ctx.scale(scale,scale);ctx.fillStyle=palette.card;rect(0,0,width,height);ctx.fillStyle=palette.line;rect(0,0,width,2);
- ctx.textBaseline='alphabetic';ctx.fillStyle=palette.ink;font(700,27);titleLines.forEach((s,i)=>text(s,margin,(compact?32:42)+i*35));
+ ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=palette.ink;font(700,27);
+ titleLines.forEach((line,i)=>text(line,width/2,(compact?32:42)+i*35));
+ ctx.textAlign='left';
  function cells(texts,styles,y,rh,heading=false){
  let x=margin;for(let j=0;j<fs.length;j++){const left=long.has(fs[j]);ctx.textAlign=left?'left':'center';cellFont(styles[j],heading?headSize:bodySize);ctx.fillStyle=black?'#000':styles[j]?.color||palette.ink;
- const lines=texts[j];lines.forEach((s,k)=>text(s,left?x+inset:x+widths[j]/2,y+rh/2+(k-(lines.length-1)/2)*22));x+=widths[j];if(j<fs.length-1){ctx.fillStyle=palette.line;rect(x-0.5,y,1,rh)}}
+ const lines=texts[j];lines.forEach((s,k)=>text(s,left?x+inset:x+widths[j]/2,y+rh/2+(k-(lines.length-1)/2)*22));x+=widths[j];if(j<fs.length-1){ctx.fillStyle=heading&&group?headerLine:palette.line;rect(x-0.5,y,1,rh)}}
  ctx.textAlign='left';
  }
- ctx.fillStyle=exportHeaderFill;rect(margin,top,width-2*margin,head);cells(headers.map(h=>[h]),shot.headerStyles,top,head,true);
+ ctx.fillStyle=headerFill;rect(margin,top,width-2*margin,head);cells(headers.map(h=>[h]),headerStyles,top,head,true);
+ if(group){ctx.fillStyle=headerLine;rect(margin,top+head-1,width-2*margin,1);}
  let idx=0;for(const row of layouts){if(row.group){
    const midX=width/2,midY=row.y+row.h/2;
-   ctx.fillStyle=palette.group;rect(margin,row.y,width-2*margin,row.h);
-   ctx.fillStyle=palette.line;rect(margin,row.y+row.h-1,width-2*margin,1);
+   ctx.fillStyle=row.colors.fill;rect(margin,row.y,width-2*margin,row.h);
+   ctx.fillStyle=row.colors.line;
+   rect(margin,row.y,width-2*margin,1);
+   rect(margin,row.y+row.h-1,width-2*margin,1);
    font(700,headSize+2);
    const gap=ctx.measureText(row.group).width/2+10;
-   ctx.fillStyle=palette.line;rect(midX-gap-22,midY,22,1);rect(midX+gap,midY,22,1);
-   ctx.textAlign='center';ctx.fillStyle=palette.ink;text(row.group,midX,midY);ctx.textAlign='left';
+   ctx.fillStyle=row.colors.line;rect(midX-gap-22,midY,22,1);rect(midX+gap,midY,22,1);
+   ctx.textAlign='center';ctx.fillStyle=black?'#000':row.colors.ink;text(row.group,midX,midY);ctx.textAlign='left';
    idx=0;continue}
  const background=(!black&&row.rowBackground)||(idx%2?palette.stripe:'');idx++;
  if(background){ctx.fillStyle=background;rect(margin,row.y,width-2*margin,row.h)}cells(row.lines,row.styles,row.y,row.h);ctx.fillStyle=palette.line;rect(margin,row.y+row.h-1,width-2*margin,1);}
@@ -15422,14 +15443,16 @@ function draw(){
  summary.replaceChildren(count,range,dimensions);
 }
 function imageDefaults(shot){
- const categories=new Set(shot.rows.map(row=>row.category));
+ const categories=new Set(shot.rows.map(row=>row.category||'未分類'));
  const title=categories.size===1?[...categories][0]+'｜物件清單':'物件清單';
  return {...readExportStyle(),title,group:false};
 }
 function openExport(){
  shot=snapshot();if(!shot.fs.length)return;hideMenu(false);
  const options=imageDefaults(shot);
- field.value=options.title;groupBox.checked=options.group;ink.value=options.ink;density.value=options.density;
+ field.value=options.title;
+ groupBox.disabled=shot.fs.includes('cat');groupBox.checked=!groupBox.disabled&&options.group;
+ ink.value=options.ink;density.value=options.density;
  stage.classList.remove('ix-large');dialog.querySelector('.ix-zoom').textContent='放大檢視';if(!renderPreview())return;dialog.showModal();dialog.querySelector('.ix-close').focus();
 }
 function renderPreview(){
