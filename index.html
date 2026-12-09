@@ -1406,12 +1406,15 @@
   .dtl-card3 > .dtl-price{min-width:max-content;}
   .dtl-card3 > .dtl-cell > :is(.dtl-k,.dtl-v){line-height:1.4;}
   .dtl-due-toggle{width:100%;min-height:26px;padding:0;border:0;border-radius:7px;background:none;font-family:inherit;line-height:inherit;text-align:start;cursor:pointer;}
-  .dtl-due-toggle .dtl-chevron{width:12px;height:12px;margin-inline-start:auto;margin-inline-end:7px;color:var(--text-faint);transition:transform .18s ease;}
+  .dtl-due-arrow{margin-inline-start:auto;display:inline-grid;place-items:center;flex:0 0 26px;width:26px;height:26px;border-radius:7px;}
+  .dtl-due-toggle .dtl-chevron{width:12px;height:12px;color:var(--text-faint);transition:transform .18s ease;}
   .dtl-due-toggle[aria-expanded=true] .dtl-chevron{transform:rotate(180deg);}
   .dtl-due-toggle:focus-visible{outline:1px solid var(--accent-deep);outline-offset:2px;}
   #dtlDueFields{margin-block-start:7px;}
   #dtlDueFields[hidden]{display:none;}
-  @media(hover:hover){.dtl-due-toggle:hover{background:var(--surface-2);}}
+  #dtlDueFields.dtl-due-highlight .dtl-due-heading{color:#876400;}
+  [data-theme="dark"] #dtlDueFields.dtl-due-highlight .dtl-due-heading{color:#FFD45C;}
+  @media(hover:hover){.dtl-due-toggle:hover .dtl-due-arrow{background:var(--surface-2);}}
   @media(prefers-reduced-motion:reduce){.dtl-due-toggle .dtl-chevron{transition:none;}}
   .dtl-price .dtl-v{white-space:nowrap;}
   .dtl-card3.tight > .dtl-cell:not(.dtl-addr) .dtl-k{font-size:.7rem;}
@@ -3213,7 +3216,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09G";
+const APP_VERSION = "2026.12.09H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7623,6 +7626,7 @@ function closeForm(){
 
 // ===== 物件明細(唯讀,卡片檢視正常模式點卡片開啟) =====
 const detailBg = document.getElementById("detailBg");
+let detailDueHighlightTimer=0;
 function fitDetailFacts(){
   if(!detailBg.classList.contains("open")) return;
   const grid=detailBg.querySelector(".dtl-card3");
@@ -7706,11 +7710,11 @@ function openDetail(id){
   const dueContent = dueText ? `<span class="dtl-v dtl-copy" data-copy="${esc(dueText)}">${esc(dueText)}</span>` : emptyValue;
   const basic = `<div class="dtl-sec">
     <button type="button" class="dtl-h dtl-due-toggle" aria-label="基本資料中的到期日" aria-expanded="false" aria-controls="dtlDueFields">
-      ${IC_INFO}基本資料<svg class="dtl-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+      ${IC_INFO}基本資料<span class="dtl-due-arrow"><svg class="dtl-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></span>
     </button>
     <div class="dtl-card3">${cell("售價", _price, "dtl-price")}${cell("格局", d.layout)}${cell("樓層", d.floor)}${cell("地址", d.addr, "dtl-addr")}</div>
     <div class="dtl-sec" id="dtlDueFields" hidden>
-      <div class="dtl-h">${dueIcon}到期日</div>
+      <div class="dtl-h">${dueIcon}<span class="dtl-due-heading">到期日</span></div>
       <div class="dtl-card"><div class="dtl-cell dtl-wide">${dueContent}</div></div>
     </div>
   </div>`;
@@ -7748,6 +7752,7 @@ function openDetail(id){
 }
 function closeDetail(){
   closeNeedOrderUI();
+  clearTimeout(detailDueHighlightTimer);
   detailBg.classList.remove("open");
   unlockOverlay();
   applyPendingMergeIfAny();
@@ -7848,7 +7853,12 @@ document.getElementById("detailBody").addEventListener("click", e => {
     const fields = document.getElementById(toggle.getAttribute("aria-controls"));
     fields.hidden = !fields.hidden;
     toggle.setAttribute("aria-expanded", String(!fields.hidden));
-    if (!fields.hidden) alignDetailEmptyLines();
+    clearTimeout(detailDueHighlightTimer);
+    fields.classList.toggle("dtl-due-highlight",!fields.hidden);
+    if (!fields.hidden){
+      detailDueHighlightTimer=setTimeout(()=>fields.classList.remove("dtl-due-highlight"),1000);
+      alignDetailEmptyLines();
+    }
     return;
   }
   const cp = e.target.closest(".dtl-copy"); if (cp) copyFieldText(cp);
