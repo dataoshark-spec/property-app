@@ -3218,7 +3218,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09M";
+const APP_VERSION = "2026.12.09N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -15381,13 +15381,14 @@ function drawImageSheet(shot,cv,options,sheet=null){
  function wrap(s,limit){const out=[''];for(const ch of String(s)){if(ch==='\n'){out.push('');continue}let i=out.length-1;if(out[i]&&ctx.measureText(out[i]+ch).width>limit)out.push(ch);else out[i]+=ch;}return out;}
  font(700,27);const titleLines=wrap(options.title.trim()||'物件清單',width-2*margin);
  const top=(compact?32:48)+titleLines.length*35,head=compact?30:40;
+ const groupHeight=compact?20:26;
  let h=top+head;const layouts=[];let previous=null;
  const groupOrder=new Map([...new Set(ds.map(row=>row.category))].map((name,i)=>[name,i]));
  const grouped=group?[...ds].sort((a,b)=>groupOrder.get(a.category)-groupOrder.get(b.category)):ds;
  for(const row of grouped){
  if(group&&row.category!==previous){
-   layouts.push({group:groupLabel(row),colors:exportCategoryPalette(row.category),y:h,h:rowHeight+5});
-   h+=rowHeight+5;
+   layouts.push({group:groupLabel(row),colors:exportCategoryPalette(row.category),y:h,h:groupHeight});
+   h+=groupHeight;
  }
  previous=row.category;
  const lines=row.cells.map(s=>[singleLine(s)]);
@@ -15401,8 +15402,9 @@ function drawImageSheet(shot,cv,options,sheet=null){
    sheet.setAttribute('font-family',family);
    sheet.style.setProperty('--ix-width',width+'px');
  }
- ctx.scale(scale,scale);ctx.fillStyle=palette.card;rect(0,0,width,height);ctx.fillStyle=palette.line;rect(0,0,width,2);
- ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=palette.ink;font(700,27);
+ ctx.scale(scale,scale);ctx.fillStyle=palette.card;rect(0,0,width,height);
+ ctx.fillStyle=group?'#000':palette.line;rect(0,0,width,group?top:2);
+ ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=group?'#fff':palette.ink;font(700,27);
  titleLines.forEach((line,i)=>text(line,width/2,(compact?32:42)+i*35));
  ctx.textAlign='left';
  function cells(texts,styles,y,rh,heading=false){
