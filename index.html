@@ -961,7 +961,8 @@
   .fopt-main{flex:1;min-width:0;display:flex;align-items:center;gap:11px;padding:5px 2px;font-size:.94rem;color:var(--ink);cursor:pointer;}
   .fopt-main span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   /* floor-filter-and-counts:start */
-  .fopt-count{flex:none;color:var(--ink-soft);font-size:.84em;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .fopt-main:has(.fopt-count){line-height:1.5rem;}
+  .fopt-count{line-height:inherit;flex:none;color:var(--ink-soft);font-size:.84em;font-variant-numeric:tabular-nums;white-space:nowrap;}
   .floor-range-group{border:0;margin:0;padding:10px 0 14px;min-width:0;}
   .floor-range-group+.floor-range-group{border-top:1px solid var(--line);padding-top:16px;}
   .floor-range-group legend{float:left;display:flex;justify-content:space-between;width:100%;padding:0 2px 4px;color:var(--ink);font-size:.88rem;font-weight:700;}
@@ -3241,7 +3242,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10B";
+const APP_VERSION = "2026.12.10C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
