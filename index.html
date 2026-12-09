@@ -3236,7 +3236,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09W";
+const APP_VERSION = "2026.12.09X";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13292,13 +13292,21 @@ function handleQuickLinkClick(event){
   }
   const heldPointers=new Set();
   let deadline=0;
+  function clearHighlights(){
+    document.querySelectorAll('.history-highlight').forEach(el=>el.classList.remove('history-highlight'));
+  }
+  function clearHighlightOnInteraction(event){
+    if(feedback.classList.contains('show')&&!feedback.contains(event.target))clearHighlights();
+  }
+  window.addEventListener('pointerdown',clearHighlightOnInteraction,{capture:true,passive:true});
+  window.addEventListener('click',clearHighlightOnInteraction,true);
   function dismissWhenReady(){
     clearTimeout(timer);
     if(heldPointers.size)return;
     const left=deadline-performance.now();
     if(left>0){timer=setTimeout(dismissWhenReady,Math.ceil(left));return;}
     feedback.classList.remove('show');
-    document.querySelectorAll('.history-highlight').forEach(el=>el.classList.remove('history-highlight'));
+    clearHighlights();
   }
   feedback.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
@@ -13325,7 +13333,7 @@ function handleQuickLinkClick(event){
     }
     feedback.replaceChildren(badge,subject,details);
     feedback.classList.add('show');
-    document.querySelectorAll('.history-highlight').forEach(el=>el.classList.remove('history-highlight'));
+    clearHighlights();
     for(const change of step){
       const row=document.querySelector((viewMode==='table'?'.tbody-wrap tr':'#cards .card')+'[data-id="'+CSS.escape(change.id)+'"]');
       if(!row)continue;
