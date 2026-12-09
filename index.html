@@ -1845,8 +1845,9 @@
   .link-settings-head{justify-content:space-between;position:relative;}
   .link-ink-heading,#columnTextDialog legend.has-ink-help{display:inline-flex;align-items:center;gap:4px;}
   .link-ink-heading{position:absolute;left:var(--ink-heading-x,50%);top:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--ink-soft);white-space:nowrap;}
-  .ink-help-button{display:inline-grid;place-items:center;padding:0;border:0;width:14px;height:16px;background:transparent;color:#909090;cursor:pointer;}
-  .ink-help-button svg{display:block;width:14px;height:14px;pointer-events:none;}
+  .ink-help-baseline{display:inline-block;width:0;height:0;vertical-align:baseline;}
+  .ink-help-button{display:inline-grid;place-items:center;padding:0;border:0;width:14px;height:16px;background:transparent;color:#909090;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+  .ink-help-button svg{display:block;width:14px;height:14px;pointer-events:none;transform:translateY(var(--ink-help-offset,0px));border-radius:50%;}
   .ink-help-button[hidden]{display:none;}
   #linkInkHelpTip{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(250px,calc(100vw - 20px));padding:10px 12px;border-radius:9px;border:1px solid var(--line);color:var(--ink);background:var(--card);box-shadow:0 5px 16px #18262d21;font:13px/1.6 system-ui,sans-serif;z-index:99999;}
   .link-action{background:var(--card);color:var(--ink-soft);border:1px solid var(--line);border-radius:9px;font:inherit;min-height:34px;min-width:34px;padding:3px 9px;cursor:pointer;}
@@ -3258,7 +3259,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10I";
+const APP_VERSION = "2026.12.10J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4257,12 +4258,34 @@ function positionLinkInkHelp(){
   linkInkHelpTip.style.top=(r.bottom+box.height+8<innerHeight?r.bottom+5:r.top-box.height-5)+"px";
 }
 function addLinkInkHelp(label,message,name){
+  const text=document.createElement("span");
+  text.append(label.firstChild);
+  const baseline=document.createElement("span");
+  baseline.className="ink-help-baseline";baseline.setAttribute("aria-hidden","true");text.append(baseline);
+  label.append(text);
   const button=document.createElement("button");
   button.type="button";button.className="ink-help-button";
   button.setAttribute("aria-label",name);button.setAttribute("aria-expanded","false");
   button.setAttribute("aria-controls",linkInkHelpTip.id);
   button.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7v4"/><circle cx="8" cy="4.8" r=".7" fill="currentColor" stroke="none"/></svg>';
   label.append(button);
+  const ctx=document.createElement("canvas").getContext("2d");
+  function alignCircle(){
+    if(!ctx||!button.getClientRects().length)return;
+    const style=getComputedStyle(text);
+    // Measure at the displayed scale so rounding at small font sizes is not magnified by pinch zoom.
+    const scale=devicePixelRatio*(window.visualViewport?.scale||1);
+    ctx.font=style.fontStyle+" "+style.fontWeight+" "+(parseFloat(style.fontSize)*scale)+"px "+style.fontFamily;
+    const ink=ctx.measureText(text.textContent);
+    const center=baseline.getBoundingClientRect().top+(ink.actualBoundingBoxDescent-ink.actualBoundingBoxAscent)/(2*scale);
+    const rect=button.getBoundingClientRect();
+    button.style.setProperty("--ink-help-offset",(center-rect.top-rect.height/2)+"px");
+  }
+  new ResizeObserver(alignCircle).observe(button);
+  window.visualViewport?.addEventListener("resize",alignCircle);
+  document.fonts?.addEventListener("loadingdone",alignCircle);
+  button.addEventListener("pointerdown",()=>button.setAttribute("data-pointer-focus",""));
+  for(const type of ["keydown","blur"])button.addEventListener(type,()=>button.removeAttribute("data-pointer-focus"));
   button.addEventListener("click",()=>{
     const wasOpen=linkInkHelpAnchor===button;
     closeLinkInkHelp();if(wasOpen)return;
@@ -13520,6 +13543,10 @@ function handleQuickLinkClick(event){
 #columnTextDialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
 #columnTextDialog h2{margin:0;font-family:inherit;font-size:17px;font-weight:700;line-height:1.45;}
 #columnTextDialog :is(button,select,input,[tabindex="0"]):focus-visible{outline:1px solid var(--ink-soft);outline-offset:1px;box-shadow:none;}
+/* Keep the focus indicator around the actual circle and only for keyboard navigation. */
+:is(#columnTextDialog,#linkFilterBg) .ink-help-button:focus{outline:none;box-shadow:none;}
+:is(#columnTextDialog,#linkFilterBg) .ink-help-button:focus-visible:not([data-pointer-focus]) svg{outline:2px solid var(--ink-soft);outline-offset:2px;}
+@media(forced-colors:active){:is(#columnTextDialog,#linkFilterBg) .ink-help-button:focus-visible:not([data-pointer-focus]) svg{outline-color:Highlight;}}
 @media(forced-colors:active){#columnTextDialog :is(button,select,input,[tabindex="0"]):focus-visible{outline-color:Highlight;}}
 #columnTextDialog header button{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-soft);border-radius:10px;width:44px;height:44px;flex:none;font-size:26px;line-height:1;font-weight:500;display:grid;place-items:center;cursor:pointer;}
 #columnTextDialog .ct-preview{border:1px solid var(--line);border-radius:10px;overflow:hidden auto;text-align:center;
