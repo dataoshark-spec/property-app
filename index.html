@@ -2888,9 +2888,12 @@ function foldHistory(h,event){
  }else{h.undo.push(event);if(h.undo.length>20)h.undo.shift();}
  h.redo=[];
 }
-function historyChange(base,intent,latest,saved,group,order){
+function historyChange(base,intent,latest,saved,group,order,addedCategory){
  // Record only the device's requested edits, excluding changes arriving in a merge.
- if(!base||!latest||base.resetAt!==saved.resetAt||!same(base.cats,intent.cats)||!same(base.settings.linkSlots,intent.settings.linkSlots))return;
+ if(!base||!latest||base.resetAt!==saved.resetAt||!same(base.settings.linkSlots,intent.settings.linkSlots))return;
+ if(addedCategory){
+  if(!same(latest.cats,base.cats)||!same([...base.cats,addedCategory],intent.cats)||!same(saved.cats,intent.cats))return;
+ }else if(!same(base.cats,intent.cats))return;
  const map=list=>new Map(list.map(r=>[r.id,r]));
  const baseMap=map(base.items),wanted=map(intent.items),old=map(latest.items),now=map(saved.items);
  let positions;
@@ -2920,7 +2923,7 @@ function historyChange(base,intent,latest,saved,group,order){
    changes.push({id,before:project(before),after:project(after),fields});
   }
  }
- if(changes.length)return {epoch:saved.resetAt,changes,group};
+ if(changes.length)return {epoch:saved.resetAt,changes,group,...(addedCategory?{addedCategory}:{})};
 }
 function historyMove(latest,h,request){
  const stack=h[request.move],step=stack.at(-1);
@@ -2963,6 +2966,16 @@ function historyMove(latest,h,request){
     else if(own(to,k))current[k]=to[k];
     else delete current[k];
    }
+  }
+ }
+ if(step.addedCategory){
+  const cat=step.addedCategory,existing=next.cats.find(c=>c.key===cat.key);
+  if(back){
+   if(!same(existing,cat)||next.items.some(r=>r.cat===cat.key))conflict("新增的類別已變更或有其他物件使用。");
+   next.cats=next.cats.filter(c=>c.key!==cat.key);
+  }else{
+   if(existing||next.cats.length>=200)conflict("無法再次新增此類別，請確認目前類別清單。");
+   next.cats.push(clone(cat));
   }
  }
  next.items=next.items.filter(r=>!removed.has(r.id));
@@ -3125,7 +3138,7 @@ function createStore(storage){
   do{const id=root.crypto&&typeof root.crypto.randomUUID==="function"?root.crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2);key=prefix+id}while(storage.getItem(key)!==null);
   // Success is reported only after this window's immutable write is durable.
   // Concurrent windows cannot replace one another's pending writes.
-  const event=replay?.event||(opts.history && historyChange(base,original,latest,next,opts.group,history.order));
+  const event=replay?.event||(opts.history && historyChange(base,original,latest,next,opts.group,history.order,opts.addedCategory));
   if(event){
    if(!event.move)event.id=key;
    packet.localEvent=event;
@@ -3221,7 +3234,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09R";
+const APP_VERSION = "2026.12.09S";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5215,7 +5228,7 @@ window.isTableBusy = function({includeCategoryManager=true}={}){
   const cb = document.getElementById("calBg"); if (cb && cb.classList.contains("open")) return true;   // 日曆開啟中:延後同步,避免底下表格被重繪
   const fb = document.getElementById("fltBg"); if (fb && fb.classList.contains("open")) return true;   // 欄位篩選開啟中:同上
   if (linkFilterBg.classList.contains("open")) return true;
-  if(document.querySelector(".category-change-dialog[open]"))return true;
+  if(document.querySelector(".category-change-dialog[open],#bulkFillPicker[open]"))return true;
   const cbg = document.getElementById("catBg"); if (includeCategoryManager && cbg && cbg.classList.contains("open")) return true;
   const cf = document.getElementById("confirmBg"); if (cf && cf.classList.contains("open")) return true;
   return false;
@@ -7189,7 +7202,7 @@ window.addEventListener("keydown", e => {
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
-  if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],.link-settings-dialog[open],#imageExportPreview[open],#bulkMenu"))return;
+  if(e.target.closest("#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],.link-settings-dialog[open],#imageExportPreview[open],#bulkMenu,#bulkFillPicker[open]"))return;
   linkInkChoice.close(true);
   catInkChoice.close(true);
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
@@ -14440,12 +14453,30 @@ gutter.addEventListener('click',e=>{
 #bulkMenu button{display:block;width:100%;border:0;border-radius:7px;background:transparent;text-align:left;padding:7px 11px;cursor:pointer}
 #bulkMenu button:is(:hover,:focus-visible){background:var(--surface-2)}
 #bulkMenu button:disabled{opacity:.45;cursor:default}
-#bulkMenu form{width:min(235px,75vw);padding:5px}
-#bulkMenu input{box-sizing:border-box;width:100%;margin:6px 0;border:1px solid var(--line);border-radius:7px;background:var(--card);padding:7px}
-#bulkMenu .bulk-choices{max-height:135px;overflow:auto}
-#bulkMenu footer{display:flex;gap:6px;padding-top:5px}
-#bulkMenu footer button{text-align:center;background:var(--surface-2)}
-#bulkMenu [role=alert]{color:var(--danger);font-size:.8rem}
+#bulkFillPicker{position:fixed;inset:auto;left:var(--fill-x,50%);top:var(--fill-y,50%);transform:translate(-50%,-50%);margin:0;box-sizing:border-box;width:min(288px,calc(var(--fill-width,100vw) - 40px));max-height:min(80dvh,650px,calc(var(--fill-height,100dvh) - 24px));padding:0;border:1px solid var(--line);border-radius:15px;background:var(--card);color:var(--ink);overflow:auto;overscroll-behavior:contain;}
+#bulkFillPicker::backdrop{background:#16232c70}
+#bulkFillPicker form{display:flex;flex-direction:column;max-height:inherit;box-sizing:border-box;padding:12px;gap:8px}
+#bulkFillPicker header,#bulkFillPicker footer{display:flex;align-items:center;gap:8px}
+#bulkFillPicker header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+#bulkFillPicker button{cursor:pointer}
+#bulkFillPicker [data-close]{flex:none;width:36px;height:36px;border:0;border-radius:9px;background:var(--surface-2);color:var(--ink-soft);font:24px/1 system-ui}
+#bulkFillPicker [data-scope]{margin:0;font-size:.85rem;color:var(--ink-soft)}
+#bulkFillPicker .bulk-values{overflow:auto;overscroll-behavior:contain;min-height:44px}
+#bulkFillPicker .bulk-value{display:grid;grid-template-columns:12px minmax(0,1fr) 14px;align-items:center;column-gap:7px;min-height:42px;padding:0 9px;overflow-wrap:anywhere;cursor:pointer}
+#bulkFillPicker .bulk-value input{appearance:none;box-sizing:border-box;margin:0;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink-soft);background:transparent}
+#bulkFillPicker .bulk-value input:checked{border:4px solid var(--accent-deep)}
+#bulkFillPicker .bulk-swatch{box-sizing:border-box;width:14px;height:14px;border-radius:50%;background:var(--dot,transparent);pointer-events:none}
+#bulkFillPicker .bulk-swatch:is(.uncolored,.white){border:1px solid var(--ink-soft)}
+#bulkFillPicker .bulk-clear{position:relative;display:grid;place-items:center;min-height:42px;border-radius:8px;background:var(--surface-2);color:var(--ink-soft);cursor:pointer}
+#bulkFillPicker .bulk-clear input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+#bulkFillPicker .bulk-clear:has(:checked){color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 1px var(--ink-soft)}
+#bulkFillPicker .bulk-clear:has(:focus-visible){outline:2px solid var(--accent-deep);outline-offset:-2px}
+#bulkFillPicker :is(.fo-input,textarea){box-sizing:border-box;width:100%;min-height:40px;flex:none;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:7px 9px;font:inherit}
+#bulkFillPicker textarea{resize:vertical}
+#bulkFillPicker [hidden],#bulkFillPicker [role=alert]:empty{display:none}
+#bulkFillPicker [role=alert]{color:var(--danger);font-size:.85rem}
+#bulkFillPicker footer button{flex:1;min-height:38px}
+#bulkFillPicker button:disabled{opacity:.5;cursor:default}
 @media(pointer:coarse){#bulkMenu button{min-height:40px}}
 
 #imageExportPreview button:where(:not(.btn-primary,.btn-ghost)){color:#233c41;background:#fff;border:1px solid var(--border,#ccd8dc);border-radius:7px;padding:5px 10px;cursor:pointer}#imageExportPreview{padding:0;border:1px solid #ccd9dc;border-radius:16px;width:min(1160px,94vw);max-width:94vw;color:#233c41;background:white;box-shadow:0 18px 80px #0d242e35;font:15px/1.4 "Microsoft JhengHei",sans-serif;margin:auto}#imageExportPreview::backdrop{background:#10282c80}#imageExportPreview[open]{display:flex;flex-direction:column;max-height:92dvh}#imageExportPreview .ix-head,#imageExportPreview .ix-tools,#imageExportPreview .ix-foot{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}.ix-head strong{font-size:19px}#imageExportPreview .ix-close{margin-left:auto;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border-radius:10px;background:#eff4f4;color:#29464d;font:400 30px/1 Arial,sans-serif}
@@ -14555,9 +14586,15 @@ document.querySelector('.history-tools').after(exitButton);
 
 const menu=document.createElement('div');
 menu.id='bulkMenu';menu.hidden=true;
-menu.innerHTML='<div role="menu" aria-label="選取操作"><button type="button" role="menuitem" data-rows>選取整列</button><button type="button" role="menuitem" data-copy>複製文字</button><button type="button" role="menuitem" data-copy-image="none">複製圖片（不分組）</button><button type="button" role="menuitem" data-copy-image="category">複製圖片（分類別）</button><button type="button" role="menuitem" data-open-links hidden>全部開啟</button><button type="button" role="menuitem" data-fill>批次填入</button><button type="button" role="menuitem" data-clear-cells>多選刪除</button><button type="button" role="menuitem" data-end>結束多選</button></div><form hidden><label><span data-label></span><input aria-label="填入內容" autocomplete="off"></label><div class="bulk-choices"></div><div role="alert"></div><footer><button type="button" data-cancel>取消</button><button type="submit">套用</button></footer></form>';
+menu.innerHTML='<div role="menu" aria-label="選取操作"><button type="button" role="menuitem" data-rows>選取整列</button><button type="button" role="menuitem" data-copy>複製文字</button><button type="button" role="menuitem" data-copy-image="none">複製圖片（不分組）</button><button type="button" role="menuitem" data-copy-image="category">複製圖片（分類別）</button><button type="button" role="menuitem" data-open-links hidden>全部開啟</button><button type="button" role="menuitem" data-fill>批次填入</button><button type="button" role="menuitem" data-clear-cells>多選刪除</button><button type="button" role="menuitem" data-end>結束多選</button></div>';
 document.body.append(menu);
-const actions=menu.firstElementChild,form=menu.querySelector('form'),input=form.querySelector('input'),error=form.querySelector('[role=alert]');
+const actions=menu.firstElementChild;
+const picker=document.createElement('dialog');
+picker.id='bulkFillPicker';picker.setAttribute('aria-labelledby','bulkFillTitle');
+picker.innerHTML='<form><header><strong id="bulkFillTitle"></strong><button type="button" data-close aria-label="關閉" autofocus>×</button></header><p data-scope></p><div class="bulk-values" role="radiogroup" aria-labelledby="bulkFillTitle"></div><input class="fo-input" autocomplete="off"><textarea rows="3" hidden aria-label="填入備註"></textarea><div role="alert"></div><footer><button type="button" class="btn-ghost" data-cancel>取消</button><button type="submit" class="btn-primary">套用</button></footer></form>';
+document.body.append(picker);
+const form=picker.querySelector('form'),input=form.querySelector('.fo-input'),memo=form.querySelector('textarea');
+const choices=form.querySelector('.bulk-values'),apply=form.querySelector('[type=submit]'),error=form.querySelector('[role=alert]');
 const layoutFields=()=>tableFields().flatMap(f=>f==='links'?linkSlotIds().map(slot=>'link:'+slot):[f]);
 const rows=()=>[...table.querySelectorAll('.tbody-wrap tr[data-id]')];
 const token=(id,f)=>JSON.stringify([id,f]);
@@ -14596,7 +14633,7 @@ function noteContextKey(target){
  return row?.dataset.id?token(row.dataset.id,'note'):null;
 }
 function hideMenu(focus=false){
- menu.hidden=true;badge.setAttribute('aria-expanded','false');fill=null;
+ menu.hidden=true;badge.setAttribute('aria-expanded','false');
  if(focus)focusTable();
 }
 function clear(){
@@ -14716,7 +14753,7 @@ function toggleLinkChoice(e,choice){
 }
 window.addEventListener('pointerdown',e=>{
  backgroundPress=e.isPrimary&&e.button===0&&on()&&selectionBackground(e)?e.target:null;
- if(menu.contains(e.target)||badge.contains(e.target)||tableMorePanel.contains(e.target))return;
+ if(picker.open||menu.contains(e.target)||badge.contains(e.target)||tableMorePanel.contains(e.target))return;
  if(!menu.hidden)hideMenu();
  swallowClick=false;gesture=null;
  if(!available()||e.button!==0||!e.isPrimary||e.target.closest('input,textarea,[contenteditable=true]'))return;
@@ -14823,7 +14860,7 @@ function showMenu(x,y){
  if(!on()||!selection.size)return;
  if(linkPicking&&tableMoreAnchor)closeTableMoreLinks();
  linkPicking=false;
- point={x,y};actions.hidden=false;form.hidden=true;menu.hidden=false;
+ point={x,y};actions.hidden=false;menu.hidden=false;
  badge.setAttribute('aria-expanded','true');
  const count=selectedLinkTargets().length;
  openLinksAction.hidden=!count;openLinksAction.textContent='全部開啟（'+count+'）';
@@ -14924,11 +14961,17 @@ function conflictState(entries, base, editingCategories){
  };
 }
 const visibleState=()=>({...PropertyCore.local().current,items,cats});
-function write(entries,operation,base=visibleState()){
+function write(entries,operation,base=visibleState(),addCategory=''){
  if(!available()||window._saveBlocked)throw Error('目前無法儲存，請先關閉其他編輯');
  const keys=layoutFields(),store=PropertyCore.local(),latest=store.readLatest();
  const verify=conflictState(entries,base,entries.some(([key])=>JSON.parse(key)[1]==='cat'));
  verify(latest);
+ let nextCats=latest.cats;
+ const historicalCategory=addCategory&&!latest.cats.some(c=>c.key===addCategory)&&latest.items.some(r=>r.cat===addCategory);
+ if(addCategory&&!historicalCategory&&!nextCats.some(c=>c.key===addCategory)){
+  if(addCategory.length>80||nextCats.length>=200)throw Error(addCategory.length>80?'類別名稱最多 80 字':'類別數量已達 200 個');
+  nextCats=[...nextCats,newCategory(addCategory)];
+ }
  const records=new Map(latest.items.map(item=>[item.id,item])),changes=new Map();
  for(const [key,raw,source] of entries){
   const [id,field]=JSON.parse(key),record=records.get(id),slot=slotFor(field);
@@ -14956,42 +14999,109 @@ function write(entries,operation,base=visibleState()){
   else{
    if(field==='price')value=PropertyCore.price(value);
    else if(field==='name')value=normalizeName(value);
-   else if(field==='cat'&&value&&!latest.cats.some(cat=>cat.key===value))throw Error('請選擇已存在的類別');
+   else if(field==='cat'&&value&&!nextCats.some(cat=>cat.key===value)&&record.cat!==value&&!(historicalCategory&&addCategory===value))throw Error('請選擇已存在的類別');
    item[field]=value;
   }
   changes.set(id,item);
  }
  // Preserve the current durable state model, field clocks and one undo event for the entire operation.
  const changed=[...changes].filter(([id,item])=>JSON.stringify(PropertyCore.record(item))!==JSON.stringify(records.get(id)));
- if(!changed.length){report(operation==='clear'?'所選儲存格已是空白':'內容相同，沒有新增還原紀錄');return;}
+ if(!changed.length&&nextCats===latest.cats){report(operation==='clear'?'所選儲存格已是空白':'內容相同，沒有新增還原紀錄');return;}
  const updates=new Map(changed);
  store.acknowledge(latest);
- const state=store.commit({...latest,items:latest.items.map(item=>updates.get(item.id)||item)},{history:true,verifyLatest:verify});
+ const state=store.commit({...latest,cats:nextCats,items:latest.items.map(item=>updates.get(item.id)||item)},{history:true,verifyLatest:verify,addedCategory:nextCats!==latest.cats?nextCats.at(-1):undefined});
  paintPropertyState(state);window.propertyUndo?.refresh();window.scheduleSync?.();redraw();
  report(operation==='clear'?'已清空所選內容，可一次還原':'已更新 '+changed.length+' 筆物件，可一次還原');
 }
-actions.querySelector('[data-fill]').onclick=()=>{
- if(!on()||fieldsSelected().size!==1||window._saveBlocked)return;
- const field=[...fieldsSelected()][0];
- fill={keys:[...selection],base:PropertyCore.clone(visibleState())};
- actions.hidden=true;form.hidden=false;input.value='';error.textContent='';
- form.querySelector('[data-label]').textContent='批次填入'+fieldLabel(field);
- const choices=form.querySelector('.bulk-choices');choices.replaceChildren();
- const names=field==='cat'?cats.map(cat=>cat.key):field==='due'?[PropertyCore.UNKNOWN_DUE]:slotFor(field)?['無連結']:[];
- for(const name of names){
-  const button=document.createElement('button');button.type='button';button.textContent=name;
-  button.onclick=()=>{input.value=name;form.requestSubmit();};choices.append(button);
+function placePicker(){
+ if(!picker.open||!window.visualViewport)return;
+ const v=window.visualViewport;
+ for(const [name,value] of Object.entries({x:v.offsetLeft+v.width/2,y:v.offsetTop+v.height/2,width:v.width,height:v.height}))
+  picker.style.setProperty('--fill-'+name,value+'px');
+}
+window.visualViewport?.addEventListener('resize',placePicker);
+window.visualViewport?.addEventListener('scroll',placePicker);
+function fillOption(value,label,color){
+ const line=document.createElement('label'),radio=document.createElement('input');
+ line.className=value?'bulk-value':'bulk-clear';
+ radio.type='radio';radio.name='bulk-value';radio.value=value;
+ if(!value)radio.setAttribute('aria-label','留白');
+ line.append(radio,document.createTextNode(label));
+ if(value){
+  const dot=document.createElement('span');dot.className='bulk-swatch';dot.setAttribute('aria-hidden','true');
+  if(!color||/^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(color))dot.classList.add('uncolored');
+  else{
+   dot.style.setProperty('--dot',color);
+   if(/^#(?:fff|ffff|ffffff|ffffffff)$/i.test(color))dot.classList.add('white');
+  }
+  line.append(dot);
  }
- fitMenu();input.focus({preventScroll:true});
+ choices.append(line);
+ return radio;
+}
+actions.querySelector('[data-fill]').onclick=()=>{
+ const fields=fieldsSelected();
+ if(!on()||fields.size!==1||window._saveBlocked)return;
+ const [field]=fields,label=fieldLabel(field),slot=slotFor(field);
+ hideMenu();
+ fill={field,keys:[...selection],base:PropertyCore.clone(visibleState())};
+ const byId=new Map(fill.base.items.map(r=>[r.id,r]));
+ const values=new Set(fill.keys.map(key=>{
+  const row=byId.get(JSON.parse(key)[0]);
+  return field==='note'?String(row[noteField(row)]||''):cellValue(row,field).value;
+ }));
+ const same=values.size===1?[...values][0]:null;
+ form.querySelector('#bulkFillTitle').textContent=label+'（批次填入）';
+ form.querySelector('[data-scope]').textContent='多選模式 已選'+fill.keys.length+'格';
+ choices.replaceChildren();error.textContent='';
+ const hasOptions=field==='cat'||field==='due'||!!slot;
+ input.hidden=field==='note';memo.hidden=!input.hidden;
+ const editor=input.hidden?memo:input;
+ editor.value='';input.removeAttribute('maxlength');
+ input.inputMode=field==='price'?'decimal':field==='tel'?'tel':'text';
+ input.placeholder=field==='cat'?'自訂…':field==='due'?'民國年月日，例如 1160125':slot?'輸入網址／檔案路徑':'填入內容';
+ input.setAttribute('aria-label',field==='cat'?'自訂類別':label);
+ fillOption('','—');
+ if(hasOptions){
+  if(field==='cat'){
+   input.maxLength=80;
+   for(const c of cats)fillOption(c.key,c.key,c.color);
+   for(const value of values)if(value&&!cats.some(c=>c.key===value))fillOption(value,value);
+  }else if(slot)fillOption('無連結','無連結');
+  else{
+   for(const days of [0,30,60,90]){
+    const d=new Date();d.setDate(d.getDate()+days);
+    const roc=String(d.getFullYear()-1911)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+    fillOption(roc,days?days+'天':'回到今天');
+   }
+   fillOption(PropertyCore.UNKNOWN_DUE,'不確定時間');
+  }
+ }
+ const matched=[...choices.querySelectorAll('input')].find(r=>r.value===same);
+ if(matched)matched.checked=true;
+ else if(same!==null)editor.value=same;
+ apply.disabled=same===null;
+ picker.showModal();placePicker();
+ if(!hasOptions)editor.focus({preventScroll:true});
 };
-menu.querySelector('[data-cancel]').onclick=()=>hideMenu(true);
+choices.onchange=()=>{input.value='';memo.value='';apply.disabled=false;error.textContent='';};
+form.oninput=e=>{
+ if(e.target!==input&&e.target!==memo)return;
+ const selected=choices.querySelector(':checked');if(selected)selected.checked=false;
+ apply.disabled=!e.target.value.trim();error.textContent='';
+};
+for(const button of form.querySelectorAll('[data-cancel],[data-close]'))button.onclick=()=>picker.close();
+picker.addEventListener('keydown',e=>e.stopPropagation());
+picker.addEventListener('close',()=>{if(!picker.open){fill=null;focusTable();applyPendingMergeIfAny();}});
 form.onsubmit=e=>{
  e.preventDefault();
- if(!on()||form.hidden||!fill)return;
+ if(!picker.open||!fill||apply.disabled)return;
  try{
   if(fill.keys.length!==selection.size||fill.keys.some(k=>!selection.has(k)))throw Error('選取範圍已變更，請重新選取');
-  write(fill.keys.map(k=>[k,input.value]),'fill',fill.base);
-  hideMenu(true);
+  const option=choices.querySelector(':checked'),value=option?.value??(input.hidden?memo.value:input.value);
+  const category=fill.field==='cat'&&value.trim()?value.trim():'';
+  write(fill.keys.map(k=>[k,value]),'fill',fill.base,category);
+  picker.close();
  }catch(err){error.textContent=err.message;}
 };
 function clearSelectedCells(){
@@ -15064,7 +15174,7 @@ window.addEventListener('paste',e=>{
  try{paste(e.clipboardData);copiedRange=false;}catch(err){report(err.message);}
 },true);
 window.addEventListener('keydown',e=>{
- if(e.isComposing||window._saveBlocked||confirmBg.classList.contains('open')||e.target.closest('#imageExportPreview[open]'))return;
+ if(e.isComposing||window._saveBlocked||confirmBg.classList.contains('open')||picker.open||e.target.closest('#imageExportPreview[open]'))return;
  if(!menu.hidden&&e.key==='Escape'){halt(e);hideMenu(true);return;}
  if(!menu.hidden&&menu.contains(e.target)&&!actions.hidden){
   const bs=[...actions.querySelectorAll('button:not(:disabled):not([hidden])')],i=bs.indexOf(document.activeElement);
