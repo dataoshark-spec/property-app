@@ -3218,7 +3218,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09N";
+const APP_VERSION = "2026.12.09O";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -15356,8 +15356,8 @@ function drawImageSheet(shot,cv,options,sheet=null){
  }
  const headers=shot.headers,black=options.ink==='black',compact=options.density==='compact';
  const group=options.group&&!fs.includes('cat');
- const headerFill=group?'#a9c9c2':'#dcedea',headerLine='#e1e6e8';
- const headerStyles=black?shot.headerStyles:readableExportHeaderStyles(shot.headerStyles,headerFill);
+ const headerFill=group?'#000000':'#dcedea',headerLine='#e1e6e8';
+ const headerStyles=(black||group)?shot.headerStyles:readableExportHeaderStyles(shot.headerStyles,headerFill);
  const headSize=compact?14:16,bodySize=compact?16:17;
  const palette=black?{card:'#fff',stripe:'#f7f9f9',line:'#e1e6e8',ink:'#000'}:shot.palette;
  const inset=compact?7:11,rowHeight=compact?26:35,margin=compact?18:28;
@@ -15403,12 +15403,12 @@ function drawImageSheet(shot,cv,options,sheet=null){
    sheet.style.setProperty('--ix-width',width+'px');
  }
  ctx.scale(scale,scale);ctx.fillStyle=palette.card;rect(0,0,width,height);
- ctx.fillStyle=group?'#000':palette.line;rect(0,0,width,group?top:2);
- ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=group?'#fff':palette.ink;font(700,27);
+ ctx.fillStyle=palette.line;rect(0,0,width,2);
+ ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=palette.ink;font(700,27);
  titleLines.forEach((line,i)=>text(line,width/2,(compact?32:42)+i*35));
  ctx.textAlign='left';
  function cells(texts,styles,y,rh,heading=false){
- let x=margin;for(let j=0;j<fs.length;j++){const left=!heading&&long.has(fs[j]);ctx.textAlign=left?'left':'center';cellFont(styles[j],heading?headSize:bodySize);ctx.fillStyle=black?'#000':styles[j]?.color||palette.ink;
+ let x=margin;for(let j=0;j<fs.length;j++){const left=!heading&&long.has(fs[j]);ctx.textAlign=left?'left':'center';cellFont(styles[j],heading?headSize:bodySize);ctx.fillStyle=heading&&group?'#fff':black?'#000':styles[j]?.color||palette.ink;
  const lines=texts[j];lines.forEach((s,k)=>text(s,left?x+inset:x+widths[j]/2,y+rh/2+(k-(lines.length-1)/2)*22));x+=widths[j];if(j<fs.length-1){ctx.fillStyle=heading?headerLine:palette.line;rect(x-0.5,y,1,rh)}}
  ctx.textAlign='left';
  }
