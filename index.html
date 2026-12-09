@@ -1401,23 +1401,34 @@
   .dtl-card > .dtl-cell:nth-child(even){border-left:1px solid var(--line);}
   .dtl-card > .dtl-cell:nth-child(n+3){border-top:1px solid var(--line);}
   .dtl-cell.dtl-wide{grid-column:1 / -1;}   /* 地址等長欄位橫跨整列 */
-  /* 基本資料專用三欄佈局:售價|格局|樓層 一排,地址(跨前兩欄)|到期 一排;到期左線與樓層左線垂直對齊 */
+  /* 基本資料的首排三欄與下方整列地址。 */
   .dtl-card3{border:1px solid var(--line);border-radius:12px;background:var(--card);display:grid;grid-template-columns:1fr repeat(2,minmax(0,1fr));overflow:hidden;}
   .dtl-card3 > .dtl-price{min-width:max-content;}
+  .dtl-card3 > .dtl-cell > :is(.dtl-k,.dtl-v){line-height:1.4;}
+  .dtl-due-toggle{width:100%;min-height:26px;padding:0;border:0;border-radius:7px;background:none;font-family:inherit;line-height:inherit;text-align:start;cursor:pointer;}
+  .dtl-due-toggle .dtl-chevron{width:12px;height:12px;margin-inline-start:auto;margin-inline-end:7px;color:var(--text-faint);transition:transform .18s ease;}
+  .dtl-due-toggle[aria-expanded=true] .dtl-chevron{transform:rotate(180deg);}
+  .dtl-due-toggle:focus-visible{outline:1px solid var(--accent-deep);outline-offset:2px;}
+  #dtlDueFields{margin-block-start:7px;}
+  #dtlDueFields[hidden]{display:none;}
+  @media(hover:hover){.dtl-due-toggle:hover{background:var(--surface-2);}}
+  @media(prefers-reduced-motion:reduce){.dtl-due-toggle .dtl-chevron{transition:none;}}
   .dtl-price .dtl-v{white-space:nowrap;}
   .dtl-card3.tight > .dtl-cell:not(.dtl-addr) .dtl-k{font-size:.7rem;}
   .dtl-card3.tight > .dtl-cell:not(.dtl-addr) .dtl-v{font-size:.82rem;}
   @media(max-width:420px){
-    .dtl-card3 > .dtl-cell:not(.dtl-addr){padding-inline:7px;gap:4px;}
+    .dtl-card3 > .dtl-cell{padding-inline:7px;}
+    .dtl-card3 > .dtl-cell:not(.dtl-addr){gap:4px;}
   }
   @media(max-width:360px){
-    .dtl-card3 > .dtl-cell:not(.dtl-addr){padding-inline:3px;gap:3px;}
+    .dtl-card3 > .dtl-cell{padding-inline:3px;}
+    .dtl-card3 > .dtl-cell:not(.dtl-addr){gap:3px;}
     .dtl-card3 > .dtl-cell:not(.dtl-addr) .dtl-copy{padding-inline:2px;margin-inline:-2px;}
   }
   .dtl-card3 > .dtl-cell:nth-child(2),
   .dtl-card3 > .dtl-cell:nth-child(3){border-left:1px solid var(--line);}   /* 格局、樓層 左線 */
   .dtl-card3 > .dtl-cell:nth-child(n+4){border-top:1px solid var(--line);}   /* 第二排(地址)上線 */
-  .dtl-card3 > .dtl-addr{grid-column:1 / -1;}                                /* 地址獨佔整排(到期已移到標題列) */
+  .dtl-card3 > .dtl-addr{grid-column:1 / -1;}                                /* 地址獨佔整排 */
   .dtl-k{color:var(--text-faint);font-size:.78rem;letter-spacing:.05em;flex:none;font-weight:400;}
   .dtl-v{color:var(--ink);font-weight:600;font-size:.93rem;min-width:0;word-break:break-word;font-variant-numeric:tabular-nums;}
   .dtl-cell:has(> .dtl-empty){column-gap:8px;}
@@ -1428,7 +1439,6 @@
   #detailTitle{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;}
   #detailBg > .modal{border-radius:20px;}
   #detailBg .modal-head .x{position:relative;z-index:1;}
-  .dtl-due-top{margin-left:auto;flex:none;font-family:-apple-system,"Noto Sans TC",sans-serif;font-size:.78rem;font-weight:400;color:var(--text-faint);white-space:nowrap;letter-spacing:.02em;}   /* 標題列到期:推到最右(X鈕左邊)、淺色細字弱化 */
   .dtl-cat{flex:none;font-family:"Noto Sans TC",-apple-system,sans-serif;font-size:.8rem;font-weight:800;line-height:1.25;color:var(--accent-deep);background:var(--accent-tint);border:1px solid var(--accent-tint-bd);border-radius:7px;padding:2px 8px;}
   .dtl-name{min-width:0;}
   .dtl-copy{cursor:pointer;border-radius:7px;padding:2px 6px;margin:-2px -6px;transition:box-shadow .1s;}
@@ -3203,7 +3213,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.09E";
+const APP_VERSION = "2026.12.09F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7676,8 +7686,7 @@ function openDetail(id){
   const d = items.find(x => x.id === id); if (!d) return;
   const _cat = d.cat ? `<span class="dtl-cat">${esc(d.cat)}</span>` : "";
   const dueText=dueValue(d);
-  const _dueTop = dueText ? `<span class="dtl-due-top">到期 ${esc(dueText)}</span>` : "";
-  document.getElementById("detailTitle").innerHTML = `<span class="dtl-name">${nameSegmentsHTML(d.name) || "（未填案名）"}</span>${_cat}${_dueTop}`;
+  document.getElementById("detailTitle").innerHTML = `<span class="dtl-name">${nameSegmentsHTML(d.name) || "（未填案名）"}</span>${_cat}`;
   // 區段/格內小圖示
   const IC_INFO  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.6" fill="currentColor"/></svg>';
   const IC_LINK  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15 15 9"/><path d="M11 6.5 13 4.5a3.5 3.5 0 0 1 5 5l-2 2"/><path d="M13 17.5 11 19.5a3.5 3.5 0 0 1-5-5l2-2"/></svg>';
@@ -7693,9 +7702,17 @@ function openDetail(id){
     return `<div class="dtl-cell${extraClass ? " " + extraClass : ""}">${labelHTML(label,filled)}${filled ? `<span class="dtl-v dtl-copy" data-copy="${esc(value)}">${esc(value)}</span>` : emptyValue}</div>`;
   };
   const _price = hasValue(d.price) ? money(d.price) + " 萬" : "";
+  const dueIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 10h16m-11 4h2m2 0h2"/></svg>';
+  const dueContent = dueText ? `<span class="dtl-v dtl-copy" data-copy="${esc(dueText)}">${esc(dueText)}</span>` : emptyValue;
   const basic = `<div class="dtl-sec">
-    <div class="dtl-h">${IC_INFO}基本資料</div>
+    <button type="button" class="dtl-h dtl-due-toggle" aria-label="基本資料中的到期日" aria-expanded="false" aria-controls="dtlDueFields">
+      ${IC_INFO}基本資料<svg class="dtl-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+    </button>
     <div class="dtl-card3">${cell("售價", _price, "dtl-price")}${cell("格局", d.layout)}${cell("樓層", d.floor)}${cell("地址", d.addr, "dtl-addr")}</div>
+    <div class="dtl-sec" id="dtlDueFields" hidden>
+      <div class="dtl-h">${dueIcon}到期日</div>
+      <div class="dtl-card"><div class="dtl-cell dtl-wide">${dueContent}</div></div>
+    </div>
   </div>`;
   const detailSlots=linkSlotIds();
   const _hasLink = detailSlots.some(slot=>propertyLinkTarget(d[linkUrlField(slot)])||linkIsNone(d,slot));
@@ -7826,6 +7843,14 @@ detailBg.addEventListener("pointerdown", e => { _dtlDownOnBg = (e.target === det
 detailBg.addEventListener("click", e => { if (e.target === detailBg && _dtlDownOnBg) closeDetail(); _dtlDownOnBg = false; });
 // 明細頁內點欄位值 → 複製
 document.getElementById("detailBody").addEventListener("click", e => {
+  const toggle = e.target.closest(".dtl-due-toggle");
+  if (toggle){
+    const fields = document.getElementById(toggle.getAttribute("aria-controls"));
+    fields.hidden = !fields.hidden;
+    toggle.setAttribute("aria-expanded", String(!fields.hidden));
+    if (!fields.hidden) alignDetailEmptyLines();
+    return;
+  }
   const cp = e.target.closest(".dtl-copy"); if (cp) copyFieldText(cp);
 });
 
