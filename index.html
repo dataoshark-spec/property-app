@@ -3280,7 +3280,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11F";
+const APP_VERSION = "2026.12.11G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5498,7 +5498,15 @@ function tCommitCell(cell){                       // 回傳 true=值有變更(�
     catch(e){ cell.setAttribute("aria-invalid","true"); toast(e.message); return false; }
   }
   if (field === "name" && cell.textContent.trim() !== val && !tCellIsEditing(cell)) cell.textContent = val;   // 編輯中不重寫 DOM,避免 normalizeName 大寫化時游標跳回開頭
-  if (it[field] !== val){ it[field] = val; it.updatedAt = Date.now(); if (!saveItems()) return false; if (field==="price" && !tCellIsEditing(cell)) cell.textContent=String(val); onLocalChange("data"); return true; }
+  if (it[field] !== val){
+    it[field] = val; it.updatedAt = Date.now();
+    if (!saveItems()) return false;
+    if (field==="price" && !tCellIsEditing(cell)) cell.textContent=String(val);
+    cell.title=String(val);
+    onLocalChange("data");
+    if(editMode)rememberInlineEdit(cell,it.id,field,val);
+    return true;
+  }
   return false;
 }
 function caretEnd(el){ try{ const r=document.createRange(); r.selectNodeContents(el); r.collapse(false); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} }
@@ -6573,6 +6581,8 @@ function addTableRow(){
   const row = tableWrap.querySelector(`tr[data-id="${it.id}"]`);
   const nameCell = row?.querySelector('.tcell[data-field="name"]');
   if (nameCell){
+    const saved=PropertyCore.local().current.items.find(item=>item.id===it.id);
+    if(saved)visibleInlineAdditions.set(row,PropertyCore.clone(saved));
     const scroller = row.closest(".tbody-wrap");
     const header = scroller.querySelector(".thead-wrap").getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
@@ -12999,6 +13009,43 @@ function paintPropertyState(state){
  window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
  applySettings(state.settings,currentSort,false);visiblePreferences=PropertyCore.clone(collectSettings());
  renderCover();renderTabs();renderCatOptions();renderSortOptions();applyFilter();
+ window.acknowledgePropertyPaint?.(state);
+}
+// The editor already displays these local writes. Keep the working rows in
+// place on background readback; explicit sorting and leaving edit mode still
+// use the normal list order. Any unrelated persisted change takes the full path.
+const visibleInlineEdits=new Map();
+const visibleInlineAdditions=new Map();
+function rememberInlineEdit(cell,id,field,value){
+ visibleInlineEdits.set(cell,{id,field,value});
+}
+function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
+ if((!visibleInlineEdits.size && !visibleInlineAdditions.size) || !editMode || viewMode!=="table" ||
+    !listView.classList.contains("active") || searchEl.value.trim() || anyColFilter())return false;
+ const expected=JSON.parse(previousSignature);
+ for(const [row,saved] of visibleInlineAdditions){
+   if(!tableWrap.contains(row) && !tableLinkRow(saved.id))return false;
+   if(!expected.data.properties.some(item=>item.id===saved.id))expected.data.properties.push(saved);
+ }
+ // Older records acquire empty link history on their first write.
+ const settings=latest.settings,clock=settings.linkSlotMeta;
+ if(expected.settings.deletedLinkSlots===undefined && settings.deletedLinkSlots?.length===0)expected.settings.deletedLinkSlots=[];
+ if(expected.settings.linkSlotMeta===undefined && clock?.order===0 &&
+    Object.values(clock.fields).every(stamps=>stamps.every(t=>t===0)))expected.settings.linkSlotMeta=clock;
+ const before=new Map(expected.data.properties.map(row=>[row.id,row]));
+ const after=new Map(latest.items.map(row=>[row.id,row]));
+ for(const [cell,{id,field,value}] of visibleInlineEdits){
+   const old=before.get(id),saved=after.get(id);
+   const shown=tableWrap.contains(cell)?cell:tGetFieldEl(tableLinkRow(id),field);
+   if(!shown || !old || !saved || saved[field]!==value ||
+      shown.title!==String(value) || shown.textContent.trim()!==String(value))return false;
+   old[field]=value;
+   old._fieldUpdatedAt[field]=saved._fieldUpdatedAt[field];
+   old.updatedAt=saved.updatedAt;
+   old._metaAt=saved._metaAt;
+ }
+ expected.settings=PropertyCore.settings(expected.settings);
+ return JSON.stringify(expected)===nextSignature;
 }
 (function(){
  let timer=null,pending=false,refreshing=false,lastPaint="";
@@ -13009,6 +13056,11 @@ function paintPropertyState(state){
  },{capture:true,passive:true});
  const signature=s=>JSON.stringify(PropertyCore.mainFrom(s));
  lastPaint=signature(PropertyCore.local().current);
+ window.acknowledgePropertyPaint=state=>{
+   lastPaint=signature(state);
+   visibleInlineEdits.clear();
+   visibleInlineAdditions.clear();
+ };
  function withoutSort(main){
   const {sort,_updatedAt,linkSlotMeta,deletedLinkSlots=[],...settings}=main.settings;
   return JSON.stringify({...main,settings:{...settings,deletedLinkSlots}});
@@ -13041,7 +13093,13 @@ function paintPropertyState(state){
   refreshing=true;
   try{
    const latest=PropertyCore.local().readLatest();
-   if(signature(latest)!==lastPaint){paintPropertyState(latest);lastPaint=signature(latest);}
+   const nextSignature=signature(latest);
+   if(nextSignature!==lastPaint){
+     if(force || !matchesVisibleInlineEdits(latest,lastPaint,nextSignature))paintPropertyState(latest);
+     lastPaint=nextSignature;
+   }
+   visibleInlineEdits.clear();
+   visibleInlineAdditions.clear();
    pending=false;
    if(window._pendingMerge)applyPendingMergeIfAny();
   }catch(e){
