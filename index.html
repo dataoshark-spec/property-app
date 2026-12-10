@@ -781,6 +781,7 @@
   .link-none-check[hidden]{display:none;}
   .link-none-check input[type="checkbox"]{width:15px!important;height:15px!important;margin:0;padding:0;accent-color:var(--accent);flex:none;}
   .lp-none-check{margin-left:auto;padding:5px 0 5px 5px;}
+  .lp-none-check span{font-size:16px;line-height:20px;position:relative;top:-.5px;}
   .modal-body .link-none-check{flex-direction:row;min-height:30px;font-weight:400;}
   .lp-input:disabled,.link-f input:disabled{background:var(--surface-1);color:var(--text-faint);cursor:default;}
   .property-link.link-none{background:var(--surface-1)!important;border-color:var(--line)!important;opacity:1;}
@@ -2615,6 +2616,7 @@ function categories(list){
   if(!obj(c) || typeof c.key!=="string" || !c.key.trim() || c.key.length>80 || seen.has(c.key)) fail("類別名稱不正確或重複");
   if(typeof c.color!=="string" || !/^#(?:[a-f0-9]{3}|[a-f0-9]{4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(c.color)) fail("類別顏色不正確");
   const cat={key:c.key,label:text(c.label==null?c.key:c.label,"類別"),color:c.color};
+  if(c.colorUnset===true && c.color==="#FFFFFF")cat.colorUnset=true;
   if(c.ink==="black"||c.ink==="white")cat.ink=c.ink;
   seen.add(c.key);return cat;
  });
@@ -3271,7 +3273,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10S";
+const APP_VERSION = "2026.12.10T";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3706,7 +3708,16 @@ const DEFAULT_CATS = [
   {key:"店面", label:"店面／透天", color:"#C2790B"},
   {key:"電梯別墅", label:"電梯別墅", color:"#7A4F9E"},
 ];
-const newCategory = key => ({key,label:"",color:"#FFFFFF"});
+const newCategory = key => ({key,label:"",color:"#FFFFFF",colorUnset:true});
+function categorySwatchColor(cat){
+  if(!cat || cat.colorUnset || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(cat.color))return "";
+  return cat.color;
+}
+function categorySwatchClass(cat){
+  const color=categorySwatchColor(cat);
+  if(!color)return " no-swatch-color";
+  return /^#(?:fff|ffff|ffffff|ffffffff)$/i.test(color)?" white":"";
+}
 const CATS_KEY = "property_app_cats_v4";
 function loadCats(){ return PropertyCore.local().current.cats; }
 function saveCats(){ return persistLocal(); }
@@ -3729,7 +3740,7 @@ function updateCatsMore(){
 function renderCover(){
   document.getElementById("cats").innerHTML = cats.map(c => `
     <button class="cat-btn" data-cat="${esc(c.key)}">
-      <span class="cat-dot" style="background:${safeColor(c.color)}"></span>
+      <span class="cat-dot${categorySwatchClass(c)}" style="--dot:${safeColor(c.color)}"></span>
       <span class="cat-main"><b>${esc(c.key)}</b></span>
       <span class="cat-ct">${catCount(c.key)}</span>
       <span class="arrow">→</span>
@@ -6384,7 +6395,7 @@ function openCatMenu(trigger,keyboard=false){
       const key=esc(cat.key),color=safeColor(cat.color);
       return '<div class="fo-line">'
         +'<button type="button" class="catmenu-opt fo-option" data-key="'+key+'" aria-pressed="'+String(cat.key===it.cat)+'"><span>'+key+'</span></button>'
-        +'<button type="button" class="fo-color" data-table-category-color="'+key+'" data-color="'+color+'" aria-label="調整類別「'+key+'」顏色"><span aria-hidden="true" class="fo-dot'+(color.toUpperCase()==="#FFFFFF"?" white":"")+'" style="--dot:'+color+'"></span></button>'
+        +'<button type="button" class="fo-color" data-table-category-color="'+key+'" data-color="'+color+'" aria-label="調整類別「'+key+'」顏色"><span aria-hidden="true" class="fo-dot'+categorySwatchClass(cat)+'" style="--dot:'+color+'"></span></button>'
         +categoryRenameButton(cat.key)
         +'<button type="button" class="fo-delete" data-delete-category="'+key+'" aria-label="刪除類別「'+key+'」">刪除</button></div>';
     }).join("")+categoryFooter;
@@ -7726,7 +7737,7 @@ let formCat = "";
 function renderCatOptions(){
   catSelMenu.innerHTML = cats.map(c => categoryOptionRow(`
     <button type="button" class="cselect-opt" data-key="${esc(c.key)}" role="option">
-      <span class="dot" style="background:${safeColor(c.color)}"></span>
+      <span class="dot${categorySwatchClass(c)}" style="--dot:${safeColor(c.color)}"></span>
       <span class="nm">${esc(c.key)}</span>
       <span class="chk">✓</span>
     </button>`,c.key)).join("")+categoryFooter;
@@ -11479,6 +11490,7 @@ function saveCategoryAppearance(key,change){
     const shown=cats.find(c=>c.key===key);
     if(!previous || JSON.stringify(shown)!==JSON.stringify(previous))throw new Error("類別已更新，請重新開啟清單");
     const updated={...previous,...change};
+    if(Object.hasOwn(change,"color"))delete updated.colorUnset;
     if(updated.ink==="auto")delete updated.ink;
     if(JSON.stringify(previous)===JSON.stringify(updated))return previous;
     const priorCategories=JSON.stringify(next.cats),timestamp=next.catsTs,epoch=next.resetAt;
@@ -14787,7 +14799,12 @@ gutter.addEventListener('click',e=>{
 #bulkFillPicker .bulk-value input{appearance:none;box-sizing:border-box;margin:0;width:12px;height:12px;border-radius:50%;border:1px solid var(--ink-soft);background:transparent}
 #bulkFillPicker .bulk-value input:checked{border:4px solid var(--accent-deep)}
 #bulkFillPicker .bulk-swatch{box-sizing:border-box;width:14px;height:14px;border-radius:50%;background:var(--dot,transparent);pointer-events:none}
-#bulkFillPicker .bulk-swatch:is(.uncolored,.white){border:1px solid var(--ink-soft)}
+#bulkFillPicker .bulk-swatch.white,.cat-dot.white,.cselect-opt .dot.white{border:1px solid var(--ink-soft)}
+.cat-btn .cat-dot,.cselect-opt .dot{background:var(--dot)}
+#catmenu .fo-dot.no-swatch-color,#bulkFillPicker .bulk-swatch.no-swatch-color,.cat-btn .cat-dot.no-swatch-color,.cselect-opt .dot.no-swatch-color{
+ box-sizing:border-box;outline:0;border:1px solid var(--line);border-radius:50%;
+ background:linear-gradient(135deg,transparent 43%,var(--text-faint) 44% 55%,transparent 56%) center / 74% 74% no-repeat;
+}
 #bulkFillPicker .bulk-clear{position:relative;display:grid;place-items:center;min-height:42px;border-radius:8px;background:var(--surface-2);color:var(--ink-soft);cursor:pointer}
 #bulkFillPicker .bulk-clear input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
 #bulkFillPicker .bulk-clear:has(:checked){color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 1px var(--ink-soft)}
@@ -15359,9 +15376,9 @@ function fillOption(value,label,color){
  radio.type='radio';radio.name='bulk-value';radio.value=value;
  if(!value)radio.setAttribute('aria-label','留白');
  line.append(radio,document.createTextNode(label));
- if(value){
+ if(value && fill.field==='cat'){
   const dot=document.createElement('span');dot.className='bulk-swatch';dot.setAttribute('aria-hidden','true');
-  if(!color||/^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(color))dot.classList.add('uncolored');
+  if(!color)dot.classList.add('no-swatch-color');
   else{
    dot.style.setProperty('--dot',color);
    if(/^#(?:fff|ffff|ffffff|ffffffff)$/i.test(color))dot.classList.add('white');
@@ -15409,7 +15426,7 @@ actions.querySelector('[data-fill]').onclick=()=>{
  if(hasOptions){
   if(field==='cat'){
    input.maxLength=80;
-   for(const c of cats)fillOption(c.key,c.key,c.color);
+   for(const c of cats)fillOption(c.key,c.key,categorySwatchColor(c));
    for(const value of values)if(value&&!cats.some(c=>c.key===value))fillOption(value,value);
   }else if(slot)fillOption('無連結','無連結');
  }
