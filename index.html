@@ -1279,6 +1279,10 @@
 
   .ptable:not(.ro) .tcell[contenteditable="false"][data-field]:focus{cursor:default;user-select:none;-webkit-user-select:none;}
   .ptable:not(.ro) .tcell[contenteditable="true"][data-field]{cursor:text;user-select:text;-webkit-user-select:text;}
+  @media (pointer:coarse){
+    .ptable:not(.ro) .tcell[data-field]{touch-action:manipulation;}
+    .table-wrap:not(.bulk-on):not(.tsel-on) .ptable:not(.ro) .tcell[data-field]:focus{user-select:text;-webkit-user-select:text;}
+  }
   .tcell.saved{animation:tSaved .7s ease;}
   /* 編輯模式:到期日欄「生成檔名」面板 — 滑到該格最左窄感應帶,面板從左滑入覆蓋整格,點任一處生成 */
   td.duewrap,td.tcat{position:relative;}
@@ -3273,7 +3277,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10Y";
+const APP_VERSION = "2026.12.10Z";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5546,14 +5550,17 @@ function tCellSelect(cell, skipExit){
   try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch(e){}
   tScrollFieldIntoView(cell);
 }
+function tableCaretRange(x,y){
+  if(document.caretRangeFromPoint)return document.caretRangeFromPoint(x,y);
+  const pos=document.caretPositionFromPoint?.(x,y);
+  if(!pos)return null;
+  const range=document.createRange();
+  range.setStart(pos.offsetNode,pos.offset);range.collapse(true);
+  return range;
+}
 function tPlaceCaretAtPoint(el, x, y){
   try {
-    let range = null;
-    if (document.caretRangeFromPoint) range = document.caretRangeFromPoint(x, y);
-    else if (document.caretPositionFromPoint){
-      const pos = document.caretPositionFromPoint(x, y);
-      if (pos){ range = document.createRange(); range.setStart(pos.offsetNode, pos.offset); range.collapse(true); }
-    }
+    const range=tableCaretRange(x,y);
     if (range && el.contains(range.startContainer)){
       const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
     } else caretEnd(el);
@@ -5716,13 +5723,39 @@ tableWrap.addEventListener("blur", e=>{
   if (c.classList && c.classList.contains("tcell") && c.dataset.field && tCellIsEditing(c)) tCellExitEdit(c);
 }, true);
 let _tCellTap = { cell: null, t: 0 };
-const tableTextTapSelector = '.tcell[data-field][contenteditable="false"]';
+const tableTextTapSelector = '.tcell[data-field][contenteditable]';
+let lastTouchTextTap=null;
+tableWrap.addEventListener("input",()=>{lastTouchTextTap=null;});
+function editTextByTouch(cell,tap,event){
+  if(!editMode || tselMode || tap.longPress)return;
+  const previous=lastTouchTextTap;
+  const twice=previous?.cell===cell && tCellIsEditing(cell) &&
+    tap.started-previous.started<400 && Math.hypot(tap.x-previous.x,tap.y-previous.y)<=16;
+  lastTouchTextTap=twice?null:{cell,started:tap.started,x:tap.x,y:tap.y};
+  if(twice){
+    event.preventDefault();
+    getSelection().selectAllChildren(cell);
+  }else if(!tCellIsEditing(cell)){
+    // Remember the character under the finger before the editor expands or removes the store preview spans.
+    const point=tableCaretRange(tap.x,tap.y);
+    let offset=null;
+    if(point && cell.contains(point.startContainer)){
+      const prefix=document.createRange();
+      prefix.selectNodeContents(cell);prefix.setEnd(point.startContainer,point.startOffset);
+      offset=prefix.toString().length;
+    }
+    event.preventDefault();
+    tCellEnterEdit(cell,tap.x,tap.y,{syncCaret:true});
+    const text=cell.firstChild;
+    if(offset!==null && text?.nodeType===Node.TEXT_NODE)getSelection().collapse(text,Math.min(offset,text.length));
+  }
+}
 function tCellEnterEdit(cell, x, y, opts){
   if (!cell) return;
   clearTimeout(cell._tSelDelay);
   tCellEdit(cell, x, y, opts);
 }
-// 單擊選取、雙擊編輯。觸控等表格確認沒有移動後才處理。
+// 滑鼠單擊選格、雙擊編輯。觸控在確認沒有捲動後另行處理。
 function handleTableCellPress(e){
   if (!editMode || tselMode) return;
   const cell = e.target.closest(".tcell[data-field]");
@@ -5740,10 +5773,7 @@ function handleTableCellPress(e){
   tCellSelect(cell);
 }
 tableWrap.addEventListener("pointerdown", e => {
-  if (e.pointerType === "touch"){
-    if (editMode && !tselMode && e.target.closest(tableTextTapSelector)) e.preventDefault();
-    return;
-  }
+  if (e.pointerType === "touch") return;
   handleTableCellPress(e);
 }, true);
 tableWrap.addEventListener("dblclick", e => {
@@ -8533,6 +8563,7 @@ function insideTableAction(button, point){
          point.clientY >= r.top && point.clientY < r.bottom;
 }
 document.addEventListener("pointerdown", e => {
+  if(!e.isPrimary || e.pointerType!=="touch" || !lastTouchTextTap?.cell.contains(e.target))lastTouchTextTap=null;
   if(e.isPrimary)tableWrap.querySelectorAll("tr.row-actions-open").forEach(row=>{
     if(!row.contains(e.target))row.classList.remove("row-actions-open");
   });
@@ -8542,7 +8573,7 @@ document.addEventListener("pointerdown", e => {
       tableActionTouch.blocked = true;
       if (tableActionTouch.text){
         tableActionTouch.released = true;
-        _tCellTap.cell = null;
+        lastTouchTextTap=null;
       }
       if (_tdelLp.t) _tdelLpCancel();
     }
@@ -8564,7 +8595,7 @@ document.addEventListener("pointerdown", e => {
   if (!scroller) return;
   // Preserve the touch target until the tap passes the same movement checks as other table actions.
   if(button?.matches(".tcat-trigger") && tCellIsEditing(document.activeElement))e.preventDefault();
-  tableActionTouch = {id:e.pointerId, button, text, x:e.clientX, y:e.clientY, scroller,
+  tableActionTouch = {id:e.pointerId, button, text, started:e.timeStamp, x:e.clientX, y:e.clientY, scroller,
     top:scroller.scrollTop, left:scroller.scrollLeft, blocked:!insideTableAction(button,e),
     moved:false, held:false, released:false};
 }, true);
@@ -8574,15 +8605,16 @@ function trackTableActionTouch(e){
   const dx = t.x - e.clientX, dy = t.y - e.clientY;
   if (!t.moved && Math.hypot(dx,dy) >= 3){
     t.moved = true;
-    if (t.text) _tCellTap.cell = null;
+    if (t.text) lastTouchTextTap=null;
     if (_tdelLp.t) _tdelLpCancel();
   }
   if (e.type !== "pointerup") return;
   t.released = true;
+  if(t.text && e.timeStamp-t.started>=450){t.longPress=true;lastTouchTextTap=null;}
   const alreadyScrolled = t.scroller.scrollTop !== t.top || t.scroller.scrollLeft !== t.left;
   t.blocked ||= t.moved || alreadyScrolled || !insideTableAction(t.button,e);
   // 一般拖曳由瀏覽器原生捲動並送出 pointercancel。極短的拖曳可能只送 pointerup。
-  if (t.moved && t.scroller.isConnected && !alreadyScrolled){
+  if (t.moved && t.scroller.isConnected && !alreadyScrolled && !tCellIsEditing(t.button)){
     t.scroller.scrollBy(dx,dy);
   }
 }
@@ -8594,11 +8626,20 @@ function guardTableActionClick(e){
   if (t.blocked || t.held || !t.released || tableActionAt(e.target) !== t.button){
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (t.text) _tCellTap.cell = null;
-  } else if (t.text){
-    handleTableCellPress(e);
+    if (t.text) lastTouchTextTap=null;
+  } else if (t.text && !t.handledTextTap){
+    editTextByTouch(t.button,t,e);
   }
 }
+// Focus while handling the real touch release so the mobile keyboard can open.
+// Let native taps in an active editor and long-press selection run normally.
+tableWrap.addEventListener("touchend",event=>{
+  const tap=tableActionTouch;
+  if(event.touches.length || !tap?.text || !tap.released || tap.blocked || tap.held ||
+     tap.button!==tableActionAt(event.target))return;
+  tap.handledTextTap=true;
+  editTextByTouch(tap.button,tap,event);
+},{passive:false});
 // 放手後合成的 click 可能落在剛出現的底部工具列，因此在整頁攔截這次點擊。
 document.addEventListener("click", e => {
   if (!_tselSwallow || e.detail === 0) return;
@@ -8613,7 +8654,7 @@ for (const surface of [tableWrap, catmenu]){
   surface.addEventListener("pointercancel", e => {
     if (tableActionTouch?.id !== e.pointerId) return;
     tableActionTouch.blocked = true;
-    if (tableActionTouch.text) _tCellTap.cell = null;
+    if (tableActionTouch.text) lastTouchTextTap=null;
   }, true);
   surface.addEventListener("click", guardTableActionClick, true);
 }
