@@ -3280,7 +3280,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11G";
+const APP_VERSION = "2026.12.11H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6711,12 +6711,50 @@ function positionTableLinkEditor(){
 window.visualViewport?.addEventListener("resize",positionTableLinkEditor);
 window.visualViewport?.addEventListener("scroll",positionTableLinkEditor);
 window.addEventListener("resize",positionTableLinkEditor);
-function lpRefresh(){
+let lpKindTimer;
+function explicitFolderPath(value){return /[\\/]$/.test(value.trim().replace(/"$/,""));}
+function fileLikePath(path){return /\.[^\\.\s]+$/.test(path);}
+function updateTableLinkKind(typing,composing){
+  clearTimeout(lpKindTimer);
+  lpKind.textContent="連結";
+  if(!lpTableTarget || lpNone.checked || composing)return;
+  const raw=lpInput.value.trim();
+  const path=propertyLocalPath(raw);
+  if(!path){
+    const href=propertyWebHref(raw);
+    if(href && URL.canParse(href)){
+      const url=new URL(href);
+      if(/^https?:$/.test(url.protocol) && (/^https?:\/\//i.test(raw) || url.hostname.includes(".") || url.hostname==="localhost"))lpKind.textContent="連結網址路徑";
+    }
+    return;
+  }
+  const original=lpInput.value===lpTableTarget.initialValue?lpTableTarget.originalValue:raw;
+  const folderSuffix=explicitFolderPath(original) || explicitFolderPath(raw);
+  lpKind.textContent=!folderSuffix && fileLikePath(path)?"連結檔案路徑":"連結資料夾路徑";
+  if(!supportsWindowsFiles())return;
+  const token=localStorage.getItem(PROPERTY_FILE_PAIR);
+  if(!token)return;
+  const session=lpSession;
+  async function inspect(){
+    if(session!==lpSession)return;
+    try{
+      const response=await propertyFileRequest("kind",token,path);
+      if(!response.ok)return;
+      const kind=await response.text();
+      if(session!==lpSession || !lpTableTarget || lpNone.checked || lpInput.value.trim()!==raw)return;
+      lpKind.textContent=kind==="file"?"連結檔案路徑":kind==="folder"?"連結資料夾路徑":"連結";
+    }catch{/* Keep the format-based label when the paired helper is offline. */}
+  }
+  if(typing)lpKindTimer=setTimeout(inspect,350);
+  else inspect();
+}
+function lpRefresh(typing=false,composing=false){
   const none=!!lpTableTarget&&lpNone.checked,empty=none||!lpInput.value.trim();
   lpInput.type=lpTableTarget?"text":"url";
   lpInput.placeholder=lpTableTarget?PROPERTY_LINK_PROMPT:"貼上網址（Ctrl+V）…";
   lpInput.disabled=none;lpOpenBtn.classList.toggle("disabled",empty);lpOpenBtn.disabled=empty;lpCopyBtn.disabled=empty;
   document.getElementById("lpPaste").disabled=none;document.getElementById("lpClear").disabled=none;
+  updateTableLinkKind(typing,composing);
 }
 lpNone.addEventListener("change",()=>{lpSession++;lpRefresh();});
 function openLinkPop(source,slot=Number(source.dataset.slot)){
@@ -6785,7 +6823,10 @@ function openLinkPopNeed(chip){
 }
 function propertyTableLinkValue(){
   if(lpTableTarget && lpInput.value===lpTableTarget.initialValue)return lpTableTarget.originalValue;
-  return propertyLocalPath(lpInput.value)||lpInput.value.trim();
+  const path=propertyLocalPath(lpInput.value);
+  // Preserve the explicit directory marker when the last component looks like a filename.
+  if(path && explicitFolderPath(lpInput.value) && fileLikePath(path))return path+"\\";
+  return path||lpInput.value.trim();
 }
 function commitLink(refreshTable=true){
   if (lpNeed){                                    // 備註欄「連結」標籤:寫回 data-url;清空後完成 = 整顆移除
@@ -6830,7 +6871,8 @@ function finishLinkEditor(save){
     anchor?.focus({preventScroll:true});
   }
 }
-lpInput.addEventListener("input", ()=>{ lpSession++; lpRefresh(); });
+lpInput.addEventListener("input", e=>{ lpSession++; lpRefresh(true,e.isComposing); });
+lpInput.addEventListener("compositionend", ()=>{ lpSession++; lpRefresh(true); });
 lpInput.addEventListener("keydown", e=>{
   if(e.isComposing)return;
   if (e.key==="Enter"){ e.preventDefault(); finishLinkEditor(true); }
