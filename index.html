@@ -3277,7 +3277,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11D";
+const APP_VERSION = "2026.12.11E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3322,7 +3322,7 @@ const normUrl = u => safeUrl(u);
 const PROPERTY_FILE_SERVICE = "http://127.0.0.1:41783/community-files/";
 const PROPERTY_FILE_MARK = PROPERTY_FILE_SERVICE+"#file=";
 const PROPERTY_FILE_PAIR = "property-windows-opener-v1";
-const PROPERTY_LINK_PROMPT = "輸入網址／檔案路徑";
+const PROPERTY_LINK_PROMPT = "輸入網址／檔案路徑／資料夾路徑";
 function propertyLocalPath(value){
   let path=String(value??"").trim();
   if(path.startsWith(PROPERTY_FILE_MARK)){
@@ -3338,7 +3338,9 @@ function propertyLocalPath(value){
   }
   path=path.replaceAll("/","\\");
   if(!/^[a-z]:\\/i.test(path)||path.length>5000)return "";
-  if(path.slice(3).split("\\").some(part=>!part||/[<>:"|?*\u0000-\u001f]/.test(part)||/[. ]$/.test(part)))return "";
+  path=path.replace(/\\{2,}/g,"\\");
+  if(path.length>3 && path.endsWith("\\"))path=path.slice(0,-1);
+  if(path.length>3 && path.slice(3).split("\\").some(part=>!part||/[<>:"|?*\u0000-\u001f]/.test(part)||/[. ]$/.test(part)))return "";
   return path[0].toUpperCase()+path.slice(1);
 }
 function propertyWebHref(value){
@@ -3375,7 +3377,7 @@ async function requestPropertyFile(file){
 let openingPropertyFile=false;
 async function openPropertyFiles(files){
   if(!supportsWindowsFiles()){
-    toast("這是 Windows 檔案路徑，請在 Windows 電腦開啟。");
+    toast("檔案或資料夾請在裝有開檔工具的 Windows 電腦開啟。");
     return;
   }
   if(openingPropertyFile){toast("開檔工具正在使用中，請稍候。");return;}
@@ -3384,11 +3386,19 @@ async function openPropertyFiles(files){
     let opened=0,failure="";
     for(const file of files){
       const result=await requestPropertyFile(file);
-      if(files.length===1)toast(result.message||"請檢查 Windows 開檔工具。");
+      if(files.length===1){
+        let message=result.message;
+        if(result.ok){
+          if(message==="已顯示資料夾")message="已開啟資料夾";
+          else if(message==="已顯示相片"||message==="已交給 Windows 開啟")message="已開啟檔案";
+          else if(message==="資料夾已開啟，可從工作列切換到檔案總管。")message="已開啟資料夾，可從工作列切換到檔案總管。";
+        }
+        toast(message||"請檢查 Windows 開檔工具。");
+      }
       if(result.ok)opened++;
       else if(!failure)failure=result.message;
     }
-    if(files.length>1)toast("已交給 Windows 開啟 "+opened+" 個檔案"+(failure?"，"+failure:""));
+    if(files.length>1)toast("已交給 Windows 開啟 "+opened+" 個項目"+(failure?"，"+failure:""));
   }catch(error){
     toast(error instanceof TypeError||error.name==="TimeoutError"
       ?"無法連接 Windows 開檔工具。請確認工具已啟動，並允許瀏覽器連接本機。下載或更新請到「設定」。"
@@ -3399,8 +3409,22 @@ function openPropertyTarget(value){
   const file=propertyLocalPath(value);
   if(file)return openPropertyFiles([file]);
   const href=propertyWebHref(value);
-  if(href)openExtUrl(href);
-  else if(String(value??"").trim())toast("請使用有效網址，或輸入含磁碟代號的 Windows 檔案路徑。");
+  if(!href||!URL.canParse(href)){
+    if(String(value??"").trim())toast("請輸入有效網址，或含磁碟代號的檔案或資料夾路徑。");
+    return;
+  }
+  if(/^tel:/i.test(href))return openExtUrl(href);
+  let tab;
+  try{
+    tab=window.open("about:blank","_blank");
+    if(!tab){toast("請允許開啟新分頁。");return;}
+    tab.opener=null;
+    const referrer=tab.document.createElement("meta");
+    referrer.name="referrer";referrer.content="no-referrer";
+    tab.document.head.append(referrer);
+    tab.location.replace(href);
+    toast("已開啟網址");
+  }catch{tab?.close();toast("無法開啟網址。");}
 }
 // 欄位識別碼不隨名稱或順序改變。舊欄位沿用原本儲存的網址名稱。
 const LINK_FIELDS=["url591","urlLeju","urlI","url4"];
@@ -3446,7 +3470,7 @@ function linkChip(d,slot){
   const none=linkIsNone(d,slot),target=none?"":d[linkUrlField(slot)],file=propertyLocalPath(target),href=file?"#":propertyWebHref(target),label=linkName(d,slot),attrs=`data-slot="${slot}" style="${linkStyle(d,slot)}" title="${esc(label+(none?"：無連結":""))}"`;
   const matched=matchesLinkLookup(d,slot);
   return href
-    ? `<a class="chip on property-link${matched?' url-link-match':''}" ${attrs}${matched?' aria-description="符合查詢網址"':''} href="${esc(href)}"${file?' data-property-file="'+esc(file)+'" aria-description="在 Windows 開啟本機檔案"':' target="_blank" rel="noopener"'}><span class="link-text">${esc(label)}</span><span class="ext">↗</span></a>`
+    ? `<a class="chip on property-link${matched?' url-link-match':''}" ${attrs}${matched?' aria-description="符合查詢網址"':''} href="${esc(href)}"${file?' data-property-file="'+esc(file)+'" aria-description="在 Windows 開啟檔案或資料夾"':' target="_blank" rel="noopener"'}><span class="link-text">${esc(label)}</span><span class="ext">↗</span></a>`
     : `<span class="chip off property-link${none?' link-none':''}" ${attrs}><span class="link-text">${none?'無':esc(label)}</span></span>`;
 }
 function detailLinkRowsHTML(d,slots){
@@ -6803,7 +6827,7 @@ document.getElementById("lpPaste").addEventListener("click", ()=>{
 });
 function copyWebsiteText(text, fallbackFocus, failed = () => toast("複製失敗，請選取網址後手動複製")){
   if (!text) return;
-  const copied = () => toast(propertyLocalPath(text)?"已複製檔案路徑":"已複製網址");
+  const copied = () => toast(propertyLocalPath(text)?"已複製路徑":"已複製網址");
   const fallback = () => {
     const ok = legacyCopy(text); fallbackFocus?.focus({preventScroll:true});
     if (ok) copied(); else failed();
@@ -7536,7 +7560,7 @@ function paintFormLinkRow(slot,row){
   row.trigger.style.setProperty("--link-color",linkColor(row.names,slot));
   row.trigger.title="設定「"+label+"」連結";
   row.trigger.setAttribute("aria-label",row.trigger.title);
-  row.url.setAttribute("aria-label",label+(row.none?" 無連結":" 網址／檔案路徑"));
+  row.url.setAttribute("aria-label",label+(row.none?" 無連結":" 網址／檔案路徑／資料夾路徑"));
   row.url.disabled=row.none;
   row.url.placeholder=row.none?"無連結":PROPERTY_LINK_PROMPT;
 }
@@ -8112,10 +8136,11 @@ document.getElementById("detailClose").addEventListener("click", closeDetail);
   }, true);
 })();
 document.addEventListener("click",e=>{
-  const link=e.target.closest("a[data-property-file]");
+  const link=e.target.closest("a.property-link[href]");
   if(!link||e.defaultPrevented)return;
+  if(!link.hasAttribute("data-property-file")&&(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
   e.preventDefault();
-  openPropertyTarget(link.dataset.propertyFile);
+  openPropertyTarget(link.dataset.propertyFile||link.getAttribute("href"));
 });
 document.addEventListener("auxclick",e=>{
   if(e.target.closest("a[data-property-file]"))e.preventDefault();
@@ -15467,7 +15492,7 @@ function write(entries,operation,base=visibleState(),addCategory=''){
   if(slot){
    const none=value==='無連結'||value==='無';
    const file=propertyLocalPath(value),href=propertyWebHref(value);
-   if(value&&!none&&!file&&(!href||!URL.canParse(href)))throw Error('請輸入網址／檔案路徑，或輸入「無連結」');
+   if(value&&!none&&!file&&(!href||!URL.canParse(href)))throw Error(PROPERTY_LINK_PROMPT+'，或輸入「無連結」');
    item[linkUrlField(slot)]=none?'':file||value;
    item['linkNone'+slot]=none;
    if(source?.field===field&&typeof source.extra?.name==='string'&&typeof source.extra?.base==='string'){
@@ -15568,7 +15593,7 @@ actions.querySelector('[data-fill]').onclick=()=>{
  const editor=input.hidden?memo:input;
  editor.value='';input.removeAttribute('maxlength');
  input.inputMode=field==='price'?'decimal':field==='tel'?'tel':'text';
- input.placeholder=field==='cat'?'自訂…':slot?'輸入網址／檔案路徑':'填入內容';
+ input.placeholder=field==='cat'?'自訂…':slot?PROPERTY_LINK_PROMPT:'填入內容';
  input.setAttribute('aria-label',field==='cat'?'自訂類別':label);
  fillOption('','—');
  if(hasOptions){
