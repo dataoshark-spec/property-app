@@ -3273,7 +3273,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10W";
+const APP_VERSION = "2026.12.10X";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5425,6 +5425,10 @@ function openTableDueCal(trigger){
   closeCatMenu(); closeLinkPop();                       // 先關其他浮層
   if (typeof window.openCalFor !== "function") return;
   window.openCalFor({
+    onClose: () => {
+      const cell = trigger.isConnected ? trigger : tableWrap.querySelector(`tr[data-id="${CSS.escape(itemId)}"] .tdue-btn`);
+      cell?.focus({preventScroll:true});
+    },
     get: () => dueValue(items.find(x => x.id === itemId)),
     set: v => {
       const cur = items.find(x => x.id === itemId);
