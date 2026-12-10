@@ -358,6 +358,9 @@
   .s-btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;text-align:center;}
   /* Google 檔案選擇器開啟時:鎖住背景捲動、並把後方蓋成不透明白底,避免看到雜亂內容 */
   html.picker-open, body.picker-open{overflow:hidden !important;}
+  html.form-scroll-lock body.picker-open{overflow:visible !important;}
+  html.form-scroll-lock.has-page-scrollbar{scrollbar-gutter:stable;}
+  #modalBg > .modal{animation:none;}
   .picker-dialog-bg{background-color:#fff !important;opacity:1 !important;}
   @media (hover:hover){
     .s-btn:hover{background:var(--surface-2);border-color:var(--border-2);}
@@ -3277,7 +3280,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11E";
+const APP_VERSION = "2026.12.11F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6568,7 +6571,21 @@ function addTableRow(){
   revealNewItemCategory(it.cat);
   applyFilter();
   const row = tableWrap.querySelector(`tr[data-id="${it.id}"]`);
-  if (row){ const nc = row.querySelector('.tcell[data-field="name"]'); if (nc) tCellEdit(nc); row.scrollIntoView({behavior:"smooth", block:"nearest"}); }
+  const nameCell = row?.querySelector('.tcell[data-field="name"]');
+  if (nameCell){
+    const scroller = row.closest(".tbody-wrap");
+    const header = scroller.querySelector(".thead-wrap").getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    const cell = nameCell.getBoundingClientRect();
+    const rail = parseFloat(getComputedStyle(scroller).getPropertyValue("--mark-width")) || 0;
+    const left = view.left + rail, right = view.left + scroller.clientWidth;
+    // Keep the current horizontal offset if the new caret is already visible.
+    if (cell.left < left) scroller.scrollLeft += cell.left - left;
+    else if (cell.left + 24 > right) scroller.scrollLeft += Math.min(cell.right - right, cell.left + 24 - right);
+    if (cell.top < header.bottom) scroller.scrollTop += cell.top - header.bottom;
+    else if (cell.bottom > view.top + scroller.clientHeight) scroller.scrollTop += cell.bottom - view.top - scroller.clientHeight;
+    tCellEdit(nameCell);
+  }
   if (filtersCleared) toast("已清除欄位篩選，請填寫新增物件");
 }
 
@@ -7286,18 +7303,23 @@ function toast(msg, copiedText){
 }
 // ---- 全螢幕遮罩:背景捲動鎖定 + 焦點輔助 ----
 let _overlayLock = 0, _focusReturn = null, _inertEls = null, _scrollLockY = 0;
-function lockOverlay(returnEl){
+function lockOverlay(returnEl, keepDocumentPosition=false){
   _overlayLock++;
   if (_overlayLock === 1){
     _scrollLockY = window.scrollY || document.documentElement.scrollTop || 0;
     const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     document.documentElement.classList.add("picker-open");
     document.body.classList.add("picker-open");
-    document.body.style.position = "fixed";
-    document.body.style.top = (-_scrollLockY) + "px";
-    document.body.style.left = "0";
-    document.body.style.right = scrollbarWidth + "px";
-    document.body.style.width = "auto";
+    if (keepDocumentPosition){
+      document.documentElement.classList.add("form-scroll-lock");
+      document.documentElement.classList.toggle("has-page-scrollbar",scrollbarWidth>0);
+    }else{
+      document.body.style.position = "fixed";
+      document.body.style.top = (-_scrollLockY) + "px";
+      document.body.style.left = "0";
+      document.body.style.right = scrollbarWidth + "px";
+      document.body.style.width = "auto";
+    }
     const app = document.getElementById("app");
     if (app){
       _inertEls = [];
@@ -7315,7 +7337,7 @@ function unlockOverlay(){
   _overlayLock = Math.max(0, _overlayLock - 1);
   if (_overlayLock === 0){
     const y = _scrollLockY;
-    document.documentElement.classList.remove("picker-open");
+    document.documentElement.classList.remove("picker-open","form-scroll-lock","has-page-scrollbar");
     document.body.classList.remove("picker-open");
     document.body.style.position = "";
     document.body.style.top = "";
@@ -7904,11 +7926,11 @@ function openForm(id){
     if (lg){ lg.classList.add("collapsed"); if (lt){ lt.setAttribute("aria-expanded","false"); lt.setAttribute("aria-label","展開連結欄位"); } } }
   formBaseRec=readDraftRec();formBaseResetAt=window._resetAt||0;formConflict=false;
   modalBg.classList.add("open");
-  lockOverlay();
+  lockOverlay(document.activeElement,true);
   const draft=loadFormDraft();
   if(draft){applyFormDraft(PropertyCore.mergeDraft(draft.base,draft.values,formBaseRec));toast("已還原上次修改的欄位，按儲存才會套用");}
   showLegacyDraftNotice();
-  if (!id) setTimeout(() => F.name.focus(), 50);
+  if (!id) F.name.focus({preventScroll:true});
 }
 function applyPendingMergeIfAny(){
   if(propertyViewBusy())return;
