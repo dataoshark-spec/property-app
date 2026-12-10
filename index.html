@@ -3277,7 +3277,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10Z";
+const APP_VERSION = "2026.12.11A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8322,7 +8322,10 @@ const selDelete = document.getElementById("selDelete");
 const selCancel = document.getElementById("selCancel");
 let pressTimer = null, pressX = 0, pressY = 0, longPressed = false, pressId = null, pressCard = null;
 let lastCardPointerType = "";
-let suppressClick = false; // set by swipe-back to swallow the trailing ghost click
+let swipeClickDeadline = 0;
+document.addEventListener("pointerdown", e => {
+  if (e.isPrimary) swipeClickDeadline = 0;
+}, true);
 const isLink = t => t.closest("a, .chip, .more-links, .tel");
 
 function updateSelbar(){
@@ -10829,7 +10832,7 @@ tableWrap.addEventListener("pointerup", _tdelLpCancel);
 tableWrap.addEventListener("pointercancel", _tdelLpCancel);
 // ---- 表格批次刪除主體結束 ----
 cardsEl.addEventListener("click", e => {
-  if (suppressClick){ suppressClick = false; return; }
+  if (e.detail !== 0 && performance.now() < swipeClickDeadline){ swipeClickDeadline = 0; return; }
   if (longPressed){ longPressed = false; e.preventDefault(); e.stopPropagation(); return; }
   const card = e.target.closest("[data-id]");
   if (!card) return;
@@ -12023,6 +12026,13 @@ function horizontalBackSwipe(dx,dy,elapsed){
 (function(){
   let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureLayer = null;
 
+  function claimHorizontalDismiss(e){
+    if (!track || skip || !e.cancelable || e.touches.length !== 1) return;
+    const t=e.touches[0], dx=Math.abs(t.screenX-sx), dy=Math.abs(t.screenY-sy);
+    if (dx>12 && dx>1.5*dy) e.preventDefault();
+  }
+  document.getElementById("categorySheet").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
+  document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   function overlayOpen(){
     return modalBg.classList.contains("open")
         || detailBg.classList.contains("open")
@@ -12063,7 +12073,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true;
     detailWasOpen = detailBg.classList.contains("open");
     const el = e.target;
-    gestureLayer=el.closest("dialog[open]") || el.closest("#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
+    gestureLayer=el.closest("dialog[open]") || el.closest("#bulkMenu:not([hidden]),#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
     if(gestureLayer){
       sx=t.screenX;sy=t.screenY;
       skip=!!el.closest('input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
@@ -12099,6 +12109,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
           if(gestureLayer.requestClose)gestureLayer.requestClose();
           else if(gestureLayer.dispatchEvent(new Event("cancel",{cancelable:true})))gestureLayer.close();
         }else if(gestureLayer.id==="searchHelpPop")closeSearchHelp();
+        else if(gestureLayer.id==="bulkMenu")window.PropertyBulkSelection.closeMenu();
         else if(gestureLayer.id==="tableMoreLinks")closeTableMoreLinks(true);
         else if(gestureLayer.id==="linkpop")finishLinkEditor(false);
         else if(gestureLayer.id==="catmenu")closeCatMenuAndFocus();
@@ -12123,30 +12134,26 @@ function horizontalBackSwipe(dx,dy,elapsed){
       // 詳情頁開啟時橫滑 = 只關閉詳情,留在列表(避免連帶觸發 goBack 跳回封面)
       if (detailWasOpen){
         e.preventDefault();
-        suppressClick = true;
-        setTimeout(function(){ suppressClick = false; }, 500);
+        swipeClickDeadline = performance.now() + 500;
         if (detailBg.classList.contains("open")) closeDetail();
         return;
       }
       // 編輯物件表單開啟時,橫向滑動 = 關閉表單(返回)
       if (modalBg.classList.contains("open")){
         e.preventDefault();
-        suppressClick = true;
-        setTimeout(function(){ suppressClick = false; }, 500);
+        swipeClickDeadline = performance.now() + 500;
         closeForm();
         return;
       }
       if (swipeClosePopups()){            // 浮層開著:這一滑只負責關閉浮層
         e.preventDefault();
-        suppressClick = true;
-        setTimeout(function(){ suppressClick = false; }, 500);
+        swipeClickDeadline = performance.now() + 500;
         return;
       }
       if (overlayOpen()) return;
       if (currentView() === "cover") return;
       e.preventDefault();                 // 吞掉手勢後的殘留 click
-      suppressClick = true;
-      setTimeout(function(){ suppressClick = false; }, 500);
+      swipeClickDeadline = performance.now() + 500;
       goBack();
     }
   }, { passive: false });
@@ -12525,13 +12532,13 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   // ---- status UI ----
   // completion-check-only:start
   // The checkmark requires matching saved data and a verified cloud version.
-  let completedCheckContent=null,completedCheckEmail=null;
+  let completedCheckContent=null,completedCheckEmail=null,completedFileId=null;
   function clearSyncCheck(){
     for(const id of ["listLed","coverLed","gDot"]){try{document.getElementById(id)?.classList.remove("sync-complete");}catch(_){}}
   }
   function confirmSyncCheck(main){
     remoteChangePending = false;
-    try{completedCheckContent=canonical(main);completedCheckEmail=syncEmail;}
+    try{completedCheckContent=canonical(main);completedCheckEmail=syncEmail;completedFileId=fileId;}
     catch(_){completedCheckContent=null;completedCheckEmail=null;clearSyncCheck();}
   }
   function savedSyncContent(){
@@ -12704,6 +12711,15 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       while (tries < 3){
         tries++;
         const versionBefore=await readVersion();
+        // Drive versions identify immutable revisions of a specific file. Reuse only a confirmed match.
+        if (!force && !wasDirty && !dirty && !freshMainFile && !remoteChangePending && !needReauth &&
+            !syncFailCount && !sortSavePending && !window._pendingMerge && !window._saveBlocked &&
+            !window.isTableBusy() && completedCheckContent !== null && completedCheckEmail === syncEmail &&
+            completedFileId === fileId && versionBefore === lastVersion &&
+            savedSyncContent() === completedCheckContent && canonical(buildLocal()) === completedCheckContent) {
+          syncComplete = true;
+          break;
+        }
         const remote = await download(); assertRun();
         if(versionBefore!==await readVersion()) continue;
         if(window.isTableBusy()){
@@ -14829,7 +14845,8 @@ gutter.addEventListener('click',e=>{
 #tableWrap .tbody-wrap .bulk-slot .link-text,#tableMoreLinks.bulk-link-picker button[aria-pressed=true] .platform-name{color:inherit}
 #tableWrap .tbody-wrap .bulk-slot:not(.on):hover::after{content:none}
 #tableMoreLinks.bulk-link-picker button[aria-pressed=true]::after{content:"✓";color:var(--bulk-selection-line);margin-inline-start:auto}
-#bulkMenu{position:fixed;z-index:16000;box-sizing:border-box;min-width:145px;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 10px 24px #0003}
+@media (pointer:coarse){html:has(#detailBg.open,#modalBg.open,#bulkMenu:not([hidden])){overscroll-behavior-x:contain}}
+#bulkMenu{touch-action:pan-y pinch-zoom;position:fixed;z-index:16000;box-sizing:border-box;min-width:145px;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 10px 24px #0003}
 #bulkMenu [hidden],#bulkMenu[hidden]{display:none}
 #bulkMenu button,#bulkMenu input{font:inherit;font-size:.9rem;color:inherit}
 #bulkMenu button{display:block;width:100%;border:0;border-radius:7px;background:transparent;text-align:left;padding:7px 11px;cursor:pointer}
@@ -15039,6 +15056,7 @@ function clear(){
  hideMenu();paint();
 }
 window.PropertyBulkSelection={
+ closeMenu(){hideMenu(true);},
  ownsContext(target){
   const note=noteContextKey(target);
   return on()&&selection.size&&(note?(!copiedRange||selection.has(note)):!!cellAt(target));
