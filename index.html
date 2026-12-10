@@ -3277,7 +3277,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11B";
+const APP_VERSION = "2026.12.11C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3303,7 +3303,8 @@ function searchHay(d){
 }
 
 
-const money = n => Number(n||0).toLocaleString("en-US", { maximumFractionDigits: 10 });
+const priceFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 10 });
+const money = n => priceFormatter.format(Number(n||0));
 const esc = s => String(s==null?"":s).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const safeColor = v => { const s = String(v == null ? "" : v).trim(); return /^#[0-9A-Fa-f]{3,8}$/.test(s) ? s : "#8494A0"; };
 const safeUrl = u => {
@@ -3817,8 +3818,13 @@ const windowsNameCompare = (() => {
   const empty = [];
   function initialize() {
     if (bytes) return;
-    const raw = atob(packed);
-    bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+    if (typeof Uint8Array.fromBase64 === "function") {
+      bytes = Uint8Array.fromBase64(packed);
+    } else {
+      const raw = atob(packed);
+      bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    }
     offsets = new Uint32Array(68352);
     let at = 0;
     for (let i = 0; i < offsets.length; i++) {
@@ -12943,11 +12949,16 @@ function paintPropertyState(state){
  PropertyCore.local().acknowledge(state);
  items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
  window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
- applySettings(state.settings);visiblePreferences=PropertyCore.clone(collectSettings());
+ applySettings(state.settings,currentSort,false);visiblePreferences=PropertyCore.clone(collectSettings());
  renderCover();renderTabs();renderCatOptions();renderSortOptions();applyFilter();
 }
 (function(){
  let timer=null,pending=false,refreshing=false,lastPaint="";
+ let lastListScroll=-Infinity,firstDeferred=0;
+ document.addEventListener("scroll",event=>{
+  if(pending && listView.classList.contains("active") &&
+     (event.target===document || tableWrap.contains(event.target)))lastListScroll=performance.now();
+ },{capture:true,passive:true});
  const signature=s=>JSON.stringify(PropertyCore.mainFrom(s));
  lastPaint=signature(PropertyCore.local().current);
  function withoutSort(main){
@@ -12961,13 +12972,24 @@ function paintPropertyState(state){
    const next=PropertyCore.mainFrom(sortPainted);
    if(withoutSort(next)===withoutSort(JSON.parse(lastPaint)))lastPaint=JSON.stringify(next);
   }
-  pending=true;clearTimeout(timer);timer=setTimeout(run,2000);
+  pending=true;clearTimeout(timer);timer=setTimeout(runScheduled,2000);
  }
- function run(force=false){
+ function runScheduled(){run(false,true);}
+ function run(force=false,scheduledReadback=false){
   if(force)pending=true;
   clearTimeout(timer);timer=null;
   if(!pending || refreshing || window._saveBlocked)return;
   if(propertyViewBusy()){queue();return;}
+  // Let an ongoing gesture finish before the scheduled readback redraws the list.
+  // An explicit refresh and user actions that flush pending data still run immediately.
+  if(!force && scheduledReadback){
+   const now=performance.now(),remaining=160-(now-lastListScroll);
+   if(remaining>0 && (!firstDeferred || now-firstDeferred<800)){
+    if(!firstDeferred)firstDeferred=now;
+    timer=setTimeout(runScheduled,Math.ceil(Math.min(remaining,800-(now-firstDeferred))));return;
+   }
+  }
+  firstDeferred=0;
   refreshing=true;
   try{
    const latest=PropertyCore.local().readLatest();
