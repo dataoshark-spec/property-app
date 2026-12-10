@@ -3277,7 +3277,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11C";
+const APP_VERSION = "2026.12.11D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7266,13 +7266,14 @@ function lockOverlay(returnEl){
   _overlayLock++;
   if (_overlayLock === 1){
     _scrollLockY = window.scrollY || document.documentElement.scrollTop || 0;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     document.documentElement.classList.add("picker-open");
     document.body.classList.add("picker-open");
     document.body.style.position = "fixed";
     document.body.style.top = (-_scrollLockY) + "px";
     document.body.style.left = "0";
-    document.body.style.right = "0";
-    document.body.style.width = "100%";
+    document.body.style.right = scrollbarWidth + "px";
+    document.body.style.width = "auto";
     const app = document.getElementById("app");
     if (app){
       _inertEls = [];
