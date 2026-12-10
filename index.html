@@ -1586,7 +1586,7 @@
   .tcat-trigger{display:inline-flex;align-items:center;justify-content:center;max-width:100%;background:transparent;
     border:1.7px solid var(--line);border-radius:7px;padding:4px 8px;font-family:inherit;font-size:.77rem;font-weight:700;
     color:var(--ink);cursor:pointer;transition:background .13s;overflow:hidden;}
-  .tcat-trigger:hover{background:var(--surface-2);}
+  @media (hover:hover) and (pointer:fine){.tcat-trigger:hover{background:var(--surface-2);}}
   .tcat-trigger.tcat-empty{width:100%;border:0;background:transparent;}
   .tcat-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .tcat-badge{display:inline-flex;align-items:center;justify-content:center;max-width:100%;border:1.7px solid var(--line);
@@ -3273,7 +3273,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.10X";
+const APP_VERSION = "2026.12.10Y";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
