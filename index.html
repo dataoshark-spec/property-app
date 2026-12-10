@@ -82,7 +82,7 @@
 <meta name="apple-mobile-web-app-title" content="物件總覽">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 <style>
@@ -3277,7 +3277,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11A";
+const APP_VERSION = "2026.12.11B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7146,11 +7146,11 @@ function loadDensity(){ if (storageOK){ try { return localStorage.getItem("prope
 function saveDensity(){ if (storageOK){ try { localStorage.setItem("property_app_density_v1", density); } catch (e) {} } }
 let density = loadDensity();
 if (storageOK){ try { localStorage.removeItem("property_app_duedays_v1"); } catch (e) {} }   // 到期天數已固定 7 天,清掉舊設定殘留
-function setDensity(d){
+function setDensity(d, renderList=true){
   density = (d === "compact") ? "compact" : "normal";
   cardsEl.classList.toggle("compact", density === "compact");
   saveDensity();
-  applyFilter();
+  if(renderList)applyFilter();
 }
 function toggleDensity(anchorId){
   const next = (density === "compact") ? "normal" : "compact";
@@ -7169,7 +7169,7 @@ function toggleDensity(anchorId){
   onLocalChange("settings");
   toast(next === "compact" ? "已切換為緊湊顯示" : "已切換為正常顯示");
 }
-setDensity(density);
+setDensity(density,false);
 
 // ---- Sort dropdown ----
 const sortSel = document.getElementById("sortSel");
@@ -11097,17 +11097,6 @@ for(const gear of [document.getElementById("coverGear"),listGear]){
 }
 settingsBack.addEventListener("click",closeSettings);
 (function(){ const v = document.getElementById("verLine"); if (v) v.textContent = "物件總覽 · 更新日 " + APP_VERSION; })();
-// 開機還原上次畫面:上次在列表 → 直接回到該分類的列表(分類已被刪除則回「全部」);上次在封面 → 維持預設
-(function(){
-  if (!storageOK) return;
-  let nav = null;
-  try { nav = JSON.parse(localStorage.getItem(NAV_KEY) || "null"); } catch(err){}
-  if (nav && nav.screen === "list"){
-    const cat = (nav.cat && cats.some(c => c.key === nav.cat)) ? nav.cat : "";
-    openList(cat);
-  }
-})();
-
 // ===== 外觀主題 (淺色 / 深色) =====
 function loadTheme(){ if (storageOK){ try { const t = localStorage.getItem("property_app_theme_v1"); if (t === "dark") return "dark"; } catch(e){} } return "light"; }
 function saveTheme(){ if (storageOK){ try { localStorage.setItem("property_app_theme_v1", theme); } catch(e){} } }
@@ -11420,7 +11409,7 @@ function collectSettings(){
   const fs = serializeColFilterState();
   return { density: density, sort: currentSort, theme: theme, colw: colW, fltorder: ensureFltOrder(), expfocus: expFocus, colFilter: fs.colFilter, fltP: fs.fltP, fltF:fs.fltF, ...PropertyCore.clone(linkPreferences) };
 }
-function applySettings(s,missingSort=currentSort){
+function applySettings(s,missingSort=currentSort,renderList=true){
   if (!s || typeof s !== "object") return;
   s=PropertyCore.settings(s);
   linkPreferences=platformSettings(s);
@@ -11441,11 +11430,21 @@ function applySettings(s,missingSort=currentSort){
   if (s.fltorder && typeof s.fltorder === "object"){ filterOrder = s.fltorder; saveFltOrder(); }
   if (typeof s.expfocus === "boolean"){ expFocus = s.expfocus; saveExpFocus(); if (typeof applyExpFocus === "function") applyExpFocus(); }
   if (s.colFilter || s.fltP || s.fltF){ applyColFilterState(s); saveColFilterState(); }
-  applyFilter();
+  if(renderList)applyFilter();
 }
 // Older installs may only have the separate local sort preference.
-applySettings(PropertyCore.local().current.settings);
+applySettings(PropertyCore.local().current.settings,currentSort,false);
 visiblePreferences=PropertyCore.clone(collectSettings());
+// 開機還原上次畫面:上次在列表 → 直接回到該分類的列表(分類已被刪除則回「全部」);上次在封面 → 維持預設
+(function(){
+  if (!storageOK) return;
+  let nav = null;
+  try { nav = JSON.parse(localStorage.getItem(NAV_KEY) || "null"); } catch(err){}
+  if (nav && nav.screen === "list"){
+    const cat = (nav.cat && cats.some(c => c.key === nav.cat)) ? nav.cat : "";
+    openList(cat);
+  }
+})();
 // ===== 外觀主題設定結束 =====
 
 // ===== 安裝橫幅 (自訂安裝提示) =====

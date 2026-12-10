@@ -1,5 +1,5 @@
 /* 物件總覽 2026.12.07F：成功載入完整新版後才啟用，離線保留正常頁面。 */
-const VERSION="20261211A";
+const VERSION="20261211B";
 const SCOPE=new URL(self.registration.scope);
 const PREFIX="property-app-shell:"+encodeURIComponent(SCOPE.pathname)+":";
 const CACHE=PREFIX+VERSION;
@@ -50,17 +50,34 @@ self.addEventListener("fetch",e=>{
  if(file==="windows-file-opener.zip")return;
  if(!isPage && !["index.html","icon-180.png","icon-192.png","icon-512.png"].includes(file))return;
  const expectsPage=isPage || file==="index.html";
+ const cacheReady=caches.open(CACHE);
+ const network=checkedFetch(req,expectsPage).catch(()=>null);
+ // Keep revalidation alive even after the cached page has opened.
+ e.waitUntil(network.then(result=>{
+  if(!result?.valid)return;
+  const copy=result.response.clone();
+  return cacheReady.then(cache=>cache.put(req,copy));
+ }).catch(()=>{}));
  e.respondWith((async()=>{
-  const cache=await caches.open(CACHE);
-  let response=null;
-  try{
-   const result=await checkedFetch(req,expectsPage);response=result.response;
-   if(result.valid){
-    const copy=response.clone();
-    e.waitUntil(cache.put(req,copy).catch(()=>{}));
-    return response;
+  const cache=await cacheReady;
+  if(isPage && !url.search && (file==="" || file==="index.html")){
+   if(self.navigator.onLine===false){
+    const offline=await cachedShell(cache,req,true) || await cachedShell(cache,"./index.html",true);
+    if(offline)return offline;
    }
-  }catch(err){}
+   let timer;
+   const first=await Promise.race([network,new Promise(resolve=>{
+    timer=setTimeout(()=>resolve("slow"),120);
+   })]);
+   clearTimeout(timer);
+   if(first==="slow"){
+    const local=await cachedShell(cache,req,true) || await cachedShell(cache,"./index.html",true);
+    if(local)return local;
+   }
+  }
+  const result=await network;
+  if(result?.valid)return result.response;
+  const response=result?.response;
   const hit=await cachedShell(cache,req,expectsPage);
   if(hit)return hit;
   if(isPage){
