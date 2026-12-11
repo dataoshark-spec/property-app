@@ -848,12 +848,9 @@
     color:var(--ink-soft);font-size:12px;line-height:18px;font-weight:400;overflow-wrap:anywhere;}
   .cat-manager-notes dt{font-weight:600;white-space:nowrap;}
   #catDone{flex:none;white-space:nowrap;}
-  #catBg .cat-scroll-frame{--hint-space:16px;position:relative;display:flex;flex-direction:column;
-    flex:0 1 auto;min-height:0;padding-block:var(--hint-space);}
-  #catBg .cat-scroll-frame > .modal-body{flex:0 1 auto;min-height:0;padding-block:0;overscroll-behavior:contain;}
-  #catBg .cat-scroll-frame > .option-scroll-layer{position:absolute;inset:0;}
-  #catBg .cat-scroll-frame .bulk-scroll-hint{height:var(--hint-space);padding:0;align-items:center;
-    overflow:hidden;background:none;}
+  #catBg .cat-scroll-frame{position:relative;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;margin:16px 16px 12px;}
+  #catBg .cat-scroll-frame > .modal-body{flex:0 1 auto;min-height:0;padding:0;overscroll-behavior:contain;}
+  #catBg .cat-scroll-frame > .option-scroll-layer{position:absolute;inset:0;z-index:2;}
   #catBg button,.category-change-dialog button{touch-action:manipulation;}
   .cat-add{flex:none;display:flex;gap:10px;padding:14px 20px 0;}
   .cat-new-box{position:relative;display:flex;flex:1;min-width:0;}
@@ -918,13 +915,17 @@
   #catBg .cat-actions .cat-del{width:32px;display:grid;place-items:center;padding:0;}
   #catBg .cat-del svg{width:15px;height:15px;}
   #catBg .cat-del:hover{border-color:var(--danger-tint-bd);color:var(--danger);background:var(--danger-tint);}
-  #catBg .cat-ink{width:100%;padding-inline-start:9px;}
-  #catBg .modal-body{padding-inline:16px;}
+  #catBg .cat-ink{position:relative;width:100%;}
+  #catBg .cat-actions .cat-ink{padding-inline:11px;justify-content:center;}
+  #catBg .cat-ink .cselect-txt{text-align:center;}
+  #catBg .cat-ink .cselect-chev{position:absolute;right:4px;}
+  #catBg .cat-color{touch-action:none;cursor:grab;user-select:none;}
+  #catBg .dragging .cat-color{cursor:grabbing;}
   @media(pointer:coarse) and (max-width:500px){#catBg .cat-drag{margin-inline-start:4px;}}
   @media(max-width:420px){
     #catBg .modal-head,#catBg .modal-foot{padding:10px;}
     #catBg .cat-add{padding:10px 9px 0;gap:8px;}
-    #catBg .modal-body{padding-inline:9px;}
+    #catBg .cat-scroll-frame{margin:16px 9px 9px;}
     #catList{--gap:4px;}
     .cat-item{padding:5px;}
     #catBg .cat-drag{width:16px;}
@@ -935,14 +936,14 @@
   }
   @media(max-width:360px){
     #catBg{padding-inline:8px;}
-    #catBg .modal-body{padding-inline:7px;}
+    #catBg .cat-scroll-frame{margin-inline:7px;}
     #catList{--gap:2px;}
     .cat-item,#catBg .cat-color{padding-inline:3px;}
     #catBg .modal-foot button{padding-inline:10px;}
   }
   @media(max-height:500px){
     #catBg .modal-head,#catBg .modal-foot{padding-block:8px;}
-    #catBg .cat-scroll-frame{--hint-space:12px;}
+    #catBg .cat-scroll-frame{margin-block:8px;}
     .cat-add{padding-top:8px;}
   }
 
@@ -3305,7 +3306,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12G";
+const APP_VERSION = "2026.12.12H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12167,7 +12168,10 @@ catListEl.addEventListener("click", e => {
   const ink=e.target.closest(".cat-ink");
   if(ink){catInkChoice.toggle(ink);return;}
   const cbtn = e.target.closest(".cat-color");
-  if (cbtn){ openPalette(cbtn); return; }
+  if (cbtn){
+    if(e.detail && cbtn.hasAttribute("data-dragged")){cbtn.removeAttribute("data-dragged");return;}
+    openPalette(cbtn);return;
+  }
   const rename = e.target.closest("[data-rename-category]");
   if (rename){
     openCategoryRename(rename.dataset.renameCategory,newKey=>{
@@ -12193,12 +12197,20 @@ function dragCategoryRow(down,handle,row){
   const list=catListEl.parentElement,rows=Array.from(catListEl.children);
   const gap=parseFloat(getComputedStyle(catListEl).rowGap)||0;
   if(rows.length<2)return;
-  down.preventDefault();
+  const nameButton=handle.matches('.cat-color');
+  if(!nameButton)down.preventDefault();
   const from=rows.indexOf(row),rects=rows.map(el=>el.getBoundingClientRect());
   const height=rects[from].height,origin=rects[from].top,startScroll=list.scrollTop;
   const stops=rects.map((rect,i)=>i<=from?rect.top:rect.bottom-height);
   let x=down.clientX,y=down.clientY,target=from,frame=0,last=0;
-  catListEl.classList.add('is-dragging');row.classList.add('dragging');handle.setPointerCapture(down.pointerId);
+  let started=false;
+  function start(){
+    started=true;
+    if(nameButton)handle.setAttribute('data-dragged','');
+    catListEl.classList.add('is-dragging');row.classList.add('dragging');
+  }
+  if(!nameButton)start();
+  handle.setPointerCapture(down.pointerId);
   function position(){
     const top=Math.max(stops[0],Math.min(stops.at(-1),origin+y-down.clientY+list.scrollTop-startScroll));
     row.style.transform='translateY('+(top-origin)+'px)';
@@ -12223,8 +12235,20 @@ function dragCategoryRow(down,handle,row){
     position();
     if(list.scrollTop!==before){last=now;frame=requestAnimationFrame(tick);}else last=0;
   }
-  function move(e){if(e.pointerId===down.pointerId){x=e.clientX;y=e.clientY;if(!frame)frame=requestAnimationFrame(tick);}}
-  function up(e){if(e.pointerId===down.pointerId){y=e.clientY;position();finish(true);}}
+  function move(e){
+    if(e.pointerId!==down.pointerId)return;
+    x=e.clientX;y=e.clientY;
+    if(!started){
+      if(Math.hypot(x-down.clientX,y-down.clientY)<6)return;
+      start();
+    }
+    if(!frame)frame=requestAnimationFrame(tick);
+  }
+  function up(e){
+    if(e.pointerId!==down.pointerId)return;
+    y=e.clientY;if(started)position();
+    finish(started);
+  }
   function cancel(e){if(e.pointerId==null||e.pointerId===down.pointerId)finish(false);}
   let finished=false;
   function finish(commit){
@@ -12245,8 +12269,9 @@ function dragCategoryRow(down,handle,row){
   return ()=>finish(false);
 }
 catListEl.addEventListener("pointerdown",e=>{
-  const handle=e.target.closest(".cat-drag");
+  const handle=e.target.closest(".cat-drag,.cat-color");
   if(!handle||e.button!==0||!e.isPrimary||cancelCatDrag)return;
+  handle.removeAttribute('data-dragged');
   cancelCatDrag=dragCategoryRow(e,handle,handle.closest(".cat-item"));
 });
 catListEl.addEventListener("keydown",e=>{
@@ -12318,7 +12343,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
     gestureLayer=el.closest("dialog[open]") || el.closest("#bulkMenu:not([hidden]),#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
     if(gestureLayer){
       sx=t.screenX;sy=t.screenY;
-      skip=!!el.closest('input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
+      skip=!!el.closest('input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,#catBg .cat-color,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
       if(document.getElementById("saveErrorRetry")||document.getElementById("dataSafetyPanel"))skip=true;
       return;
     }
@@ -16482,7 +16507,7 @@ window.OptionScrollHints=(()=>{
      }
      if(layer.parentNode!==list.parentNode)list.after(layer);
      hints[0].hidden=list.scrollTop<=1;hints[1].hidden=limit-list.scrollTop<=1;
-     // This frame anchors the arrows in its own padding, including during dialog animation.
+     // The manager overlay shares the scrolling viewport throughout the dialog animation.
      if(list.parentElement.classList.contains('cat-scroll-frame'))return;
      const rect=list.getBoundingClientRect(),edge=rect.top+list.clientTop;
      const head=list.querySelector(':scope > .fo-head'),foot=list.querySelector(':scope > .category-custom');
