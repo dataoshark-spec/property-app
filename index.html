@@ -3280,7 +3280,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.11H";
+const APP_VERSION = "2026.12.12A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5220,7 +5220,7 @@ function endCoverTableReturn(){
 }
 tableWrap.addEventListener("contextmenu", () => { renderedTable = null; modeSource=null; }, true);
 tableWrap.addEventListener("input", () => { renderedTable = null; modeSource=null; }, true);
-function renderTable(list, reopening, modeSwitch){
+function renderTable(list, reopening, modeSwitch, syncing=false){
   hideNeedHover();
   const head = tHeadHTML();
   const cols = colGroupHTML();
@@ -5268,7 +5268,11 @@ function renderTable(list, reopening, modeSwitch){
   const header = `<div class="thead-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead></table></div>`;
   const bodyTable = `<table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><tbody>${rows}</tbody></table>`;
   // 兩張表共用欄寬及同一個原生捲動區，表頭固定在捲動區頂端。
-  tableWrap.innerHTML = `<div class="tbody-wrap"><div class="table-scroll-content">${header}${bodyTable}</div></div>`;
+  if(syncing && oldScroll){
+    oldScroll.querySelector(".table-scroll-content").innerHTML=header+bodyTable;
+  }else{
+    tableWrap.innerHTML = `<div class="tbody-wrap"><div class="table-scroll-content">${header}${bodyTable}</div></div>`;
+  }
   const headWrap = tableWrap.querySelector(".thead-wrap");
   const bodyWrap = tableWrap.querySelector(".tbody-wrap");
   tableWrap.style.display = "";
@@ -5503,6 +5507,7 @@ function tCommitCell(cell){                       // 回傳 true=值有變更(�
     if (!saveItems()) return false;
     if (field==="price" && !tCellIsEditing(cell)) cell.textContent=String(val);
     cell.title=String(val);
+    if(field==="addr") editedTableAddresses.set(it.id,{address:val,sort:currentSort});
     onLocalChange("data");
     if(editMode)rememberInlineEdit(cell,it.id,field,val);
     return true;
@@ -6963,8 +6968,29 @@ function renderCards(list,reopening){
   renderedCards=key ? {key,markup:lastListMarkup} : null;
   alignCardSelections();
 }
+// An address participates in the tie-break for equal due dates. Keep edited
+// rows in their working slots on background refresh, even after the write was
+// acknowledged. Unedited rows and explicit sorting still use the latest data.
+const editedTableAddresses=new Map();
+function retainAddressEditPositions(sorted){
+  if(!editedTableAddresses.size)return sorted;
+  const byId=new Map(sorted.map(item=>[item.id,item]));
+  const pinned=[];
+  const rows=tableWrap.querySelectorAll(".tbody-wrap tbody tr[data-id]");
+  rows.forEach((row,index)=>{
+    const id=row.dataset.id, edit=editedTableAddresses.get(id), item=byId.get(id);
+    if(edit && item && edit.address===item.addr && edit.sort===currentSort){
+      pinned.push({index,item});
+    }
+  });
+  const ids=new Set(pinned.map(entry=>entry.item.id));
+  const result=sorted.filter(item=>!ids.has(item.id));
+  for(const {index,item} of pinned)result.splice(index,0,item);
+  return result;
+}
 function applyFilter(reason){
   if (switchingListView) return;
+  if(reason!=="sync")editedTableAddresses.clear();
   window.propertyUndo?.refresh();
   closeTableMoreLinks();
   // 先提交連結，再算結果；避免分類/搜尋切換用到提交前的篩選清單。
@@ -6981,6 +7007,7 @@ function applyFilter(reason){
   if(urlSearchStatus.textContent!==urlStatus)urlSearchStatus.textContent=urlStatus;
   const fca = document.getElementById("fltClearAll"); if (fca) fca.classList.toggle("on", anyColFilter());   // 有篩選才顯示漏斗清除鈕
   list = sortList(list);
+  if(reason==="sync" && viewMode==="table")list=retainAddressEditPositions(list);
   titleEl.textContent = shownCat ? shownCat + "物件" : "全部物件";
   listCounter.refresh(list);
   filterTabsRow.querySelectorAll(".tab").forEach(t => {
@@ -6992,7 +7019,7 @@ function applyFilter(reason){
   if (viewMode === "table"){
     cardsEl.style.display = "none";
     syncTableMode();
-    renderTable(list,reason==="reopenTable" || reason==="switchView",reason==="toggleMode");
+    renderTable(list,reason==="reopenTable" || reason==="switchView",reason==="toggleMode",reason==="sync");
   } else {
     if (tableWrap.style.display !== "none"){
       const body = tableWrap.querySelector(".tbody-wrap");
@@ -12599,7 +12626,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     let saved;
     try{saved=PropertyCore.local().commit(next,{track:false})}
     catch(e){PropertyCore.showSaveError(e,()=>{try{applyMerged(merged,true);return !window._saveBlocked}catch(err){return false}},()=>PropertyCore.download(backupData(),"物件總覽_未儲存資料.json"));throw e}
-    paintPropertyState(saved);window._saveBlocked=false;
+    paintPropertyState(saved,"sync");window._saveBlocked=false;
   }
   window.__applyMerged=applyMerged;
   
@@ -13045,12 +13072,12 @@ function showFormConflict(message){
  b.onclick=()=>PropertyCore.download({app:"property-form-draft",id:editingId,base:formBaseRec,values:readDraftRec()},"物件總覽_保留草稿.json");
  notice.append(p,b);notice.scrollIntoView({block:"nearest"});
 }
-function paintPropertyState(state){
+function paintPropertyState(state,reason){
  PropertyCore.local().acknowledge(state);
  items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
  window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
  applySettings(state.settings,currentSort,false);visiblePreferences=PropertyCore.clone(collectSettings());
- renderCover();renderTabs();renderCatOptions();renderSortOptions();applyFilter();
+ renderCover();renderTabs();renderCatOptions();renderSortOptions();applyFilter(reason);
  window.acknowledgePropertyPaint?.(state);
 }
 // The editor already displays these local writes. Keep the working rows in
@@ -13137,7 +13164,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    const latest=PropertyCore.local().readLatest();
    const nextSignature=signature(latest);
    if(nextSignature!==lastPaint){
-     if(force || !matchesVisibleInlineEdits(latest,lastPaint,nextSignature))paintPropertyState(latest);
+     if(force || !matchesVisibleInlineEdits(latest,lastPaint,nextSignature))paintPropertyState(latest,"sync");
      lastPaint=nextSignature;
    }
    visibleInlineEdits.clear();
