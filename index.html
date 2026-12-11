@@ -1161,7 +1161,7 @@
     .mode-btn:not(.on):hover{border-color:var(--border-2);}
     .mode-btn:not(.on):not(.quick-edit):hover{color:var(--ink);}
   }
-  .mode-btn:active{transform:scale(.94);}
+  @media (hover:hover) and (pointer:fine){.mode-btn:active{transform:scale(.94);}}
   @media (pointer:coarse){
     #modeBtn{touch-action:manipulation;transition:none;}
     #modeBtn[data-touch-mode="on"]{background:var(--ink);border-color:var(--ink);color:#fff;}
@@ -3305,7 +3305,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12F";
+const APP_VERSION = "2026.12.12G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
