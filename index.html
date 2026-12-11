@@ -539,9 +539,12 @@
   .tabs-row.tabs-pinned .tabs{user-select:none;}
   .tabs.is-dragging,.tabs.is-dragging .tab{cursor:grabbing;}
   .cat-manage{flex:none;width:38px;height:38px;border-radius:10px;border:1px dashed var(--border-2);background:var(--card);
-    color:var(--ink-soft);font-size:1.25rem;line-height:1;cursor:pointer;display:grid;place-items:center;
+    color:var(--ink-soft);padding:0;cursor:pointer;display:grid;place-items:center;
     transition:background .15s ease,border-color .15s ease,color .15s ease;}
-  .cat-manage:hover{border-color:var(--accent);color:var(--accent-deep);background:var(--accent-tint);}
+  .cat-manage svg{display:block;width:18px;height:18px;pointer-events:none;}
+  @media (hover:hover) and (pointer:fine){
+    .cat-manage:hover{border-color:var(--accent);color:var(--accent-deep);background:var(--accent-tint);}
+  }
   .tab{flex:none;font-family:inherit;font-size:.88rem;font-weight:700;color:var(--ink-soft);
     background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer;
     white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;line-height:1;
@@ -2129,7 +2132,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </header>
       <div class="tabs-row">
         <div class="tabs" id="tabs"><button type="button" class="tab" id="allListTab" data-cat="">全部</button></div>
-        <button class="cat-manage" id="catManage" aria-label="管理類別" title="管理類別">＋</button>
+        <button class="cat-manage" id="catManage" aria-label="管理類別" title="管理類別"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></button>
       </div>
       <div class="search">
         <div class="search-box">
@@ -3319,7 +3322,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12M";
+const APP_VERSION = "2026.12.12N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -11783,7 +11786,7 @@ function openCatManager(){
   renderCatList();
   resetCatNew();
   catBg.classList.add("open");
-  lockOverlay();
+  lockOverlay(document.getElementById("catManage"));
   sizeCatManager();
   catListEl.parentElement.scrollTop=0;
   document.getElementById("catCloseX").focus({preventScroll:true});
@@ -12328,6 +12331,9 @@ function horizontalBackSwipe(dx,dy,elapsed){
     const t=e.touches[0], dx=Math.abs(t.screenX-sx), dy=Math.abs(t.screenY-sy);
     if (dx>12 && dx>1.5*dy) e.preventDefault();
   }
+  catBg.addEventListener("touchmove",e=>{
+    if(gestureLayer===catBg)claimHorizontalDismiss(e);
+  },{passive:false});
   document.getElementById("categorySheet").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   function overlayOpen(){
