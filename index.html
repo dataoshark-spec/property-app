@@ -3337,7 +3337,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12S";
+const APP_VERSION = "2026.12.12T";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14143,6 +14143,7 @@ function handleQuickLinkClick(event){
 #columnTextDialog:focus{outline:none;}
 #columnTextDialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
 #columnTextDialog h2{margin:0;font-family:inherit;font-size:17px;font-weight:700;line-height:1.45;}
+#columnTextTitle .ct-title-detail{color:var(--ink-soft);font-weight:400;}
 #columnTextDialog :is(button,select,input,[tabindex="0"]):focus-visible{outline:1px solid var(--ink-soft);outline-offset:1px;box-shadow:none;}
 /* Keep the focus indicator around the actual circle and only for keyboard navigation. */
 :is(#columnTextDialog,#linkFilterBg) .ink-help-button:focus{outline:none;box-shadow:none;}
@@ -14308,7 +14309,7 @@ function handleQuickLinkClick(event){
 }
 </style>
 <dialog id="columnTextDialog" aria-labelledby="columnTextTitle" tabindex="-1">
-  <header><h2 id="columnTextTitle"></h2><button type="button" data-close aria-label="關閉">×</button></header>
+  <header><h2 id="columnTextTitle"><span data-ct-name></span> <span class="ct-title-detail">欄位文字</span></h2><button type="button" data-close aria-label="關閉">×</button></header>
   <div class="ct-scroll"><p class="ct-preview-label"></p>
   <div class="ct-preview" role="region" aria-label="即時預覽" tabindex="-1"><table class="ptable ro" inert><thead><tr></tr></thead><tbody><tr></tr></tbody></table></div>
   <div class="ct-controls"><div class="ct-active-frame" aria-hidden="true"></div><div class="ct-palette" id="columnTextPalette"></div></div><p class="ct-error" role="alert"></p>
@@ -14577,7 +14578,7 @@ const mountPropertyColorPicker = (() => {
     try { original=read(field); } catch { original={head:{},body:{}}; }
     session={field,original,draft:JSON.parse(JSON.stringify(original)),defaults:{},dateWidth:cell?.querySelector("[data-full-due]")?.clientWidth};
     const title=th.querySelector(".th-label").textContent;
-    dialog.querySelector("h2").textContent=title+"・欄位文字";
+    dialog.querySelector("[data-ct-name]").textContent=title;
     error.textContent="";dialog.showModal();dialog.focus({preventScroll:true});
     dialog.querySelector(".ct-scroll").scrollTop=0;
     for(const part of parts){
