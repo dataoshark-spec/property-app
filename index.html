@@ -1656,6 +1656,7 @@
   #tableCategoryPalette header,#tableCategoryPalette footer{flex:none;display:flex;align-items:center;gap:8px;padding:12px 16px;}
   #tableCategoryPalette header{justify-content:space-between;border-bottom:1px solid var(--line);}
   #tableCategoryPalette h2{font:inherit;font-weight:650;font-size:1rem;overflow-wrap:anywhere;}
+  #tableCategoryPalette h2 .palette-kind{color:var(--ink-soft);white-space:nowrap;}
   #tableCategoryPalette .category-palette-body{padding:12px 16px;min-height:0;overflow:auto;overscroll-behavior:contain;}
   #tableCategoryPalette .clcp-inline-head{justify-content:space-between;}
   #tableCategoryPalette .clcp-sv{height:116px;border-radius:13px;overflow:hidden;}
@@ -3317,7 +3318,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12K";
+const APP_VERSION = "2026.12.12L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -11923,10 +11924,10 @@ function openCategoryPalette(key,trigger){
   dialog.id="tableCategoryPalette";
   dialog.className="category-change-dialog";
   dialog.setAttribute("aria-labelledby","tableCategoryPaletteTitle");
-  dialog.innerHTML=`<header><h2 id="tableCategoryPaletteTitle"></h2><button type="button" class="fo-palette-close" aria-label="關閉調色盤">×</button></header>
+  dialog.innerHTML=`<header><h2 id="tableCategoryPaletteTitle"><span class="palette-kind">類別顏色</span></h2><button type="button" class="fo-palette-close" aria-label="關閉調色盤">×</button></header>
     <div class="category-palette-body"></div>
     <footer><button type="button" data-cancel>取消</button><button type="button" data-apply>套用顏色</button></footer>`;
-  dialog.querySelector("h2").textContent=key+"・類別顏色";
+  dialog.querySelector("h2").prepend(key+" ");
   document.body.append(dialog);
   const host=dialog.querySelector(".category-palette-body");
   const picker=mountPropertyColorPicker(host,{color:original,originalHex:original,resetTo:original,allowAlpha:true,
