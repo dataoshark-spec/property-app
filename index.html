@@ -1806,7 +1806,7 @@
 .need-order-handle:active{cursor:grabbing}
 .need-order-source{opacity:.62}
 .need-order-target{outline:2px dashed var(--accent);outline-offset:4px;border-radius:10px}
-.need-order-menu{position:fixed;z-index:20000;min-width:172px;max-width:calc(100vw - 16px);padding:5px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #0002}
+.need-order-menu{position:fixed;z-index:20000;box-sizing:border-box;min-width:min(172px,var(--note-menu-width));max-width:var(--note-menu-width);max-height:var(--note-menu-height);overflow:auto;overscroll-behavior:contain;padding:5px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #0002}
 .need-order-menu button{display:block;width:100%;border:0;background:transparent;color:inherit;text-align:left;font:inherit;font-size:.85rem;line-height:1.5;padding:10px 12px;border-radius:6px;cursor:pointer}
 .need-order-menu button:hover,.need-order-menu button:focus-visible{background:var(--surface-2);outline:2px solid var(--accent)}
 
@@ -3330,7 +3330,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12Q";
+const APP_VERSION = "2026.12.12R";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7439,7 +7439,23 @@ function setSort(key){
   applyFilter("sort");
   queueSortSave();
 }
-function openSortSel(){ if (typeof closeOtherOverlays === "function") closeOtherOverlays("sort"); sortSel.classList.add("open"); sortBtn.setAttribute("aria-expanded","true"); }
+function fitSortMenu(){
+  if(!sortSel.classList.contains("open"))return;
+  const rect=sortSel.getBoundingClientRect(), viewport=window.visualViewport;
+  const top=viewport?.offsetTop||0, height=viewport?.height||innerHeight;
+  const above=rect.top-top-14, below=top+height-rect.bottom-14;
+  const up=below<Math.min(sortMenu.scrollHeight+2,340)&&above>below;
+  sortMenu.classList.toggle("opens-up",up);
+  sortMenu.style.setProperty("--sort-room", Math.max(1,Math.floor(up?above:below))+"px");
+}
+function openSortSel(){
+  if(typeof closeOtherOverlays==="function")closeOtherOverlays("sort");
+  sortSel.classList.add("open");sortBtn.setAttribute("aria-expanded","true");
+  fitSortMenu();
+}
+window.addEventListener("resize",fitSortMenu);
+window.visualViewport?.addEventListener("resize",fitSortMenu);
+window.visualViewport?.addEventListener("scroll",fitSortMenu);
 function closeSortSel(){ sortSel.classList.remove("open"); sortBtn.setAttribute("aria-expanded","false"); }
 sortBtn.addEventListener("click", e => { e.stopPropagation(); sortSel.classList.contains("open") ? closeSortSel() : openSortSel(); });
 sortMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ closeSortSel(); setSort(o.dataset.key); } });
@@ -9091,7 +9107,7 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
  if(segments.length!==3)return;
  const handles=new Map();
  const instruction="拖曳到另一欄交換；點一下選擇欄位；方向鍵可交換相鄰欄";
- let drag=null,menu=null,suppressClick=false,escapeHandler=null,outsideHandler=null;
+ let drag=null,menu=null,menuAnchor=null,suppressClick=false,escapeHandler=null,outsideHandler=null;
  function refresh(){
   const it=readRecord();if(!it)return;
   const order=needOrder(it);
@@ -9161,7 +9177,12 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   const active=drag;drag=null;
   if(active&&active.btn.hasPointerCapture(active.id))active.btn.releasePointerCapture(active.id);
   segments.forEach(el=>el.classList.remove("need-order-source","need-order-target"));
-  if(menu){menu.remove();menu=null;}
+  if(menu){
+   window.removeEventListener("resize",positionNoteMenu);
+   window.visualViewport?.removeEventListener("resize",positionNoteMenu);
+   window.visualViewport?.removeEventListener("scroll",positionNoteMenu);
+   window.OptionScrollHints.forget(menu);menu.remove();menu=null;menuAnchor=null;
+  }
   for(const btn of handles.values())btn.setAttribute("aria-expanded","false");
   if(escapeHandler)document.removeEventListener("keydown",escapeHandler,true);
   if(outsideHandler)document.removeEventListener("pointerdown",outsideHandler,true);
@@ -9208,12 +9229,23 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
    menu.appendChild(option);
   }
   document.body.appendChild(menu);btn.setAttribute("aria-expanded","true");
-  const r=btn.getBoundingClientRect(),mr=menu.getBoundingClientRect();
-  menu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-mr.width-8))+"px";
-  menu.style.top=Math.max(8,Math.min(r.bottom+4,window.innerHeight-mr.height-8))+"px";
+  menuAnchor=btn;positionNoteMenu();
+  window.OptionScrollHints.watch(menu);
+  window.addEventListener("resize",positionNoteMenu);
+  window.visualViewport?.addEventListener("resize",positionNoteMenu);
+  window.visualViewport?.addEventListener("scroll",positionNoteMenu);
   outsideHandler=e=>{if(menu&&!menu.contains(e.target)&&e.target!==btn&&!btn.contains(e.target))cleanup();};
   document.addEventListener("pointerdown",outsideHandler,true);
-  menu.firstElementChild.focus();
+  menu.firstElementChild.focus({preventScroll:true});
+ }
+ function positionNoteMenu(){
+  if(!menu||!menuAnchor)return;
+  const vv=window.visualViewport,left=vv?.offsetLeft||0,top=vv?.offsetTop||0;
+  const w=vv?.width||innerWidth,h=vv?.height||innerHeight,r=menuAnchor.getBoundingClientRect();
+  menu.style.setProperty("--note-menu-width",Math.max(1,w-16)+"px");
+  menu.style.setProperty("--note-menu-height",Math.max(1,h-16)+"px");
+  menu.style.left=Math.max(left+8,Math.min(r.left,left+w-menu.offsetWidth-8))+"px";
+  menu.style.top=Math.max(top+8,Math.min(r.bottom+4,top+h-menu.offsetHeight-8))+"px";
  }
  for(const seg of segments){
   const sg=+seg.dataset.needFontSeg,head=seg.querySelector(".nseg-head,.dtl-need-head");
@@ -16561,7 +16593,9 @@ paint();
 .option-scroll-layer{position:fixed;top:0;left:0;pointer-events:none;overflow:hidden}
 .option-scroll-layer [hidden]{display:none!important}
 #catSelMenu + .option-scroll-layer .bulk-scroll-hint{height:min(36px,35%);background:linear-gradient(transparent,var(--card));}
-#sortMenu{max-height:min(50dvh,340px);overflow-y:auto;overscroll-behavior:contain}
+#sortMenu{box-sizing:border-box;max-height:min(50dvh,340px,var(--sort-room,100dvh));overflow-y:auto;overscroll-behavior:contain}
+#sortMenu.opens-up{top:auto;bottom:calc(100% + 6px)}
+#sortMenu>button{flex:none}
 </style>
 <script>
 /* Paint hints outside the list so they never affect scrolling, option indexing or drag handles. */
