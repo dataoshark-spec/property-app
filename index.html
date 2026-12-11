@@ -973,7 +973,7 @@
   .fpanel-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:1.02rem;color:var(--ink);margin-bottom:8px;}
   /* Shared close control for selection, appearance and filter panels. */
   .fpanel-head .fx, .modal-head button.x, .lp-head .lp-close,
-  #categorySheet header [data-close-category], :is(#catmenu,#catSelMenu) .fo-close, #tableCategoryPalette .fo-palette-close,
+  #catmenu .fo-close, #tableCategoryPalette .fo-palette-close,
   #bulkFillPicker header [data-close], #columnTextDialog header [data-close],
   #mark-color-dialog .mark-dialog-head .fo-close, #imageExportPreview .ix-close{display:grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-soft);font-family:var(--ui-font);font-size:26px;font-weight:500;line-height:1;cursor:pointer;}
   .fpanel-body{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:1px;padding:2px 0;}
@@ -1630,13 +1630,12 @@
     border:1px solid var(--line);border-radius:11px;box-shadow:0 14px 36px rgba(22,34,42,.2);padding:5px;}
   .category-option-row{display:flex;align-items:center;gap:4px;padding:1px 0;}
   #catmenu{width:300px;min-width:0;max-width:calc(100vw - 20px);padding:8px;overflow:auto;color:var(--ink);}
-  :is(#catmenu,#catSelMenu) .fo-head{position:sticky;top:-8px;z-index:2;flex:none;display:flex;align-items:center;
+  #catmenu .fo-head{position:sticky;top:-8px;z-index:2;flex:none;display:flex;align-items:center;
     justify-content:space-between;gap:8px;padding:4px 5px 9px;background:var(--card);font-size:17px;font-weight:700;}
-  #catSelMenu .fo-head{top:0;}
   .category-case-title{flex:1;min-width:0;display:flex;align-items:baseline;gap:.25em;white-space:nowrap;}
   .fo-head .category-case-title{color:var(--ink);}
   .category-case-name{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink-soft);font-size:inherit;font-weight:400;}
-  @media(min-width:820px){#catSelMenu:has(#formCategoryTitle){width:300px;max-width:calc(100vw - 24px);}}
+  @media(min-width:820px){#catSelMenu{width:300px;max-width:calc(100vw - 24px);}}
   #catmenu .fo-clear{display:grid;place-items:center;width:100%;min-height:36px;margin-bottom:4px;
     border:0;border-radius:8px;background:var(--surface-2);color:var(--ink-soft);font:inherit;cursor:pointer;}
   #catmenu .fo-line{display:flex;align-items:center;gap:5px;min-height:43px;}
@@ -1718,17 +1717,20 @@
   .category-custom button{font:inherit;font-weight:700;min-height:36px;border:0;border-radius:8px;background:var(--accent);color:white;cursor:pointer;}
   #catSelMenu{min-width:min(210px,calc(100vw - 24px));}
   .category-custom [data-close-category]{display:none;}
+  #catSelMenu .category-custom{grid-template-columns:1fr 1fr;}
+  #catSelMenu .category-custom input{grid-column:1/-1;}
+  #catSelMenu [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
+  #catSelMenu .category-clear{width:100%;min-height:40px;justify-content:center;align-items:center;background:transparent;color:var(--ink-soft);}
+  #catSelMenu .category-clear:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
   #categorySheet{position:fixed;inset:auto;margin:0;transform:translate(-50%,-50%);box-sizing:border-box;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);overflow:hidden;}
   #categorySheet[open]{display:flex;flex-direction:column;}
   #categorySheet::backdrop{background:#10192366;}
-  #categorySheet header{display:flex;flex:none;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);}
   #categorySheet :is(#catmenu,#catSelMenu){display:block;position:static;box-sizing:border-box;min-height:0;width:100%;max-width:none;min-width:0;padding:4px 8px 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;border:0;box-shadow:none;}
   #categorySheet #catmenu{padding:8px;}
   #categorySheet #catmenu .fo-line{min-height:48px;}
   #categorySheet #catmenu :is(.fo-option,.fo-clear,.fo-color,.fo-delete,.category-rename,.category-custom button){min-height:44px;}
   #categorySheet #catSelMenu :is(.fo-delete,.category-rename){min-height:44px;}
   #categorySheet #catmenu .category-custom{margin:6px 0 0;}
-  #categorySheet:has(#catmenu,#formCategoryTitle)>header{display:none;}
   #categorySheet .category-option-row button:first-child::before{content:"";width:14px;height:14px;border-radius:50%;border:1px solid var(--ink-soft);flex:none;box-sizing:border-box;}
   #categorySheet .category-option-row button.sel::before{background:var(--accent);border:3px solid var(--card);outline:1px solid var(--accent);}
   #categorySheet .category-option-row .dot{order:1;margin-inline-start:auto;flex:none;}
@@ -2274,7 +2276,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
               <span class="cselect-txt" id="catSelTxt"></span>
               <span class="cselect-chev" aria-hidden="true"></span>
             </button>
-            <div class="cselect-menu" id="catSelMenu" role="listbox"></div>
+            <div class="cselect-menu" id="catSelMenu" role="listbox" aria-label="類別"></div>
           </div>
         </label>
         </div>
@@ -2431,7 +2433,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 <!-- ===== Category dropdown menu (table view) ===== -->
 <div id="needHover" role="tooltip" aria-hidden="true"></div>
 <div class="catmenu" id="catmenu" role="dialog" aria-labelledby="tableCategoryTitle" tabindex="-1"></div>
-<dialog id="categorySheet" aria-labelledby="categorySheetTitle"><header><strong id="categorySheetTitle">類別</strong><button type="button" data-close-category aria-label="關閉類別選單" autofocus>×</button></header></dialog>
+<dialog id="categorySheet" aria-label="類別"></dialog>
 
 <!-- ===== Link paste popover (table view) ===== -->
 <!-- link-filter:start -->
@@ -3328,7 +3330,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12P";
+const APP_VERSION = "2026.12.12Q";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7955,7 +7957,7 @@ let categoryMenuOrigin=null;
 function releaseCategorySheet(menu){
   if(!categorySheet.contains(menu))return;
   categorySheet.close();
-  categorySheet.setAttribute("aria-labelledby","categorySheetTitle");
+  categorySheet.removeAttribute("aria-labelledby");
   categoryMenuOrigin.replaceWith(menu);
   categoryMenuOrigin=null;
 }
@@ -7968,7 +7970,8 @@ function positionCategorySheet(menu){
     menu.before(categoryMenuOrigin);menu.style.maxHeight="";categorySheet.append(menu);
     categorySheet.showModal();
   }
-  categorySheet.setAttribute("aria-labelledby",menu.querySelector(".category-case-title")?.id||"categorySheetTitle");
+  if(menu===catmenu)categorySheet.setAttribute("aria-labelledby","tableCategoryTitle");
+  else categorySheet.removeAttribute("aria-labelledby");
   return true;
 }
 function dismissCategorySheet(){
@@ -7983,22 +7986,27 @@ installCategoryAdd(catSelMenu,true);
 installCategoryAdd(catmenu,false);
 let formCat = "";
 function renderCatOptions(){
-  const header=editingId?categoryCaseHeader("formCategoryTitle",F.name.value):"";
-  if(header)catSelMenu.setAttribute("aria-labelledby","formCategoryTitle");
-  else catSelMenu.removeAttribute("aria-labelledby");
-  catSelMenu.innerHTML = header+cats.map(c => categoryOptionRow(`
+  const clear='<button type="button" class="cselect-opt category-clear" data-key="" role="option" aria-label="清空這筆物件的類別">—</button>';
+  catSelMenu.innerHTML = clear+cats.map(c => categoryOptionRow(`
     <button type="button" class="cselect-opt" data-key="${esc(c.key)}" role="option">
       <span class="dot${categorySwatchClass(c)}" style="--dot:${safeColor(c.color)}"></span>
       <span class="nm">${esc(c.key)}</span>
       <span class="chk">✓</span>
     </button>`,c.key)).join("")+categoryFooter;
-  catSelMenu.querySelectorAll(".cselect-opt").forEach(o => o.classList.toggle("sel", o.dataset.key === formCat));
+  updateFormCatSelection();
+}
+function updateFormCatSelection(){
+  catSelMenu.querySelectorAll(".cselect-opt").forEach(option=>{
+    const selected=option.dataset.key===formCat;
+    option.classList.toggle("sel",selected);
+    option.setAttribute("aria-selected",String(selected));
+  });
 }
 function setFormCat(key){
   formCat = key || "";
   catSelTxt.textContent = formCat || "選擇類別";
   catSelTxt.classList.toggle("is-placeholder", !formCat);
-  catSelMenu.querySelectorAll(".cselect-opt").forEach(o => o.classList.toggle("sel", o.dataset.key === formCat));
+  updateFormCatSelection();
 }
 const categoryFormBody=catSel.closest(".modal-body");
 function positionFormCategoryMenu(){
@@ -8024,8 +8032,15 @@ function openCatSel(){
   catSel.classList.add("open");
   catSelBtn.setAttribute("aria-expanded","true");
   positionFormCategoryMenu();
+  catSelMenu.scrollTop=0;
 }
-function closeCatSel(){ releaseCategorySheet(catSelMenu);catSel.classList.remove("open"); catSelBtn.setAttribute("aria-expanded","false"); }
+function closeCatSel(){
+  const returnFocus=catSelMenu.contains(document.activeElement);
+  releaseCategorySheet(catSelMenu);
+  catSel.classList.remove("open");
+  catSelBtn.setAttribute("aria-expanded","false");
+  if(returnFocus)catSelBtn.focus({preventScroll:true});
+}
 catSelBtn.addEventListener("click", e => { e.stopPropagation(); catSel.classList.contains("open") ? closeCatSel() : openCatSel(); });
 catSelMenu.addEventListener("click",e=>{
   const button=e.target.closest("[data-delete-category]");
@@ -8034,8 +8049,13 @@ catSelMenu.addEventListener("click",e=>{
   closeCatSel();
   openCategoryDelete(button.dataset.deleteCategory,catSelBtn);
 });
-catSelMenu.addEventListener("click",e=>{if(e.target.closest(".fo-close")){closeCatSel();catSelBtn.focus({preventScroll:true});}});
-catSelMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ setFormCat(o.dataset.key); closeCatSel(); } });
+catSelMenu.addEventListener("click", e => {
+  const option=e.target.closest(".cselect-opt");
+  if(!option)return;
+  setFormCat(option.dataset.key);
+  closeCatSel();
+  saveFormDraft();
+});
 document.addEventListener("click", e => { if (!catSel.contains(e.target)) closeCatSel(); });
 let editingId = null;
 renderCatOptions();
@@ -16540,6 +16560,7 @@ paint();
 <style>
 .option-scroll-layer{position:fixed;top:0;left:0;pointer-events:none;overflow:hidden}
 .option-scroll-layer [hidden]{display:none!important}
+#catSelMenu + .option-scroll-layer .bulk-scroll-hint{height:min(36px,35%);background:linear-gradient(transparent,var(--card));}
 #sortMenu{max-height:min(50dvh,340px);overflow-y:auto;overscroll-behavior:contain}
 </style>
 <script>
