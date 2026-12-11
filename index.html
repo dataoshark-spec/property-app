@@ -1725,18 +1725,25 @@
   #categorySheet{position:fixed;inset:auto;margin:0;transform:translate(-50%,-50%);box-sizing:border-box;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);overflow:hidden;}
   #categorySheet[open]{display:flex;flex-direction:column;}
   #categorySheet::backdrop{background:#10192366;}
-  #categorySheet :is(#catmenu,#catSelMenu){display:block;position:static;box-sizing:border-box;min-height:0;width:100%;max-width:none;min-width:0;padding:4px 8px 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;border:0;box-shadow:none;}
-  #categorySheet #catmenu{padding:8px;}
+  #categorySheet #catmenu{display:block;position:static;box-sizing:border-box;min-height:0;width:100%;max-width:none;min-width:0;padding:8px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;border:0;box-shadow:none;}
   #categorySheet #catmenu .fo-line{min-height:48px;}
   #categorySheet #catmenu :is(.fo-option,.fo-clear,.fo-color,.fo-delete,.category-rename,.category-custom button){min-height:44px;}
-  #categorySheet #catSelMenu :is(.fo-delete,.category-rename){min-height:44px;}
   #categorySheet #catmenu .category-custom{margin:6px 0 0;}
-  #categorySheet .category-option-row button:first-child::before{content:"";width:14px;height:14px;border-radius:50%;border:1px solid var(--ink-soft);flex:none;box-sizing:border-box;}
-  #categorySheet .category-option-row button.sel::before{background:var(--accent);border:3px solid var(--card);outline:1px solid var(--accent);}
-  #categorySheet .category-option-row .dot{order:1;margin-inline-start:auto;flex:none;}
-  #categorySheet .category-option-row .sel:not(:active){background:transparent;}
-  #categorySheet .category-option-row button:active{background:var(--surface-2);}
-  #categorySheet .chk{display:none;}
+  @media(max-width:819px){
+    #catSelMenu{width:min(248px,calc(100vw - 30px));min-width:0;max-width:100vw;right:0;padding:6px 6px 0;touch-action:pan-y pinch-zoom;}
+    #catSelMenu .category-option-row{flex:none;gap:5px;min-height:48px;}
+    #catSelMenu .category-option-row button{min-height:44px;}
+    #catSelMenu .category-option-row .cselect-opt{padding-inline:7px;gap:6px;}
+    #catSelMenu .category-option-row .cselect-opt::before{content:"";width:14px;height:14px;border-radius:50%;border:1px solid var(--ink-soft);flex:none;box-sizing:border-box;}
+    #catSelMenu .category-option-row .cselect-opt.sel::before{background:var(--accent);border:3px solid var(--card);outline:1px solid var(--accent);}
+    #catSelMenu .category-option-row .dot{order:1;margin-inline-start:auto;flex:none;}
+    #catSelMenu .category-option-row .sel:not(:active){background:transparent;}
+    #catSelMenu .category-option-row button:active{background:var(--surface-2);}
+    #catSelMenu .chk{display:none;}
+    #catSelMenu .category-custom{margin:0 -6px;padding:8px;gap:7px;}
+    #catSelMenu .category-custom input{font-size:16px;}
+    #catSelMenu .category-custom button{min-height:44px;}
+  }
   #categorySheet .category-custom{grid-template-columns:1fr 1fr;margin:4px -8px 0;}
   #categorySheet .category-custom input{grid-column:1/-1;font-size:16px;}
   #categorySheet [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
@@ -3330,7 +3337,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12R";
+const APP_VERSION = "2026.12.12S";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8026,7 +8033,6 @@ function setFormCat(key){
 }
 const categoryFormBody=catSel.closest(".modal-body");
 function positionFormCategoryMenu(){
-  if(positionCategorySheet(catSelMenu))return;
   const anchor=catSel.getBoundingClientRect(),bounds=categoryFormBody.getBoundingClientRect(),v=window.visualViewport;
   const up=fitCategoryMenu(catSelMenu,anchor,6,bounds);
   const top=Math.max(bounds.top,v?.offsetTop??0),bottom=Math.min(bounds.bottom,v?v.offsetTop+v.height:innerHeight);
@@ -8052,7 +8058,6 @@ function openCatSel(){
 }
 function closeCatSel(){
   const returnFocus=catSelMenu.contains(document.activeElement);
-  releaseCategorySheet(catSelMenu);
   catSel.classList.remove("open");
   catSelBtn.setAttribute("aria-expanded","false");
   if(returnFocus)catSelBtn.focus({preventScroll:true});
@@ -12412,6 +12417,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
     if(gestureLayer===catBg)claimHorizontalDismiss(e);
   },{passive:false});
   document.getElementById("categorySheet").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
+  catSelMenu.addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   function overlayOpen(){
     return modalBg.classList.contains("open")
@@ -12454,6 +12460,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
     detailWasOpen = detailBg.classList.contains("open");
     const el = e.target;
     gestureLayer=el.closest("dialog[open]") || el.closest("#bulkMenu:not([hidden]),#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
+    if(!gestureLayer && catSel.classList.contains("open") && modalBg.contains(el))gestureLayer=catSel;
     if(gestureLayer){
       sx=t.screenX;sy=t.screenY;
       skip=!!el.closest('input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,#catBg .cat-color,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
@@ -12493,6 +12500,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
         else if(gestureLayer.id==="tableMoreLinks")closeTableMoreLinks(true);
         else if(gestureLayer.id==="linkpop")finishLinkEditor(false);
         else if(gestureLayer.id==="catmenu")closeCatMenuAndFocus();
+        else if(gestureLayer===catSel)closeCatSel();
         else if(gestureLayer.classList.contains("open")){
           switch(gestureLayer.id){
             case "calBg":window.closeCal();break;
