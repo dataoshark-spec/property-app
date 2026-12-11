@@ -1646,7 +1646,7 @@
   #catmenu .fo-option[aria-pressed="true"]::before{border:4px solid var(--accent-deep);}
   #catmenu .fo-color{display:grid;place-items:center;flex:none;min-width:32px;min-height:34px;padding:4px;
     border:0;border-radius:7px;background:transparent;color:var(--ink-soft);cursor:pointer;}
-  #catmenu .fo-delete{flex:none;min-height:30px;white-space:nowrap;padding:5px 6px;border:1px solid var(--line);
+  :is(#catmenu,#catSelMenu) .fo-delete{flex:none;min-height:30px;white-space:nowrap;padding:5px 6px;border:1px solid var(--line);
     border-radius:7px;background:var(--card);font:inherit;font-size:12px;color:var(--ink-soft);cursor:pointer;}
   #catmenu .fo-dot{width:18px;height:18px;border-radius:50%;background:var(--dot);border:2px solid var(--card);outline:1px solid var(--dot);}
   #catmenu .fo-dot.white{outline-color:#8a939c;}
@@ -1726,6 +1726,7 @@
   #categorySheet #catmenu{padding:8px;}
   #categorySheet #catmenu .fo-line{min-height:48px;}
   #categorySheet #catmenu :is(.fo-option,.fo-clear,.fo-color,.fo-delete,.category-rename,.category-custom button){min-height:44px;}
+  #categorySheet #catSelMenu :is(.fo-delete,.category-rename){min-height:44px;}
   #categorySheet #catmenu .category-custom{margin:6px 0 0;}
   #categorySheet:has(#catmenu,#formCategoryTitle)>header{display:none;}
   #categorySheet .category-option-row button:first-child::before{content:"";width:14px;height:14px;border-radius:50%;border:1px solid var(--ink-soft);flex:none;box-sizing:border-box;}
@@ -3327,7 +3328,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12O";
+const APP_VERSION = "2026.12.12P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6315,8 +6316,12 @@ document.addEventListener("keydown", onCatMenuKey, true);
 function categoryRenameButton(key){
   return '<button type="button" class="category-rename" data-rename-category="'+esc(key)+'" aria-label="重新命名「'+esc(key)+'」">重新命名</button>';
 }
+function categoryDeleteButton(key){
+  const label=esc(key);
+  return '<button type="button" class="fo-delete" data-delete-category="'+label+'" aria-label="刪除類別「'+label+'」">刪除</button>';
+}
 function categoryOptionRow(option,key){
-  return '<div class="category-option-row">'+option+categoryRenameButton(key)+'</div>';
+  return '<div class="category-option-row">'+option+categoryRenameButton(key)+categoryDeleteButton(key)+'</div>';
 }
 function categoryChangeScope(state,key){
   const assigned=state.items.filter(item=>item.cat===key);
@@ -6528,7 +6533,7 @@ function openCatMenu(trigger,keyboard=false){
         +'<button type="button" class="catmenu-opt fo-option" data-key="'+key+'" aria-pressed="'+String(cat.key===it.cat)+'"><span>'+key+'</span></button>'
         +'<button type="button" class="fo-color" data-table-category-color="'+key+'" data-color="'+color+'" aria-label="調整類別「'+key+'」顏色"><span aria-hidden="true" class="fo-dot'+categorySwatchClass(cat)+'" style="--dot:'+color+'"></span></button>'
         +categoryRenameButton(cat.key)
-        +'<button type="button" class="fo-delete" data-delete-category="'+key+'" aria-label="刪除類別「'+key+'」">刪除</button></div>';
+        +categoryDeleteButton(cat.key)+'</div>';
     }).join("")+categoryFooter;
   catmenu.scrollTop=0;
   catmenu.classList.add("show");
@@ -8022,6 +8027,13 @@ function openCatSel(){
 }
 function closeCatSel(){ releaseCategorySheet(catSelMenu);catSel.classList.remove("open"); catSelBtn.setAttribute("aria-expanded","false"); }
 catSelBtn.addEventListener("click", e => { e.stopPropagation(); catSel.classList.contains("open") ? closeCatSel() : openCatSel(); });
+catSelMenu.addEventListener("click",e=>{
+  const button=e.target.closest("[data-delete-category]");
+  if(!button)return;
+  e.preventDefault();e.stopPropagation();
+  closeCatSel();
+  openCategoryDelete(button.dataset.deleteCategory,catSelBtn);
+});
 catSelMenu.addEventListener("click",e=>{if(e.target.closest(".fo-close")){closeCatSel();catSelBtn.focus({preventScroll:true});}});
 catSelMenu.addEventListener("click", e => { const o = e.target.closest(".cselect-opt"); if (o){ setFormCat(o.dataset.key); closeCatSel(); } });
 document.addEventListener("click", e => { if (!catSel.contains(e.target)) closeCatSel(); });
