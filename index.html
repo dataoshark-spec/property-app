@@ -1148,6 +1148,12 @@
     .mode-btn:not(.on):not(.quick-edit):hover{color:var(--ink);}
   }
   .mode-btn:active{transform:scale(.94);}
+  @media (pointer:coarse){
+    #modeBtn{touch-action:manipulation;transition:none;}
+    #modeBtn[data-touch-mode="on"]{background:var(--ink);border-color:var(--ink);color:#fff;}
+    [data-theme="dark"] #modeBtn[data-touch-mode="on"]{background:var(--accent);border-color:var(--accent);}
+    #modeBtn[data-touch-mode="off"]{background:var(--card);border-color:var(--line);color:var(--ink-soft);}
+  }
 
   /* ===== editable table ===== */
   @media (min-width:820px){
@@ -3282,7 +3288,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12C";
+const APP_VERSION = "2026.12.12D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5257,7 +5263,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
     for(const table of tableWrap.querySelectorAll(".ptable")){
       table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);table.style.minWidth=mw+"px";
     }
-    updateTableModeRows(body.rows,list);
+    updateTableModeRows(Array.from(body.rows),list);
     lastListMarkup=new Map();modeSource.edit=editMode;
     oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;
     if(key)renderedTable={key,body};
@@ -6943,7 +6949,32 @@ document.getElementById("viewBtn").addEventListener("click", () => {
   tableWrap.classList.remove("gen-open");   // 收起手機的生成面板,避免狀態殘留
   setViewMode(vm);
 });
-document.getElementById("modeBtn").addEventListener("click", () => setEditMode(!editMode));
+// Show the intended pencil colour on contact. Only the native click commits
+// a mode change, so panning, cancelling and keyboard activation stay native.
+(function setupModeButton(button){
+  let contact=null, releaseTimer;
+  function clearPress(){
+    clearTimeout(releaseTimer);
+    contact=null;
+    delete button.dataset.touchMode;
+  }
+  button.addEventListener("pointerdown", event=>{
+    clearPress();
+    if(event.pointerType!=="touch" || !event.isPrimary)return;
+    contact={id:event.pointerId,x:event.clientX,y:event.clientY};
+    button.dataset.touchMode=button.getAttribute("aria-pressed")==="true"?"off":"on";
+  });
+  button.addEventListener("pointermove", event=>{
+    if(contact?.id===event.pointerId && Math.hypot(event.clientX-contact.x,event.clientY-contact.y)>8)clearPress();
+  });
+  button.addEventListener("pointercancel",clearPress);
+  button.addEventListener("pointerup", event=>{
+    if(contact?.id===event.pointerId)releaseTimer=setTimeout(clearPress,160);
+  });
+  button.addEventListener("click",clearPress,true);
+  window.addEventListener("blur",clearPress);
+  button.addEventListener("click", () => setEditMode(!editMode));
+})(document.getElementById("modeBtn"));
 
 function getFilteredItems(linkSelections = linkFilterState,skipField="",ids=linkSlotIds()){
   if(activeLinkLookup)return items.filter(item=>ids.some(slot=>matchesLinkLookup(item,slot)));
@@ -6956,8 +6987,8 @@ function getFilteredItems(linkSelections = linkFilterState,skipField="",ids=link
   return applyLinkFilters(applyColFilters(list,skipField), linkSelections,ids);   // 連結條件與其他欄位、關鍵字篩選一起符合
 }
 function renderCards(list,reopening){
-  // Reuse read-only cards only when the ordered data and their display inputs still match.
-  const key=!editMode && !selectMode && !selected.size && list.length
+  // Both modes share card markup. Reuse it only while the ordered data and display inputs match.
+  const key=!selectMode && !selected.size && list.length
     ? JSON.stringify([density,linkPreferences,activeLinkLookup,new Date().toDateString(),list]) : null;
   if(reopening && key && renderedCards?.key===key && cardsEl.childElementCount===list.length &&
      list.every((item,index)=>cardsEl.children[index].dataset.id===item.id)){
@@ -7028,7 +7059,7 @@ function applyFilter(reason){
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
     tableWrap.style.display = "none"; cardsEl.style.display = "";
-    renderCards(list,reason==="switchView");
+    renderCards(list,reason==="switchView" || reason==="toggleMode");
   }
   syncTableMode();
   if(viewMode==="table")fitTableDueDates();
