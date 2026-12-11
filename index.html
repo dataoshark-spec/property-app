@@ -915,10 +915,7 @@
   #catBg .cat-actions .cat-del{width:32px;display:grid;place-items:center;padding:0;}
   #catBg .cat-del svg{width:15px;height:15px;}
   #catBg .cat-del:hover{border-color:var(--danger-tint-bd);color:var(--danger);background:var(--danger-tint);}
-  #catBg .cat-ink{position:relative;width:100%;}
-  #catBg .cat-actions .cat-ink{padding-inline:11px;justify-content:center;}
-  #catBg .cat-ink .cselect-txt{text-align:center;}
-  #catBg .cat-ink .cselect-chev{position:absolute;right:4px;}
+  #catBg .cat-actions .cat-ink.cselect-btn{width:100%;padding-inline-start:9px;}
   #catBg .cat-color{touch-action:none;cursor:grab;user-select:none;}
   #catBg .dragging .cat-color{cursor:grabbing;}
   @media(pointer:coarse) and (max-width:500px){#catBg .cat-drag{margin-inline-start:4px;}}
@@ -3320,7 +3317,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12I";
+const APP_VERSION = "2026.12.12J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
