@@ -3337,7 +3337,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12U";
+const APP_VERSION = "2026.12.12V";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13344,6 +13344,13 @@ const visibleInlineAdditions=new Map();
 function rememberInlineEdit(cell,id,field,value){
  visibleInlineEdits.set(cell,{id,field,value});
 }
+function normalizeEmptyLinkHistory(expected,latest){
+ // Older records acquire empty link history on their first write.
+ const settings=latest.settings,clock=settings.linkSlotMeta;
+ if(expected.settings.deletedLinkSlots===undefined && settings.deletedLinkSlots?.length===0)expected.settings.deletedLinkSlots=[];
+ if(expected.settings.linkSlotMeta===undefined && clock?.order===0 &&
+    Object.values(clock.fields).every(stamps=>stamps.every(t=>t===0)))expected.settings.linkSlotMeta=clock;
+}
 function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
  if((!visibleInlineEdits.size && !visibleInlineAdditions.size) || !editMode || viewMode!=="table" ||
     !listView.classList.contains("active") || searchEl.value.trim() || anyColFilter())return false;
@@ -13352,11 +13359,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    if(!tableWrap.contains(row) && !tableLinkRow(saved.id))return false;
    if(!expected.data.properties.some(item=>item.id===saved.id))expected.data.properties.push(saved);
  }
- // Older records acquire empty link history on their first write.
- const settings=latest.settings,clock=settings.linkSlotMeta;
- if(expected.settings.deletedLinkSlots===undefined && settings.deletedLinkSlots?.length===0)expected.settings.deletedLinkSlots=[];
- if(expected.settings.linkSlotMeta===undefined && clock?.order===0 &&
-    Object.values(clock.fields).every(stamps=>stamps.every(t=>t===0)))expected.settings.linkSlotMeta=clock;
+ normalizeEmptyLinkHistory(expected,latest);
  const before=new Map(expected.data.properties.map(row=>[row.id,row]));
  const after=new Map(latest.items.map(row=>[row.id,row]));
  for(const [cell,{id,field,value}] of visibleInlineEdits){
@@ -13385,6 +13388,27 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    lastPaint=signature(state);
    visibleInlineEdits.clear();
    visibleInlineAdditions.clear();
+ };
+ // A mark has no effect on the table order or filter. Reuse the row only
+ // when the durable snapshot differs from the painted view by this mark alone.
+ window.applySinglePropertyMark=(saved,item)=>{
+   const expected=JSON.parse(lastPaint);
+   const previous=expected.data.properties.find(row=>row.id===item.id);
+   const row=saved.items.find(row=>row.id===item.id);
+   if(!previous||!row||!item._fieldUpdatedAt)return false;
+   function copyMark(target){
+     target.priorityMark=row.priorityMark;
+     target.updatedAt=row.updatedAt;
+     target._metaAt=row._metaAt;
+     target._fieldUpdatedAt.priorityMark=row._fieldUpdatedAt.priorityMark;
+   }
+   copyMark(previous);
+   normalizeEmptyLinkHistory(expected,saved);
+   expected.settings=PropertyCore.settings(expected.settings);
+   const next=signature(saved);
+   if(JSON.stringify(expected)!==next)return false;
+   copyMark(item);lastPaint=next;
+   return true;
  };
  function withoutSort(main){
   const {sort,_updatedAt,linkSlotMeta,deletedLinkSlots=[],...settings}=main.settings;
@@ -14797,8 +14821,11 @@ const mountPropertyColorPicker = (() => {
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
 #tableWrap .tbody-wrap:has(>#mark-outside[hidden])::after{content:"";grid-area:1/1;position:sticky;left:0;z-index:4;background:var(--paper);pointer-events:none;}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
-@media(hover:hover){#mark-outside:not([inert]) .mark-action:hover{opacity:1}}
+@media(hover:hover){#mark-outside:not([inert]) .mark-action[aria-pressed=false]:hover{opacity:.35}}
+#mark-outside .mark-action.mark-press{opacity:.65}
+#mark-outside .mark-action.mark-press[aria-pressed=true]{opacity:.35}
 #mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
+#mark-outside .mark-action[aria-pressed=false]:focus-visible span{opacity:.35}
 #mark-outside .mark-track{position:absolute;inset:0;pointer-events:none}
 #mark-color-dialog{width:min(340px,calc(100vw - 24px));box-sizing:border-box;border:1px solid var(--line);border-radius:15px;padding:16px;background:var(--card);color:var(--ink);box-shadow:0 10px 35px #13283130}
 #mark-color-dialog::backdrop{background:#21323a33}
@@ -14952,8 +14979,14 @@ function setMark(id,previous,value,epoch){
      const current=latest.items.find(r=>r.id===id);
      if(!current || latest.resetAt!==epoch || (current.priorityMark||'')!==previous)throw new Error('物件標記已變更，請重新開啟。');
    }});
-   paintPropertyState(saved);
-   window.propertyUndo?.refresh();window.scheduleSync?.();schedule();
+   if(window.applySinglePropertyMark(saved,item)){
+     const button=controls.get(id),mark=markParts(value);
+     if(button){
+       button.style.setProperty('--marked-ink',mark.color||defaultInk);
+       paint(button,!!value,mark.shape||defaultShape);
+     }
+   }else paintPropertyState(saved);
+   window.propertyUndo?.refresh();window.scheduleSync?.();
    return true;
  }catch(error){
    const message='尚未儲存標記。'+error.message;
@@ -15121,21 +15154,21 @@ function openMark(b){
 gutter.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-mark-id]');if(b){e.preventDefault();openMark(b)}});
 // Let the native scroller handle pans and inertia. Cancel mark activation when a tap becomes a drag.
 let hold=null,ignoreTap=false;
-function finishHold(){if(hold)clearTimeout(hold.timer);hold=null;}
+function finishHold(){if(hold){clearTimeout(hold.timer);hold.button.classList.remove('mark-press')}hold=null;}
 gutter.addEventListener('pointerdown',e=>{
  finishHold();ignoreTap=false;
  const b=e.target.closest('[data-mark-id]'),scroll=table.querySelector('.tbody-wrap');
  if(!b||!scroll||!e.isPrimary||e.pointerType!=='touch'||isBlocked())return;
- const g=hold={id:e.pointerId,x:e.clientX,y:e.clientY};
+ const g=hold={id:e.pointerId,x:e.clientX,y:e.clientY,button:b};
+ b.classList.add('mark-press');
  gutter.setPointerCapture(e.pointerId);
- g.timer=setTimeout(()=>{if(hold===g){ignoreTap=true;openMark(b)}},550);
- g.button=b;
+ g.timer=setTimeout(()=>{if(hold===g){ignoreTap=true;b.classList.remove('mark-press');openMark(b)}},550);
 });
 gutter.addEventListener('pointermove',e=>{
  const g=hold;if(!g||e.pointerId!==g.id||colorDialog.open)return;
  const dx=e.clientX-g.x,dy=e.clientY-g.y;
  if(!g.drag&&Math.hypot(dx,dy)<=6)return;
- g.drag=true;ignoreTap=true;clearTimeout(g.timer);
+ g.drag=true;ignoreTap=true;g.button.classList.remove('mark-press');clearTimeout(g.timer);
 
 });
 gutter.addEventListener('pointerup',e=>{
@@ -15243,7 +15276,7 @@ gutter.addEventListener('click',e=>{
  if(ignoreTap&&e.detail)return;
  const b=e.target.closest('[data-mark-id]');if(!b||isBlocked()||colorDialog.open)return;
  e.preventDefault();const item=items.find(row=>row.id===b.dataset.markId);if(!item)return;
- const value=item.priorityMark||'';if(setMark(item.id,value,value?'':'1||',window._resetAt||0))schedule();
+ const value=item.priorityMark||'';setMark(item.id,value,value?'':'1||',window._resetAt||0);
 });
 })();
 </script>
