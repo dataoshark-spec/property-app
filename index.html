@@ -2740,6 +2740,29 @@ const DEFAULT_SORT="due_desc";
 function normalizeSort(value){
  return ["price_desc","price_asc","due_asc","due_desc"].includes(value)?value:DEFAULT_SORT;
 }
+// Each field, section and attribute has an independent clock. A null value
+// records an explicit return to the theme default, including while offline.
+function columnTextEntries(entries){
+ if(!obj(entries)||Object.keys(entries).length>72)fail("欄位文字資料格式不正確");
+ const result={};
+ for(const key of Object.keys(entries).sort()){
+  if(!/^(due|cat|layout|name|addr|floor|price|links|agent|tel|store|note)\.(head|body)\.(size|weight|color)$/.test(key))fail("無效的欄位文字設定");
+  const entry=entries[key],prop=key.split(".")[2];
+  if(!obj(entry)||!Number.isSafeInteger(entry.at)||entry.at<1)fail("欄位文字版本無效");
+  const value=entry.value;
+  if(value!==null && !(prop==="weight"?[300,500,900].includes(value):prop==="size"?Number.isInteger(value)&&value>=10&&value<=24:typeof value==="string"&&/^#[0-9a-f]{6}$/i.test(value)))fail("欄位文字值無效");
+  result[key]={at:entry.at,value:typeof value==="string"?value.toLowerCase():value};
+ }
+ return result;
+}
+function mergeColumnText(a={},b={}){
+ const merged={...a};
+ for(const [key,right] of Object.entries(b)){
+  const left=merged[key];
+  if(!left||right.at>left.at||right.at===left.at&&JSON.stringify(right.value)>JSON.stringify(left.value))merged[key]=right;
+ }
+ return columnTextEntries(merged);
+}
 function settings(value){
  if(!obj(value)) fail("設定格式不正確");
  const s={};
@@ -2823,6 +2846,7 @@ function settings(value){
    s.linkSlotMeta={order:meta.order,fields};
   }
  }
+ if(value.columnText!=null){const entries=columnTextEntries(value.columnText);if(Object.keys(entries).length)s.columnText=entries;}
  if(value._updatedAt!=null){if(!stamp(value._updatedAt)) fail("設定時間不正確");s._updatedAt=value._updatedAt;}
  return s;
 }
@@ -2942,9 +2966,12 @@ function merge(local,remote){
  for(const row of r.items) map.set(row.id,map.has(row.id)?fieldMerge(map.get(row.id),row):row);
  const list=Array.from(map.values()).filter(x=>!(del[x.id]>=x.updatedAt));
  const pick=(a,b,at,bt)=>at>bt?a:bt>at?b:JSON.stringify(a)>=JSON.stringify(b)?a:b;
- const preferred=pick(l.settings,r.settings,l.settingsTs,r.settingsTs);
+ // Independent appearance clocks must not break a tie for unrelated preferences.
+ const {columnText:leftText,...leftPrefs}=l.settings,{columnText:rightText,...rightPrefs}=r.settings;
+ const preferred=pick(leftPrefs,rightPrefs,l.settingsTs,r.settingsTs)===leftPrefs?l.settings:r.settings;
  const left=preferred===l.settings;
  const mergedSettings=mergeLinkSettings(preferred,left?r.settings:l.settings,left?l.settingsTs:r.settingsTs,left?r.settingsTs:l.settingsTs);
+ if(leftText||rightText)mergedSettings.columnText=mergeColumnText(leftText,rightText);
  clearDeletedLinkData(list,mergedSettings.deletedLinkSlots);
  return mainFrom({items:list,deleted:del,cats:pick(l.cats,r.cats,l.catsTs,r.catsTs),
   settings:mergedSettings,catsTs:Math.max(l.catsTs,r.catsTs),
@@ -3337,7 +3364,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12W";
+const APP_VERSION = "2026.12.12X";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -11697,6 +11724,7 @@ function collectSettings(){
 function applySettings(s,missingSort=currentSort,renderList=true){
   if (!s || typeof s !== "object") return;
   s=PropertyCore.settings(s);
+  window.applyColumnTextMap?.(s.columnText);
   linkPreferences=platformSettings(s);
   renderLinkSettings();
   refreshLinkSlotConsumers();
@@ -13338,6 +13366,7 @@ function showFormConflict(message){
  notice.append(p,b);notice.scrollIntoView({block:"nearest"});
 }
 function paintPropertyState(state,reason){
+ if((reason==="sync"||reason==="columnText")&&window.applyOnlyColumnText?.(state,reason))return;
  PropertyCore.local().acknowledge(state);
  items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
  window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -13417,6 +13446,19 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    const next=signature(saved);
    if(JSON.stringify(expected)!==next)return false;
    copyMark(item);lastPaint=next;
+   return true;
+ };
+ window.applyOnlyColumnText=(state,reason)=>{
+   const expected=JSON.parse(lastPaint),next=PropertyCore.mainFrom(state);
+   if(reason!=="columnText"&&!expected.settings.columnText&&!next.settings.columnText)return false;
+   normalizeEmptyLinkHistory(expected,state);
+   expected.settings.columnText=next.settings.columnText;
+   expected.settings=PropertyCore.settings(expected.settings);
+   const nextSignature=JSON.stringify(next);
+   if(JSON.stringify(expected)!==nextSignature)return false;
+   PropertyCore.local().acknowledge(state);
+   window.applyColumnTextMap?.(state.settings.columnText);
+   lastPaint=nextSignature;
    return true;
  };
  function withoutSort(main){
@@ -14456,7 +14498,7 @@ const mountPropertyColorPicker = (() => {
     picker?.destroy();picker=null;picking=null;
     dialog.querySelectorAll("[data-color]").forEach(b=>b.setAttribute("aria-expanded","false"));
   }
-  function read(field){
+  function readLegacy(field){
     const value = JSON.parse(localStorage.getItem(prefix+field) || "{}"), result = {head:{},body:{}};
     for (const part of parts){
       const look = value?.[part];
@@ -14497,8 +14539,13 @@ const mountPropertyColorPicker = (() => {
     }
     return text;
   }
-  function load(field){
-    try { saved.set(field,read(field)); } catch { saved.delete(field); }
+  function fieldLook(entries,field){
+    const look={head:{},body:{}};
+    for(const part of parts)for(const prop of ["size","color","weight"]){
+      const value=entries?.[field+"."+part+"."+prop]?.value;
+      if(value!=null)look[part][prop]=value;
+    }
+    return look;
   }
   function paint(){
     const columnInk=saved.get("links")?.body.color;
@@ -14507,7 +14554,41 @@ const mountPropertyColorPicker = (() => {
     rules.textContent = Array.from(saved,([field,looks])=>css(field,looks,"#tableWrap",true)).join("");
     if (viewMode==="table") queueTableDueFit(true);
   }
-  fields.forEach(load);paint();
+  let paintedLooks="";
+  window.applyColumnTextMap=entries=>{
+    for(const field of fields)saved.set(field,fieldLook(entries,field));
+    const signature=JSON.stringify([...saved.values()]);
+    if(signature!==paintedLooks){paintedLooks=signature;paint();}
+  };
+  const migrationKey="property_app_column_text_migrated_v1";
+  function migrateLegacy(){
+    const store=PropertyCore.local();
+    if(localStorage.getItem(migrationKey))return;
+    const next=store.current,entries={...next.settings.columnText};
+    let changed=false;
+    for(const field of fields){
+      let looks;try{looks=readLegacy(field)}catch{continue}
+      for(const part of parts)for(const [prop,value] of Object.entries(looks[part])){
+        const key=field+"."+part+"."+prop;
+        if(!entries[key]){entries[key]={value,at:1};changed=true;}
+      }
+    }
+    if(changed){
+      next.settings.columnText=entries;
+      const state=store.commit(next,{track:false,verifyLatest:latest=>{
+        if(latest.resetAt!==next.resetAt)throw new Error("資料已還原");
+      }});
+      paintPropertyState(state,"columnText");window.scheduleSync?.();
+    }
+    localStorage.setItem(migrationKey,"1");
+  }
+  try{
+    migrateLegacy();
+    window.applyColumnTextMap(PropertyCore.local().current.settings.columnText);
+  }catch{
+    for(const field of fields){try{saved.set(field,readLegacy(field))}catch{}}
+    paint();
+  }
   for (const part of parts){
     const label = part==="head"?"表頭":"內容";
     palette.insertAdjacentHTML(part==="head"?"beforebegin":"afterend",
@@ -14607,9 +14688,8 @@ const mountPropertyColorPicker = (() => {
     preview.querySelector("tbody tr").className=actual?cell.parentElement.className:"";
     preview.querySelector("table").classList.toggle("ro",!editMode);
     previewRules.textContent="";
-    let original;
-    try { original=read(field); } catch { original={head:{},body:{}}; }
-    session={field,original,draft:JSON.parse(JSON.stringify(original)),defaults:{},dateWidth:cell?.querySelector("[data-full-due]")?.clientWidth};
+    const original=saved.get(field)||{head:{},body:{}};
+    session={field,original,epoch:window._resetAt||0,reset:false,draft:JSON.parse(JSON.stringify(original)),defaults:{},dateWidth:cell?.querySelector("[data-full-due]")?.clientWidth};
     const title=th.querySelector(".th-label").textContent;
     dialog.querySelector("[data-ct-name]").textContent=title;
     error.textContent="";dialog.showModal();dialog.focus({preventScroll:true});
@@ -14634,19 +14714,31 @@ const mountPropertyColorPicker = (() => {
     for(const input of dialog.querySelectorAll("[data-ct-hex]"))if(!input.reportValidity())return;
     const {field,original,draft}=session;
     try{
-      const latest=read(field);
-      for (const part of parts) for(const prop of ["size","color","weight"]){
-        const before=original[part][prop], next=draft[part][prop];
-        if (next===before) continue;
-        if (latest[part][prop]!==before && latest[part][prop]!==next){
-          error.textContent="這個設定已在其他視窗變更，請重新開啟。";return;
-        }
-        if (next===undefined) delete latest[part][prop]; else latest[part][prop]=next;
+      migrateLegacy();
+      const store=PropertyCore.local(),next=store.readLatest(),entries={...next.settings.columnText};
+      const changes=[];
+      if(next.resetAt!==session.epoch)throw new Error("資料已還原，請重新開啟。");
+      for(const part of parts)for(const prop of ["size","weight","color"]){
+        const before=original[part][prop]??null,value=draft[part][prop]??null;
+        if(!session.reset && value===before)continue;
+        const key=field+"."+part+"."+prop,latest=entries[key];
+        if((latest?.value??null)!==before && latest?.value!==value)throw new Error("這個設定已在其他視窗變更，請重新開啟。");
+        if(latest?.value===value)continue;
+        changes.push({key,previous:latest});
+        entries[key]={at:Math.max(Date.now(),(latest?.at||0)+1),value};
       }
-      if(parts.some(part=>Object.keys(latest[part]).length)) localStorage.setItem(prefix+field,JSON.stringify(latest));
-      else localStorage.removeItem(prefix+field);
-      saved.set(field,latest);paint();dialog.close();toast("已儲存欄位文字設定");
-    }catch{error.textContent="未能儲存，請重試。";}
+      let state=next;
+      if(changes.length){
+        next.settings.columnText=entries;
+        state=store.commit(next,{track:false,verifyLatest(latest){
+          if(latest.resetAt!==session.epoch||changes.some(({key,previous})=>JSON.stringify(latest.settings.columnText?.[key])!==JSON.stringify(previous)))throw new Error("資料已更新，請重新開啟。");
+        }});
+      }
+      dialog.close();
+      paintPropertyState(state,"columnText");
+      if(changes.length)window.scheduleSync?.();
+      toast("已儲存欄位文字設定");
+    }catch(e){error.textContent="未能儲存。"+e.message;}
   }
   dialog.addEventListener("input",e=>{
     const part=e.target.closest("fieldset")?.dataset.part;if(!part || !session)return;
@@ -14694,7 +14786,7 @@ const mountPropertyColorPicker = (() => {
     const b=e.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-close"))dialog.close();
     else if(b.hasAttribute("data-save"))save();
-    else if(b.hasAttribute("data-reset")){closePicker();session.draft={head:{},body:{}};parts.forEach(syncHex);refreshPreview();}
+    else if(b.hasAttribute("data-reset")){closePicker();session.reset=true;session.draft={head:{},body:{}};parts.forEach(syncHex);refreshPreview();}
     else if(b.hasAttribute("data-weight")){
       session.draft[b.closest("fieldset").dataset.part].weight=Number(b.dataset.weight);
       refreshPreview();
@@ -14755,10 +14847,6 @@ const mountPropertyColorPicker = (() => {
     if(consumeRelease&&e.detail){consumeRelease=false;e.preventDefault();e.stopImmediatePropagation();}
   },true);
 
-  window.addEventListener("storage",e=>{
-    if(e.key===null){fields.forEach(load);paint();}
-    else if(e.key.startsWith(prefix)){const field=e.key.slice(prefix.length);if(fields.includes(field)){load(field);paint();}}
-  });
   tableWrap.addEventListener("contextmenu",e=>{
     if(!desktop.matches || e.button!==2 || (e.pointerType && e.pointerType!=="mouse") || e.sourceCapabilities?.firesTouchEvents || viewMode!=="table" || tselMode || e.target.closest(".col-resize"))return;
     const th=e.target.closest(".thead-wrap th[data-col]");
