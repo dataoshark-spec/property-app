@@ -3337,7 +3337,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.12V";
+const APP_VERSION = "2026.12.12W";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -3868,7 +3868,7 @@ function refreshCategories(){
   renderCover();
   renderTabs();
   renderCatOptions();
-  applyFilter();
+  applyFilter("categoryCatalog");
   if (typeof scheduleSync === "function") scheduleSync();
 }
 renderCover();
@@ -5282,7 +5282,9 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   const head = tHeadHTML();
   const cols = colGroupHTML();
   const remember = !editMode && !openNeedId && !tselMode && !duplicateHighlightId && list.length;
-  const dataKey=JSON.stringify([cats,linkPreferences,activeLinkLookup,new Date().toDateString(),list]);
+  // Rows depend on the border colors of visible categories, not the catalog order.
+  const categoryColors=Array.from(new Set(list.map(item=>item.cat)),catColor);
+  const dataKey=JSON.stringify([categoryColors,linkPreferences,activeLinkLookup,new Date().toDateString(),list]);
   const key=remember?head+cols+dataKey:null;
   if (reopening && key && renderedTable?.key === key && renderedTable.body.isConnected &&
       renderedTable.body.children.length === list.length &&
@@ -6394,7 +6396,7 @@ function commitCategoryChange(snapshot,oldKey,newKey,removing=false){
     currentCat=newKey;
     if(listView.classList.contains("active"))saveNav("list",newKey);
   }
-  paintPropertyState(saved);
+  paintPropertyState(saved,"categoryCatalog");
   if(modalBg.classList.contains("open")){
     if(formBaseRec?.cat===oldKey)formBaseRec.cat=newKey;
     if(formCat===oldKey)setFormCat(newKey);
@@ -7109,14 +7111,14 @@ function applyFilter(reason){
   if (viewMode === "table"){
     cardsEl.style.display = "none";
     syncTableMode();
-    renderTable(list,reason==="reopenTable" || reason==="switchView",reason==="toggleMode",reason==="sync");
+    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView",reason==="toggleMode",reason==="sync");
   } else {
     if (tableWrap.style.display !== "none"){
       const body = tableWrap.querySelector(".tbody-wrap");
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
     tableWrap.style.display = "none"; cardsEl.style.display = "";
-    renderCards(list,reason==="switchView" || reason==="toggleMode");
+    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode");
   }
   syncTableMode();
   if(viewMode==="table")fitTableDueDates();
@@ -12251,7 +12253,7 @@ document.getElementById("catDone").addEventListener("click", ()=>{
         verifyOrder(latest);
         if(JSON.stringify(latest.cats)!==previous)throw new Error("類別已更新，請重新開啟清單。");
       }});
-      paintPropertyState(saved);window.propertyUndo?.refresh();window.scheduleSync?.();
+      paintPropertyState(saved,"categoryCatalog");window.propertyUndo?.refresh();window.scheduleSync?.();
     }catch(error){toast("排序尚未儲存",error.message);return;}
   }
   closeCatManager();
@@ -12359,6 +12361,11 @@ function dragCategoryRow(down,handle,row){
     }
     if(!frame)frame=requestAnimationFrame(tick);
   }
+  // Once the finger is dragging this handle, consume only that gesture's
+  // native pan so Chrome can dispatch the next tap immediately after release.
+  function consumeDrag(e){
+    if(started&&e.touches.length===1&&e.cancelable)e.preventDefault();
+  }
   function up(e){
     if(e.pointerId!==down.pointerId)return;
     y=e.clientY;if(started)position();
@@ -12370,6 +12377,7 @@ function dragCategoryRow(down,handle,row){
     if(finished)return;
     finished=true;
     cancelAnimationFrame(frame);
+    handle.removeEventListener('touchmove',consumeDrag);
     document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
     document.removeEventListener('pointercancel',cancel);handle.removeEventListener('lostpointercapture',cancel);
     window.removeEventListener('blur',cancel);
@@ -12378,6 +12386,7 @@ function dragCategoryRow(down,handle,row){
     cancelCatDrag=null;
     if(commit&&row.isConnected&&catBg.classList.contains('open'))moveCategoryRow(from,target);
   }
+  if(down.pointerType==='touch')handle.addEventListener('touchmove',consumeDrag,{passive:false});
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
   document.addEventListener('pointercancel',cancel);handle.addEventListener('lostpointercapture',cancel);
   window.addEventListener('blur',cancel);
