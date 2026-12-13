@@ -3394,7 +3394,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13E";
+const APP_VERSION = "2026.12.13F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5592,7 +5592,7 @@ function openTableDueCal(trigger){
       const nv = String(v||"").trim();
       const previousDue = dueValue(cur);
       if (previousDue === nv) return;
-      setDueValue(cur,nv); cur.updatedAt = Date.now(); saveItems(); onLocalChange("data");
+      setDueValue(cur,nv); cur.updatedAt = Date.now(); if(saveItems())window.scheduleSync();
       const dueSorted = currentSort === "due_asc" || currentSort === "due_desc";
       const changedUnknown = previousDue === UNKNOWN_DUE || nv === UNKNOWN_DUE;
       if(!matchesDueFilter(cur) || (dueSorted && changedUnknown)){applyFilter();return;}
@@ -5623,7 +5623,7 @@ function tCommitCell(cell){                       // 回傳 true=值有變更(�
     if (field==="price" && !tCellIsEditing(cell)) cell.textContent=String(val);
     cell.title=String(val);
     if(field==="addr") editedTableAddresses.set(it.id,{address:val,sort:currentSort});
-    onLocalChange("data");
+    window.scheduleSync();
     if(editMode)rememberInlineEdit(cell,it.id,field,val);
     return true;
   }
@@ -5680,8 +5680,10 @@ function startTableTextDraft(cell){
   cell.removeAttribute("data-expanded-editor");
   cell.setAttribute("contenteditable","true");
 }
+const composingTableText=new WeakSet();
 function tableTextChanged(cell){
   clearTimeout(cell._saveT);
+  if(composingTableText.has(cell))return;
   sizeTableEditor(cell);
   if (!cell.hasAttribute("data-desktop-draft")) cell._saveT = setTimeout(()=>{if(cell.isConnected) tCommitCell(cell);},200);
 }
@@ -5991,11 +5993,16 @@ tableWrap.addEventListener("keydown", e => {
   }
 }, true);
 tableWrap.addEventListener("compositionstart", e => {
-  if (!editMode) return;
   const c = e.target;
-  if (!c.classList || !c.classList.contains("tcell") || !c.dataset.field || tCellIsEditing(c)) return;
-  tCellBeginType(c);
+  if (!c.matches?.(".tcell[data-field]"))return;
+  if(!tCellIsEditing(c) && editMode)tCellBeginType(c);
+  if(tCellIsEditing(c)){clearTimeout(c._saveT);composingTableText.add(c);}
 }, true);
+tableWrap.addEventListener("compositionend",e=>{
+  const cell=e.target;
+  if(composingTableText.delete(cell) && tCellIsEditing(cell))tableTextChanged(cell);
+  if(cell.dataset?.titleedit)commitTableNeedTitle(cell);
+},true);
 // 編輯模式:方向鍵在「選取狀態」直接換欄;「編輯狀態」則在欄內移動游標
 tableWrap.addEventListener("keydown", e => {
   if (!editMode) return;
@@ -6105,6 +6112,7 @@ tableWrap.addEventListener("keydown", e => {
 }, true);
 tableWrap.addEventListener("input", e => {
   const c = e.target;
+  if(e.isComposing)return;
   if (c.classList && c.classList.contains("nseg-ed") && !c.classList.contains("needexp-view")){
     if (!e.isComposing && !c.isComposing) liveNeedSymbolsFix(c);
     commitTableNeedEditor(c, {history:e.inputType === "historyUndo" || e.inputType === "historyRedo"});
@@ -6116,6 +6124,7 @@ tableWrap.addEventListener("input", e => {
 tableWrap.addEventListener("input", e => {
   const cell = (e.target && e.target.closest) ? e.target.closest(".tcell") : null;
   if (!cell || cell.getAttribute("contenteditable") !== "true") return;
+  if(e.isComposing || composingTableText.has(cell))return;
   if (cell.querySelector("*")){                 // 有子元素=帶了格式
     const txt = cell.textContent;
     cell.textContent = txt;
@@ -8617,7 +8626,12 @@ function saveForm(){
     saveFormDraft(); return;
   }
   if(!isEdit || formPendingNewId)revealNewItemCategory(rec.cat);
-  clearFormDraft();closeForm();applyFilter();onLocalChange("data");
+  // Closing can apply a queued local or remote read. Let it update the model,
+  // then paint the final list once with all of those changes.
+  const previousSwitch=switchingListView;
+  switchingListView=true;
+  try{closeForm();}finally{switchingListView=previousSwitch;}
+  applyFilter();window.scheduleSync();
   toast(isEdit?"已更新":"已新增");
 }
 
@@ -9435,7 +9449,7 @@ function commitTableNeedEditor(ed, {redraw=false, history=false, raw=editToNeed(
 function commitNeedSeg(it, sg, val){
   if (needSeg(it,sg) === val) return;
   if (sg===2) it.note2 = val; else if (sg===3) it.note3 = val; else it.note = val;
-  it.updatedAt = Date.now(); saveItems(); onLocalChange("data");
+  it.updatedAt = Date.now(); if(saveItems())window.scheduleSync();
   {
     // 任一段變動都依固定優先順序重算內容預覽。
     const tr = tableWrap.querySelector(`tr[data-id="${it.id}"]`);
@@ -9466,7 +9480,7 @@ function commitTableNeedTitle(el){
   const val = el.textContent.replace(/\n/g," ").trim() || def;
   if (needTitle(it,sg) === val) return;
   if (sg===2) it.t2 = val; else if (sg===3) it.t3 = val; else it.t1 = val;
-  it.updatedAt = Date.now(); saveItems(); onLocalChange("data");
+  it.updatedAt = Date.now(); if(saveItems())window.scheduleSync();
 }
 function commitAllSegs(ex){
   if (lpNeed && lpNeed.ed && ex.contains(lpNeed.ed)) commitLink();
