@@ -567,7 +567,7 @@
     /* Keep the inactive view's layout objects available for a return trip. */
     #list.active :is(#cards,#tableWrap)[hidden]{
       display:flex!important;position:fixed;inset:0 auto auto 0;width:0;height:0;
-      margin:0;padding:0;border:0;overflow:clip;content-visibility:hidden;opacity:0;pointer-events:none;
+      margin:0;padding:0;border:0;overflow:clip;content-visibility:hidden;opacity:0;
     }
     #cards>.card{content-visibility:auto;contain-intrinsic-block-size:auto 250px;}
     #cards>.compact-card{contain-intrinsic-block-size:auto 96px;}
@@ -1233,7 +1233,9 @@
   .thead-wrap{background:var(--accent-deep);}
   [data-theme="dark"] .thead-wrap{background:#1E3A31;}
   /* 表頭和資料列共用原生的垂直與水平捲動區。 */
-  .tbody-wrap{overflow:auto;scrollbar-gutter:stable;max-height:max(220px, calc(100dvh - var(--lh,240px) - 178px));scrollbar-width:thin;scrollbar-color:var(--border-2) transparent;}   /* gutter:捲軸空間常駐,筆數變化時最後一欄不會左右跳(與客戶總覽一致) */
+  /* Active tables and settings use flex sizing above. Avoid a global inherited
+     header height for the fallback while a view is inactive. */
+  .tbody-wrap{overflow:auto;scrollbar-gutter:stable;max-height:max(220px, calc(100dvh - 418px));scrollbar-width:thin;scrollbar-color:var(--border-2) transparent;}
   /* 備註欄選字中:禁水平自動捲,避免與還原 scrollLeft 震盪造成表頭狂晃 */
   .table-wrap.need-sel-hlock .tbody-wrap{overflow-x:hidden;}
   .tbody-wrap::-webkit-scrollbar{height:12px;width:12px;}
@@ -1425,11 +1427,8 @@
   .ptable tbody tr.exp-open td:first-child{box-shadow:inset 3px 0 0 var(--accent);}
   tr.needexp > td{padding:0;height:auto;background:var(--accent-tint) !important;border-bottom:1px solid var(--accent-tint-bd);border-right:none;border-radius:0 0 13px 13px;box-shadow:inset 3px 0 0 var(--accent), 0 18px 26px -12px rgba(22,34,42,.24);}
   /* 編輯模式:展開區(父列+展開列)背景改灰、左側邊線改中性色,與正常(唯讀)淺藍一眼可辨 */
-  .table-wrap.edit-mode .ptable tbody tr.exp-open td,
   .ptable tbody tr.exp-open.exp-editing td{background:var(--surface-3) !important;border-bottom:none;}
-  .table-wrap.edit-mode .ptable tbody tr.exp-open td:first-child,
   .ptable tbody tr.exp-open.exp-editing td:first-child{box-shadow:inset 3px 0 0 var(--border-2);}
-  .table-wrap.edit-mode tr.needexp > td,
   tr.needexp.editing > td{background:var(--surface-3) !important;border-bottom-color:var(--line) !important;box-shadow:inset 3px 0 0 var(--border-2), 0 18px 26px -12px rgba(22,34,42,.1) !important;}
   .needexp-wrap{position:sticky;left:var(--mark-width);box-sizing:border-box;padding:13px 16px 15px;container-type:inline-size;}
   @container (max-width:828px){.needexp-wrap .nseg-grid{grid-template-columns:minmax(0,1fr);}}
@@ -3394,7 +3393,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13F";
+const APP_VERSION = "2026.12.13G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4925,7 +4924,6 @@ function syncToggleUI(){
   }
   const ce = document.getElementById("cards");
   if (ce) ce.classList.toggle("cmode-view", !editMode);
-  if (tableWrap) tableWrap.classList.toggle("edit-mode", editMode);   // 表格展開區底色:編輯=灰、正常=淺藍
 }
 function syncTableMode(){
   syncFilterTabsLayout();
@@ -5148,7 +5146,10 @@ function tchip(d,slot,tab){
 }
 // All rows share a fixed-layout column. Observe one group's content width and only
 // update the other rows when a button actually fits or stops fitting.
-const tableLinkLayout={width:129,chip:30,gap:3};
+// Start with the saved width minus cell padding and the divider. The observer
+// still reconciles the measured width, including fractional zoom and resizing.
+const linkColumnInset=2*8+1;
+const tableLinkLayout={width:DEFAULT_COLW.links-linkColumnInset,chip:30,gap:3};
 const tableMoreExtraWidth=count=>Math.max(0,String(count).length-2)*8;
 function linkTableVisibleCount(total=linkPreferences.linkSlots.length){
   const {width,chip,gap}=tableLinkLayout,step=chip+gap;
@@ -5236,8 +5237,8 @@ function tableCategoryControl(d){
     ? '<button type="button" aria-keyshortcuts="F2" class="tcat-trigger" data-field="cat" '+border+'>'+label+'</button>'
     : '<span class="tcat-badge" '+border+'>'+label+'</span>';
 }
-function tableDueControl(d,ds){
-  const full=dueValue(d),title=esc(full),text=esc(tableDueLabel(full));
+function tableDueControl(d,ds,shown){
+  const full=dueValue(d),title=esc(full),text=esc(shown??tableDueLabel(full));
   const attrs=`data-full-due="${title}" aria-label="到期日 ${title}" title="${title}"`;
   return editMode
     ? `<button type="button" aria-keyshortcuts="F2" class="tdue-btn ${ds}" data-duecal="1" ${attrs}>${text}</button>`
@@ -5311,7 +5312,10 @@ let modeSource=null;
 function updateTableModeRows(rows,list){
   for(let i=0;i<rows.length;i++){
     const tr=rows[i],d=list[i];
-    tr.querySelector("[data-full-due]").outerHTML=tableDueControl(d,dueStatus(d.due));
+    // Same row and data. Start at the fitted label to avoid laying out a full
+    // date and immediately shortening it again. The normal sizing pass still runs.
+    const due=tr.querySelector("[data-full-due]");
+    due.outerHTML=tableDueControl(d,dueStatus(d.due),due.textContent);
     tr.querySelector(".tcat > :is(.tcat-trigger,.tcat-badge)").outerHTML=tableCategoryControl(d);
     const name=tr.querySelector(".tname");
     if(editMode)name.textContent=d.name||"";else name.innerHTML=nameSegmentsHTML(d.name);
@@ -5360,12 +5364,16 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   const wasHidden = tableWrap.hidden;
   const sTop = wasHidden ? hiddenTablePosition.top : oldScroll?.scrollTop || 0;
   const sLeft = wasHidden ? hiddenTablePosition.left : oldScroll?.scrollLeft || 0;
-  const mw = colSumMinWidth();
   const body=oldScroll?.querySelector("tbody");
-  if(modeSwitch && !openNeedId && !tselMode && !duplicateHighlightId && list.length &&
+  // Switching to cards exits edit mode. If that was the only change, the
+  // returning table can switch its controls in place just like the pencil.
+  const returningFromEdit=reopening && wasHidden && !editMode && modeSource?.edit;
+  if((modeSwitch || returningFromEdit) && !openNeedId && !tselMode && !duplicateHighlightId && list.length &&
      modeSource && modeSource.body===body && modeSource.edit!==editMode && modeSource.dataKey===dataKey &&
      body.rows.length===list.length && list.every((item,i)=>body.rows[i].dataset.id===item.id) &&
      !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row')){
+    tableWrap.hidden=false;
+    const mw=colSumMinWidth();
     const headWrap=tableWrap.querySelector(".thead-wrap");
     headWrap.querySelector("thead tr").innerHTML=head;
     for(const table of tableWrap.querySelectorAll(".ptable")){
@@ -5378,6 +5386,8 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
     queueTableDueFit();queueTableLinkFit();
     return;
   }
+  const mw = colSumMinWidth();
+  if(!oldScroll)tableLinkLayout.width=Math.max(0,(colW.links||DEFAULT_COLW.links)-linkColumnInset);
   const rows = list.length ? listMarkup(list,trowHTML)
     : `<tr><td colspan="${tableFields().length + (editMode ? 1 : 0)}" class="tempty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "還沒有物件，點右上「＋ 新增物件」開始建立。"}</td></tr>`;
   const cls = editMode ? "" : "ro";
@@ -5438,7 +5448,7 @@ function colHeaderMin(idx){
 function naturalLinkColumnWidth(bodyTable){
   const cell=bodyTable.querySelector("td.tlinks");
   const css=cell&&getComputedStyle(cell);
-  const inset=css?parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)+parseFloat(css.borderRightWidth):17;
+  const inset=css?parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)+parseFloat(css.borderRightWidth):linkColumnInset;
   const count=linkPreferences.linkSlots.length;
   return Math.ceil(inset+count*tableLinkLayout.chip+Math.max(0,count-1)*tableLinkLayout.gap);
 }
@@ -5511,7 +5521,9 @@ window.addEventListener("pointercancel", _rzEnd);
 function observeTableHeader(headWrap, bodyWrap){
   tableWrap._headerResize?.disconnect();
   function syncHeaderHeight(height){
-    if(height && bodyWrap.style.getPropertyValue("--table-head-height")!==height+"px")bodyWrap.style.setProperty("--table-head-height",height+"px");
+    if(!height)return;
+    const value=height===32?"":height+"px";
+    if(bodyWrap.style.getPropertyValue("--table-head-height")!==value)bodyWrap.style.setProperty("--table-head-height",value);
   }
   if (window.ResizeObserver){
     tableWrap._headerResize = new ResizeObserver(([entry])=>syncHeaderHeight(Math.round(entry.borderBoxSize?.[0]?.blockSize ?? headWrap.offsetHeight)));
@@ -7073,6 +7085,36 @@ document.getElementById("viewBtn").addEventListener("click", () => {
   tableWrap.classList.remove("gen-open");   // 收起手機的生成面板,避免狀態殘留
   setViewMode(vm);
 });
+// Chrome can stop an inertial scroll on the first tap without sending click.
+// Claim only a short, stationary touch on this switch, and use its normal handler.
+(function setupViewTap(button){
+  let lastScroll=-Infinity, press=null;
+  const cancel=()=>{press=null;};
+  document.addEventListener("scroll",e=>{
+    if(e.target===document || e.target.classList?.contains("tbody-wrap"))lastScroll=performance.now();
+  },{capture:true,passive:true});
+  document.addEventListener("touchstart",e=>{
+    cancel();
+    if(e.touches.length!==1 || !button.contains(e.target))return;
+    const t=e.touches[0],now=performance.now();
+    if(now-lastScroll<140)press={id:t.identifier,x:t.clientX,y:t.clientY,time:now};
+  },{capture:true,passive:true});
+  button.addEventListener("touchcancel",cancel,{passive:true});
+  button.addEventListener("pointercancel",cancel);
+  button.addEventListener("touchmove",e=>{
+    const t=e.touches[0];
+    if(press && (e.touches.length!==1 || Math.hypot(t.clientX-press.x,t.clientY-press.y)>9))cancel();
+  },{passive:true});
+  button.addEventListener("touchend",e=>{
+    const start=press,t=e.changedTouches[0];
+    cancel();
+    if(!start || !e.cancelable || e.defaultPrevented || e.touches.length || !t || t.identifier!==start.id ||
+       performance.now()-start.time>450 || Math.hypot(t.clientX-start.x,t.clientY-start.y)>9 ||
+       !button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
+    e.preventDefault();
+    button.click();
+  },{passive:false});
+})(document.getElementById("viewBtn"));
 // Show the intended pencil colour on contact. Only the native click commits
 // a mode change, so panning, cancelling and keyboard activation stay native.
 (function setupModeButton(button){
@@ -7221,11 +7263,6 @@ const listView = document.getElementById("list");
     closeNeedExp();
   },true);
 })();
-function updateLH(){
-  const h = document.querySelector(".list-header");
-  if (h && listView.classList.contains("active")) document.documentElement.style.setProperty("--lh", h.offsetHeight + "px");
-}
-window.addEventListener("resize", function(){ requestAnimationFrame(updateLH); });
 function openList(cat){
   cardReturnPosition=null;
   listCounter.firstPage();
@@ -7254,7 +7291,6 @@ function openList(cat){
   }
   if(viewMode==="table")fitTableDueDates();
   window.scrollTo(0,0);
-  requestAnimationFrame(updateLH);
 }
 function showCover(){
   const keepTable = renderedTable && viewMode==="table" && !editMode && !openNeedId && !tselMode &&
@@ -11427,7 +11463,6 @@ function closeSettings(event){
     settingsListReturn=null;
     listView.classList.add("active");
     syncTableMode();
-    updateLH();
     if(viewMode==="table")queueTableDueFit();
     const body=tableWrap.querySelector(".tbody-wrap");
     if(body){
@@ -14917,6 +14952,7 @@ const mountPropertyColorPicker = (() => {
    stays at the left edge during horizontal scrolling. */
 /* Clip the scrolling table and its marker rail separately, leaving the
    frame's 1px left border exposed along both rounded corners. */
+@property --mark-viewport-height{syntax:"<length-percentage>";inherits:false;initial-value:100%}
 #tableWrap{--mark-width:26px;--inner-corner:13px;
   --scroll-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='26' width='100%25' height='100%25' rx='13'/%3E%3C/svg%3E");}
 @media(max-width:819px){
