@@ -1587,7 +1587,15 @@ try{
   /* 字級按鈕內縮，沿用原本 8px 的水平空間，不改分行門檻或上下間隔。 */
   .nseg-head:has(> .nseg-btns),.dtl-need-head:has(> .nseg-btns){column-gap:1px;}
   .nseg-head > .nseg-btns,.dtl-need-head > .nseg-btns{margin-right:7px;max-width:calc(100% - 7px);}
-  .nseg-head:has(> .nseg-btns > button:nth-of-type(4)) .nseg-t{margin-right:0;padding-inline:2.5px;text-align:center;}
+  .nseg-head:has(> .nseg-btns > button:nth-of-type(4)) .nseg-t{margin-inline:-2.5px 0;padding-inline:2.5px;text-align:center;}
+  /* The centered title adds 2.5px and its focus ring needs 4px. Let the first
+     two actions yield only that space when a single row would just fit. */
+  .nseg-head:has(> .nseg-btns > .nseg-tbtn):not(.fneed-head){column-gap:5px;}
+  .nseg-head:not(.fneed-head):has(> .nseg-btns > .nseg-tbtn) .need-order-title{max-width:calc(100% - 4px);}
+  .nseg-head:not(.fneed-head) > .nseg-btns:has(> .nseg-tbtn){
+    flex:1 0 auto;flex-basis:calc-size(max-content, size - 6.5px);min-width:0;justify-content:flex-end;
+  }
+  .nseg-head:not(.fneed-head) :is(.nseg-tbtn,.nseg-sbtn){flex:1 1 auto;flex-basis:calc-size(max-content, size - 3.25px);max-width:max-content;min-width:0;}
   .nseg-btns > .nseg-hbtn:where(button){color:var(--ink);font-weight:500;min-height:26px;touch-action:manipulation;}
   .need-font-btn:disabled{opacity:.35;cursor:default;}
   .fneed-head{margin-bottom:0;}
@@ -1639,7 +1647,7 @@ try{
   /* ===== 編輯表單:備註三段(富文本,與展開列同套但表單版) ===== */
   .f-need3{display:flex;flex-direction:column;gap:16px;}
   .fneed-seg{display:flex;flex-direction:column;gap:5px;}
-  .f-need3 .fneed-t{font-family:inherit;font-size:.82rem;font-weight:700;color:var(--text-faint);background:transparent!important;border:0!important;border-radius:0!important;padding:0 2px 3px!important;outline:none;box-shadow:none!important;width:auto;max-width:100%;letter-spacing:.02em;}
+  .f-need3 .fneed-t{font-family:inherit;font-size:.82rem;font-weight:700;color:var(--text-faint);background:transparent!important;border:0!important;border-radius:0!important;padding:0 2px 3px 0!important;outline:none;box-shadow:none!important;width:auto;max-width:100%;letter-spacing:.02em;}
   .f-need3 .fneed-t::placeholder{color:var(--text-faint);opacity:.55;}
   .f-need3 .fneed-t:focus{color:var(--accent-deep);background:transparent!important;border:0!important;box-shadow:none!important;}
   .fneed-c{font-family:inherit;font-size:calc(.95rem * var(--need-font-scale,1));line-height:1.6;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 12px;outline:none;resize:vertical;min-height:64px;}
@@ -3520,7 +3528,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14V";
+const APP_VERSION = "2026.12.14W";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
