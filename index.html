@@ -1551,6 +1551,24 @@
   .f-need3 .fneed-head .fneed-t{flex:1;min-width:48px;width:0;}
   .dtl-need-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
   .dtl-need-head .nseg-btns{margin-left:auto;}
+  /* Each card section keeps its own tools in view without changing the space between sections. */
+  #detailBody,#modalBg[data-card-edit] .modal-body{padding-top:0;}
+  #detailBody > :first-child,
+  #modalBg[data-card-edit] .modal-body > :nth-child(1 of :not([hidden])){margin-top:16px;}
+  #modalBg[data-card-edit] #modalTitle{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #modalTitle .card-context-name{color:var(--ink-soft);font-size:inherit;font-weight:400;}
+  #detailBody .dtl-notes .dtl-need-head,
+  #modalBg[data-card-edit] .f-need3 .fneed-head{
+    position:sticky;top:0;z-index:2;background:var(--card);
+    padding-block:7px 5px;margin-block:-7px -5px;
+  }
+  #modalBg[data-card-edit] .f-need3 .fneed-head{padding-bottom:2px;margin-bottom:-2px;}
+  #detailBody .dtl-need-head::after,#modalBg[data-card-edit] .fneed-head::after{
+    position:absolute;inset:0;pointer-events:none;clip-path:inset(100% 0 -10px);
+    box-shadow:0 1px var(--border-2,var(--line)),0 3px 5px rgba(0,0,0,.06);
+  }
+  .card-tools-stuck::after{content:"";}
+
   .nseg-t{font-size:.8rem;font-weight:700;color:var(--accent-deep);outline:none;border-radius:6px;padding:2px 5px;margin:-2px -5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .nseg-t[contenteditable="true"]{border-bottom:1px dashed var(--border-2);cursor:text;}
   .nseg-t[contenteditable="false"]{border-bottom:1px solid transparent;}  /* 正常模式保留同樣 1px 高度,切換時標題列不跳 */
@@ -3398,7 +3416,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14K";
+const APP_VERSION = "2026.12.14L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8218,7 +8236,55 @@ function setupFormNeedFonts(d){
  );
 }
 
+
+// Card dialogs only. The detail title already contains the name.
+function watchCardSections(body,notes,nameField){
+  const heads=[...notes.querySelectorAll(".fneed-head,.dtl-need-head")];
+  const title=nameField && document.getElementById("modalTitle");
+  const suffix=title && document.createElement("span");
+  if(suffix) suffix.className="card-context-name";
+  function update(){
+    const top=body.getBoundingClientRect().top;
+    const pinned=heads.map(head=>
+      Math.abs(head.getBoundingClientRect().top-top)<.5 &&
+      head.parentElement.getBoundingClientRect().top+parseFloat(getComputedStyle(head).marginTop)<top);
+    let name="";
+    if(nameField && nameField.type==="text" && nameField.getClientRects().length &&
+       nameField.getBoundingClientRect().bottom<=top &&
+       nameField.checkVisibility?.({visibilityProperty:true,opacityProperty:true})!==false &&
+       (getComputedStyle(nameField).webkitTextSecurity||"none")==="none"){
+      name=nameField.value.trim();
+    }
+    heads.forEach((head,i)=>head.classList.toggle("card-tools-stuck",pinned[i]));
+    if(!suffix)return;
+    if(!name){if(suffix.isConnected)suffix.remove();return;}
+    if(suffix.textContent!==" "+name)suffix.textContent=" "+name;
+    if(!suffix.isConnected)title.append(suffix);
+  }
+  const sizes=new ResizeObserver(update);
+  sizes.observe(body);
+  for(const head of heads)sizes.observe(head.parentElement);
+  const order=new MutationObserver(update);
+  order.observe(notes,{childList:true});
+  if(nameField){
+    sizes.observe(nameField);
+    order.observe(nameField,{attributes:true,attributeFilter:["class","style","type","hidden"]});
+  }
+  body.addEventListener("scroll",update,{passive:true});
+  nameField?.addEventListener("input",update);
+  update();
+  return ()=>{
+    sizes.disconnect();order.disconnect();
+    body.removeEventListener("scroll",update);
+    nameField?.removeEventListener("input",update);
+    suffix?.remove();
+    heads.forEach(head=>head.classList.remove("card-tools-stuck"));
+  };
+}
+let stopEditSections,stopDetailSections;
+
 function openForm(id){
+  stopEditSections?.();stopEditSections=null;
   window.applyPropertyRefresh?.(true);
   editingId = id || null;
   formPendingNewId=null;formPendingNewBase=null;formPendingNewSaved=false;formPendingNewAliasRaw=null;
@@ -8247,11 +8313,13 @@ function openForm(id){
   { const lg = document.getElementById("linkGroup"), lt = document.getElementById("linkToggle");   // 每次打開表單時恢復緊湊排列
     if (lg){ lg.classList.add("collapsed"); if (lt){ lt.setAttribute("aria-expanded","false"); lt.setAttribute("aria-label","展開連結欄位"); } } }
   formBaseRec=readDraftRec();formBaseResetAt=window._resetAt||0;formConflict=false;
+  modalBg.toggleAttribute("data-card-edit",!!d);
   modalBg.classList.add("open");
   lockOverlay(document.activeElement,true);
   const draft=loadFormDraft();
   if(draft){applyFormDraft(PropertyCore.mergeDraft(draft.base,draft.values,formBaseRec));toast("已還原上次修改的欄位，按儲存才會套用");}
   showLegacyDraftNotice();
+  if(d)stopEditSections=watchCardSections(modalBg.querySelector(".modal-body"),modalBg.querySelector(".f-need3"),F.name);
   if (!id) F.name.focus({preventScroll:true});
 }
 function applyPendingMergeIfAny(){
@@ -8267,6 +8335,8 @@ function closeForm(){
   closeNeedOrderUI();
   if(formConflict)saveFormDraft();else clearFormDraft();
   hideFormLinkOptions();
+  stopEditSections?.();stopEditSections=null;
+  modalBg.removeAttribute("data-card-edit");
   modalBg.classList.remove("open"); editingId=null;
   unlockOverlay(); applyPendingMergeIfAny();
 }
@@ -8392,11 +8462,14 @@ function openDetail(id){
     requestAnimationFrame(alignDetailEmptyLines);
   });
   initNeedOrderControls(document.querySelector("#detailBody .dtl-notes"),()=>items.find(x=>x.id===id),order=>commitNeedOrder(id,order));
+  stopDetailSections?.();
   detailBg.classList.add("open");
+  stopDetailSections=watchCardSections(document.getElementById("detailBody"),detailBg.querySelector(".dtl-notes"));
   lockOverlay();
   layoutDetail();
 }
 function closeDetail(){
+  stopDetailSections?.();stopDetailSections=null;
   closeNeedOrderUI();
   detailBg.classList.remove("open");
   unlockOverlay();
