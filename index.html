@@ -3517,7 +3517,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14T";
+const APP_VERSION = "2026.12.14U";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9557,7 +9557,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    const head=handle.closest(".nseg-head");
    drag={pid:e.pointerId,handle,id,order,boxes,vertical,
      gap:vertical?b.y-a.y-a.h:b.x-a.x-a.w,
-     x0:e.clientX,y0:e.clientY,grabX:e.clientX-r.left-boxes[id].x,grabY:e.clientY-rect(head).top-6,
+     x0:e.clientX,y0:e.clientY,grabX:e.clientX-r.left-boxes[id].x,
      bar:parseFloat(getComputedStyle(head).top)||32};
    handle.setPointerCapture(e.pointerId);
  }
@@ -9573,7 +9573,13 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    ed.style.fontSize=cs.fontSize;ed.style.lineHeight=cs.lineHeight;ed.style.color=cs.color;
    ghost.style.width=b.w+16+"px";ghost.style.height=b.h+12+"px";
    ghost.style.transformOrigin="50% 0";
-   d.headHeight=rect(ghost.querySelector(".nseg-head")).height;
+   if(d.vertical){
+     // Measure the held point on the scaled copy, including sticky and two-line headings.
+     const source=rect(d.handle),grip=rect(ghost.querySelector(".need-order-handle")),origin=rect(ghost);
+     d.grabY=grip.top-origin.top+clamp((d.y0-source.top)/source.height,0,1)*grip.height;
+     d.titleBottom=rect(ghost.querySelector(".need-order-title")).bottom-origin.top;
+     d.scaleY=origin.height/(b.h+12);
+   }else d.headHeight=rect(ghost.querySelector(".nseg-head")).height;
    slot.style.width=b.w+"px";slot.style.height=b.h+"px";
    document.body.classList.add("note-order-grab");el.classList.add("note-moving");
    for(const other of segments)if(other!==el)other.classList.add("note-shift");
@@ -9604,9 +9610,15 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    d.slot.style.translate=sx+"px "+sy+"px";
    d.slot.style.clipPath="inset("+Math.max(0,p.top+d.bar-sy)+"px 0 "+Math.max(0,sy+b.h-p.bottom)+"px 0)";
    const left=v?r.left+b.x:clamp(d.x-d.grabX,r.left-2,r.right-b.w+2);
-   // Keep the floating header visible even when the section is taller than the pane.
-   const top=clamp(v?d.y-d.grabY:r.top+b.y-9,p.top+d.bar+6,p.bottom-d.headHeight-10);
-   d.float.style.translate=(left-8)+"px "+(top-6)+"px";
+   if(v){
+     const top=clamp(d.y-d.grabY,p.top+d.bar+1,p.bottom-d.titleBottom-1);
+     d.float.style.translate=(left-8)+"px "+top+"px";
+     // Clip the preview at the pane edge without pushing its grip away from the finger.
+     d.float.style.clipPath="inset(-48px -48px "+(b.h+12-(p.bottom-top)/d.scaleY)+"px)";
+   }else{
+     const top=clamp(r.top+b.y-9,p.top+d.bar+6,p.bottom-d.headHeight-10);
+     d.float.style.translate=(left-8)+"px "+(top-6)+"px";
+   }
  }
  function autoScroll(){
    frame=0;
