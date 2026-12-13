@@ -1169,7 +1169,7 @@
   @media (hover:hover){ .view-btn:hover{border-color:var(--border-2);color:var(--accent-deep);} }
   .view-btn:active{transform:scale(.94);}
   /* 正常/編輯切換:一顆鉛筆鈕,編輯中反白 */
-  .mode-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink-soft);cursor:pointer;transition:background .15s,border-color .15s,color .15s,transform .1s;}
+  .mode-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink-soft);cursor:pointer;transition:transform .1s;}
   .mode-btn svg{width:18px;height:18px;}
   .mode-btn.quick-edit:not(.on){background:#d1d5db;border-color:#d1d5db;color:#16222a;}
   .ptable.ro [data-quick-edit] .tcell[contenteditable="true"]{cursor:text;user-select:text;-webkit-user-select:text;box-shadow:var(--focus-ring-inset);background:var(--card);color:var(--ink);}
@@ -1438,7 +1438,7 @@
   .exp-focus-on .tbody-wrap table:has(tr.exp-open) tbody tr:not(.exp-open):not(.needexp) > td{opacity:.32;transition:opacity .2s;}
   /* 展開聚焦切換鈕(只在表格檢視顯示) */
   .exp-focus-btn{display:none;}
-  .table-mode .exp-focus-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink-soft);cursor:pointer;flex:none;transition:all .15s;}
+  .table-mode .exp-focus-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink-soft);cursor:pointer;flex:none;}
   .exp-focus-btn svg{width:18px;height:18px;}
   .exp-focus-btn.on{background:var(--accent);border-color:var(--accent);color:#fff;}
   @media (hover:hover){ .table-mode .exp-focus-btn:not(.on):hover{border-color:var(--border-2);} }
@@ -3393,7 +3393,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13G";
+const APP_VERSION = "2026.12.14A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
