@@ -522,13 +522,17 @@
     border-radius:8px;height:31px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease;}
   .density button.active{background:var(--ink);color:#fff;}
   .controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;--toolbar-gap:8px;gap:var(--toolbar-gap);padding:10px var(--list-toolbar-inset) 0;}
-  .controls>.sortsel{flex:none;}
-  .sortsel .cselect-btn{width:auto;gap:6px;padding:9px 12px;font-size:.85rem;font-weight:600;border-radius:11px;background:var(--card);}
-  .sortsel .cselect-txt{display:flex;align-items:baseline;flex:none;gap:6px;overflow:visible;}
+  .controls>.sortsel{flex:none;width:clamp(86px,calc(86px + (100vw - 320px) * .15),92px);}
+  @media(min-width:360px){.controls>.sortsel{width:calc(92px + (100vw - 360px) * 4 / 15);}}
+  @media(min-width:390px){.controls>.sortsel{width:calc(100px + (100vw - 390px) * 6 / 11);}}
+  @media(min-width:412px){.controls>.sortsel{width:min(120px,calc(112px + (100vw - 412px) * 4 / 9));}}
+  .sortsel .cselect-btn{width:100%;height:38px;justify-content:center;gap:4px;padding:0 2px;font-size:.85rem;font-weight:600;border-radius:11px;background:var(--card);}
+  .sortsel .cselect-txt{display:flex;align-items:center;flex:none;gap:4px;line-height:1.2;overflow:visible;}
+  .sortsel .cselect-chev{width:6px;height:4px;font-size:0;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%);}
   .sortsel .sort-main{font-size:1.125rem;line-height:1.2;font-weight:700;color:var(--ink);}
   .sortsel .sort-direction{font-size:.75rem;font-weight:400;color:var(--ink-soft);white-space:nowrap;}
   @media(max-width:400px){
-    .sortsel .cselect-txt{gap:4px;}
+    .sortsel .cselect-txt,.sortsel .cselect-btn{gap:2px;}
     .sortsel .sort-main{font-size:1rem;}
     .sortsel .sort-direction{font-size:.6875rem;}
   }
@@ -2093,7 +2097,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 }
 @media(max-width:380px){
   #app #list .history-tools button{width:clamp(24px,calc(15vw - 24px),30px)}
-  #sortBtn{gap:2px;padding-inline:4px}
 }
 
 [data-theme="dark"] tr.history-highlight>td{background-color:#264337!important}
@@ -3365,7 +3368,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13B";
+const APP_VERSION = "2026.12.13C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -15416,12 +15419,6 @@ gutter.addEventListener('click',e=>{
  }
  #app #list .ctrl-right>:is(#fltClearAll,#expFocusBtn,#viewBtn,#modeBtn){flex:0 1 34px;min-width:26px}
  #app #list .ctrl-right>#bulkTouch:not([hidden]){flex:1 1 auto;min-width:46px}
-}
-@media(max-width:400px){
- #app #list #sortBtn{
-   gap:clamp(2px,calc(10vw - 30px),4px);
-   padding-inline:clamp(2px,calc(12.5vw - 38px),8px);
- }
 }
 /* Match Community Overview's selection colors without changing the property theme. */
 :is(.table-wrap,#tableMoreLinks){
