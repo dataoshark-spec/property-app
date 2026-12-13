@@ -340,6 +340,10 @@
       }
     }
   }
+  /* Keep Chrome from reusing an odd-width raster after a resize with a page scrollbar. */
+  @media (481px <= width < 820px){
+    #app:not(.table-mode) #list.active .topbar{transform:translateZ(0);}
+  }
   .settings-head{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:var(--topbar-gap);
     padding:14px var(--topbar-inset);background:var(--header-bg);backdrop-filter:blur(10px);
     -webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);}
@@ -3406,7 +3410,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14F";
+const APP_VERSION = "2026.12.14G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
