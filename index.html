@@ -326,10 +326,11 @@
   .settings-view{display:none;min-height:100dvh;flex-direction:column;background:var(--paper);}
   .settings-view.active{display:flex;}
   .settings-head{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;
-    padding:15px 18px;background:var(--header-bg);backdrop-filter:blur(10px);
+    padding:14px 18px;background:var(--header-bg);backdrop-filter:blur(10px);
     -webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);}
   .settings-head h2{font-family:"Noto Serif TC",serif;font-size:1.3rem;font-weight:900;color:var(--ink);}
-  .s-back{flex:none;width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:var(--card);
+  .back,.s-back{width:40px;height:40px;border-radius:11px;}
+  .s-back{flex:none;border:1px solid var(--line);background:var(--card);
     color:var(--ink);font-size:1.15rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
     transition:background .15s ease,border-color .15s ease;}
   .s-back:hover{background:var(--surface-2);border-color:var(--border-2);}
@@ -414,8 +415,7 @@
   }
   .back{
     appearance:none;border:1px solid var(--line);background:var(--card);
-    width:40px;height:40px;border-radius:11px;cursor:pointer;
-    font-size:1.2rem;color:var(--ink);display:grid;place-items:center;
+    cursor:pointer;font-size:1.2rem;color:var(--ink);display:grid;place-items:center;
     transition:background .15s ease;flex:none;
   }
   .back > svg,.s-back > svg{display:block;pointer-events:none;}
@@ -3394,7 +3394,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14D";
+const APP_VERSION = "2026.12.14E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
