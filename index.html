@@ -402,6 +402,7 @@
   .list{display:none;min-height:100dvh;flex-direction:column;}
   .list.active{display:flex;}
   .list-header{
+    --list-toolbar-inset:18px;
     position:sticky;top:0;z-index:10;
     background:var(--header-bg);backdrop-filter:blur(10px);
     border-bottom:1px solid var(--line);
@@ -470,7 +471,7 @@
   @media(prefers-reduced-motion:reduce){.list-count-track{transition:none;}}
   /* list-count:end */
 
-  .search{display:flex;align-items:center;gap:10px;padding:12px 18px 0;}
+  .search{display:flex;align-items:center;gap:10px;padding:12px var(--list-toolbar-inset) 0;}
   .search-box{position:relative;flex:1;min-width:0;display:flex;}
   /* 自訂清除鈕:只要有輸入文字就顯示(原生的 X 一失焦就消失,不方便) */
   .search-clear{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:none;
@@ -520,13 +521,13 @@
   .density button{font-family:inherit;font-size:.8rem;font-weight:700;color:var(--ink-soft);background:none;border:none;
     border-radius:8px;height:31px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease;}
   .density button.active{background:var(--ink);color:#fff;}
-  .controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;--toolbar-gap:8px;gap:var(--toolbar-gap);padding:10px 18px 0;}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;--toolbar-gap:8px;gap:var(--toolbar-gap);padding:10px var(--list-toolbar-inset) 0;}
   .controls>.sortsel{flex:none;}
   .sortsel .cselect-btn{width:auto;gap:6px;padding:9px 12px;font-size:.85rem;font-weight:600;border-radius:11px;background:var(--card);}
   .sortsel .cselect-txt{display:flex;align-items:baseline;flex:none;gap:6px;overflow:visible;}
   .sortsel .sort-main{font-size:1.125rem;line-height:1.2;font-weight:700;color:var(--ink);}
   .sortsel .sort-direction{font-size:.75rem;font-weight:400;color:var(--ink-soft);white-space:nowrap;}
-  @media(max-width:360px){
+  @media(max-width:400px){
     .sortsel .cselect-txt{gap:4px;}
     .sortsel .sort-main{font-size:1rem;}
     .sortsel .sort-direction{font-size:.6875rem;}
@@ -2079,6 +2080,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 .card.history-highlight{outline:2px solid #58a58c;outline-offset:-2px}
 .needexp .history-highlight{outline:2px solid #58a58c;outline-offset:-2px}
 @media(max-width:819px){
+  .list-header{--list-toolbar-inset:clamp(4px,calc(17.5vw - 52px),18px)}
   .controls{--toolbar-gap:4px}
   .history-controls{margin:0}
   .history-tools button{width:36px;min-height:36px;padding:0}
@@ -2091,7 +2093,6 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 }
 @media(max-width:380px){
   #app #list .history-tools button{width:clamp(24px,calc(15vw - 24px),30px)}
-  #app #list .controls{padding-inline:8px}
   #sortBtn{gap:2px;padding-inline:4px}
 }
 
@@ -3364,7 +3365,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13A";
+const APP_VERSION = "2026.12.13B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -15405,7 +15406,6 @@ gutter.addEventListener('click',e=>{
     or six when the clear-filter button is visible. */
  #app #list .controls{
    flex-wrap:nowrap;justify-content:flex-start;
-   padding-inline:clamp(1px,calc(15vw - 50px),18px);
  }
  #app #list .controls>.ctrl-right{
    flex:0 1 calc(5 * 34px + 4 * var(--toolbar-gap));
@@ -15415,12 +15415,12 @@ gutter.addEventListener('click',e=>{
    flex-basis:calc(6 * 34px + 5 * var(--toolbar-gap));
  }
  #app #list .ctrl-right>:is(#fltClearAll,#expFocusBtn,#viewBtn,#modeBtn){flex:0 1 34px;min-width:26px}
- #app #list .ctrl-right>#bulkTouch:not([hidden]){flex:1 1 auto;min-width:48px}
+ #app #list .ctrl-right>#bulkTouch:not([hidden]){flex:1 1 auto;min-width:46px}
 }
-@media(max-width:380px){
+@media(max-width:400px){
  #app #list #sortBtn{
    gap:clamp(2px,calc(10vw - 30px),4px);
-   padding-inline:clamp(3px,calc(20vw - 61px),7px);
+   padding-inline:clamp(2px,calc(12.5vw - 38px),8px);
  }
 }
 /* Match Community Overview's selection colors without changing the property theme. */
