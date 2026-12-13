@@ -1468,6 +1468,12 @@ try{
   z-index:2;background:var(--accent-tint);padding-block:6px 8px;margin:-6px 0 0
 }
 #tableWrap tr.needexp.editing .nseg-head{background:var(--surface-3)}
+/* Keep the editor's 3px focus ring below the sticky toolbar, including quick edit. */
+#tableWrap tr.needexp .nseg-head::before,
+#modalBg[data-card-edit] .f-need3 .fneed-head.card-tools-stuck::before{
+  content:"";position:absolute;inset:0 -3px;z-index:-1;
+  background:inherit;pointer-events:none;
+}
 
   .needexp-wrap{position:sticky;left:var(--mark-width);box-sizing:border-box;padding:13px 16px 15px;container-type:inline-size;}
   @container (max-width:828px){.needexp-wrap .nseg-grid{grid-template-columns:minmax(0,1fr);}}
@@ -3510,7 +3516,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14Q";
+const APP_VERSION = "2026.12.14R";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
