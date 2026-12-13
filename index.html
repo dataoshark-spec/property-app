@@ -3394,7 +3394,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14H";
+const APP_VERSION = "2026.12.14I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13055,14 +13055,27 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     readSavedSignature??=PropertyCore.createStore(localStorage).makeSignatureReader(state=>canonical(PropertyCore.mainFrom(state)));
     return readSavedSignature();
   }
-  function updateSyncCheck(cls){
-    if(cls==="warn"||cls==="offline"){completedCheckContent=null;completedCheckEmail=null;confirmedRemote=null;}
-    let complete=false;
+  // Only the display can stay quiet. Cloud checks, including forced reads, still run.
+  let quietCheck=false;
+  function syncCheckMatches(){
     try{
-      if(completedCheckContent!==null&&completedCheckEmail===syncEmail&&syncConnected&&navigator.onLine&&!inFlight&&!dirty&&!sortSavePending&&!needReauth&&syncFailCount===0&&!window._saveBlocked&&!window._pendingMerge&&!remoteChangePending&&lastVersion&&!window.isTableBusy({includeCategoryManager:false})&&!document.querySelector?.('.tcell[aria-invalid="true"]')){
-        complete=savedSyncContent()===completedCheckContent;
-      }
-    }catch(_){complete=false;}
+      return completedCheckContent!==null && completedCheckEmail===syncEmail && syncConnected &&
+        navigator.onLine && !dirty && !sortSavePending && !needReauth && syncFailCount===0 &&
+        !window._saveBlocked && !window._pendingMerge && !remoteChangePending && !!lastVersion &&
+        completedFileId===fileId && confirmedRemote?.version===lastVersion && !freshMainFile &&
+        !window.isTableBusy({includeCategoryManager:false}) && !document.querySelector?.('.tcell[aria-invalid="true"]') &&
+        savedSyncContent()===completedCheckContent;
+    }catch(_){return false;}
+  }
+  function showSyncWork(){
+    if(!quietCheck)return;
+    quietCheck=false;
+    if(inFlight && syncConnected && navigator.onLine)setStatus("同步中…","busy");
+  }
+  function updateSyncCheck(cls){
+    if(cls==="warn"||cls==="offline"){quietCheck=false;completedCheckContent=null;completedCheckEmail=null;confirmedRemote=null;}
+    const complete=(!inFlight||quietCheck)&&syncCheckMatches();
+    if(quietCheck&&!complete)showSyncWork();
     for(const id of ["listLed","coverLed","gDot"]){try{const el=document.getElementById(id);el?.classList.toggle("sync-complete",complete&&el.classList.contains("ok"));}catch(_){}}
   }
   let syncCheckQueued=false;
@@ -13074,7 +13087,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     else Promise.resolve().then(check);
   }
   for(const type of ["input","compositionstart","compositionend"]){document.addEventListener(type,e=>{
-    if(e.target?.closest?.("#tableWrap, #modalBg"))clearSyncCheck();
+    if(e.target?.closest?.("#tableWrap, #modalBg")){showSyncWork();clearSyncCheck();}
   },true);}
   for(const type of ["click","pointerup","keydown","focusin","focusout","change"]){document.addEventListener(type,queueSyncCheck,true);}
   window.addEventListener("storage",e=>{if(e.key===null||e.key===PropertyCore.KEY||e.key?.startsWith(PropertyCore.KEY+":")||e.key==="property_app_gauth_v1")queueSyncCheck();});
@@ -13098,7 +13111,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     if (syncConnected && !navigator.onLine){
       setStatus("目前離線，連上網路後會自動同步", "offline");
     } else if (inFlight){
-      setLed("busy");
+      if(quietCheck)updateSyncCheck();
+      else setLed("busy");
     } else if (!syncConnected || window._saveBlocked || needReauth || syncFailCount > 0){
       setLed("warn");
     } else if (remoteChangePending || window._pendingMerge){
@@ -13202,6 +13216,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }
     const wasDirty = dirty;
     if (window.isTableBusy && window.isTableBusy()){ clearTimeout(pushTimer); pushTimer = setTimeout(function(){ syncNow(); }, 2000); return { ok: false, reason: "busy" }; }
+    quietCheck = !pollRecoveryPending && syncCheckMatches();
     pollRecoveryPending = false;
     const thisRun = ++syncGen;
     syncAbort = new AbortController();
@@ -13210,8 +13225,15 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       if(thisRun !== syncGen){ const error=new Error("AbortError"); error.name="AbortError"; throw error; }
       assertSyncSignal(runAbort.signal);
     };
-    const readVersion = async function(){ const version=await getVersion(); assertRun(); return version; };
-    inFlight = true; setStatus("同步中…", "busy");
+    const readVersion = async function(){
+      const version=await getVersion(); assertRun();
+      if(quietCheck && (version!==lastVersion || !syncCheckMatches()))showSyncWork();
+      return version;
+    };
+    inFlight = true;
+    if(!navigator.onLine)refreshLed();
+    else if(!quietCheck)setStatus("同步中…", "busy");
+    else setStatus("已同步","ok");
     let __wd = setTimeout(function(){ if (inFlight && thisRun === syncGen){ runAbort.abort(); dirty = true; inFlight = false; setStatus("同步逾時，稍後重試", "warn"); if (window.refreshLed) window.refreshLed(); } }, SYNC_WATCHDOG_MS);
     let syncComplete = false;
     try {
@@ -13258,12 +13280,14 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         const merged = mergeMain(local, remote);
         const localCanon = canonical(local);
         const mergedCanon = canonical(merged);
+        if(quietCheck && (localCanon!==completedCheckContent || mergedCanon!==localCanon))showSyncWork();
         if (mergedCanon !== localCanon){
           if (modalBg.classList.contains("open") || detailBg.classList.contains("open") || catBg.classList.contains("open") || fltBg.classList.contains("open") || confirmBg.classList.contains("open")) window._pendingMerge = merged;
           else applyMerged(merged);
         }
         const needPush = !remote || mergedCanon !== canonical(remote);
         if (!needPush){ if(freshMainFile) pushed=merged; lastVersion = versionBefore; syncComplete = true; confirmSyncCheck(merged,remote); break; }
+        showSyncWork();
         merged.rev = ((remote && remote.rev) || 0) + 1; merged.lastWriteBy = deviceId; merged.updatedAt = Date.now();
         if(window.isTableBusy && window.isTableBusy()) throw new Error("editing_busy");
         if(versionBefore!==await readVersion()) continue;
@@ -13301,6 +13325,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       if (thisRun === syncGen){
         clearTimeout(__wd);
         if (syncAbort === runAbort) syncAbort = null;
+        quietCheck = false;
         inFlight = false;
         if (window.refreshLed) window.refreshLed();
       }
