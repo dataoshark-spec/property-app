@@ -1912,6 +1912,9 @@ try{
 .nseg-grid .need-order-handle:focus-visible,.need-order-mini button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 body.note-order-grab,body.note-order-grab *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
 .nseg-grid .note-moving{opacity:0}
+/* During vertical reordering, translated sections must carry their own heading.
+   Otherwise sticky is resolved before the transform and lands across the note. */
+#tableWrap tr.needexp .nseg-grid.note-order-vertical>.nseg>.nseg-head{position:relative;top:auto}
 .nseg-grid .note-shift,.need-order-mini .mini-row.slide{transition:transform .18s cubic-bezier(.2,.7,.3,1)}
 .need-order-float,.need-order-slot{position:fixed;pointer-events:none;box-sizing:border-box;z-index:1999998;top:0;left:0}
 .need-order-slot{border:1px solid color-mix(in srgb,var(--accent) 17%,transparent);background:color-mix(in srgb,var(--accent) 7%,transparent);border-radius:13px}
@@ -3517,7 +3520,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14U";
+const APP_VERSION = "2026.12.14V";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9505,6 +9508,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
      if(d.handle.hasPointerCapture(d.pid))d.handle.releasePointerCapture(d.pid);
      if(d.float){
        d.float.remove();d.slot.remove();document.body.classList.remove("note-order-grab");
+       if(d.vertical)scope.classList.remove("note-order-vertical");
        for(const el of segments){
          el.classList.remove("note-moving","note-shift");el.style.removeProperty("transform");
        }
@@ -9579,6 +9583,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
      d.grabY=grip.top-origin.top+clamp((d.y0-source.top)/source.height,0,1)*grip.height;
      d.titleBottom=rect(ghost.querySelector(".need-order-title")).bottom-origin.top;
      d.scaleY=origin.height/(b.h+12);
+     scope.classList.add("note-order-vertical");
    }else d.headHeight=rect(ghost.querySelector(".nseg-head")).height;
    slot.style.width=b.w+"px";slot.style.height=b.h+"px";
    document.body.classList.add("note-order-grab");el.classList.add("note-moving");
