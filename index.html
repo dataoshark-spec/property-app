@@ -1443,7 +1443,10 @@ try{
   .ptable tbody tr.exp-open.exp-editing td:first-child{box-shadow:inset 3px 0 0 var(--border-2);}
   tr.needexp.editing > td{background:var(--surface-3) !important;border-bottom-color:var(--line) !important;box-shadow:inset 3px 0 0 var(--border-2), 0 18px 26px -12px rgba(22,34,42,.1) !important;}
 #tableWrap .tbody-wrap:has(tr.needexp){overflow-anchor:none}
-#tableWrap tr.exp-open{position:relative;z-index:6}
+#mark-outside .mark-action.need-pin-active{
+  position:sticky;top:var(--pin-top)!important;margin-top:var(--pin-origin);
+}
+#tableWrap tr.exp-open{position:sticky;top:var(--pin-top,auto);z-index:6}
 #tableWrap tr.exp-open .tneedcell{
   position:sticky;right:var(--fold-shift,0px);z-index:2;
   transform:translateX(var(--fold-shift,0px));box-shadow:-1px 0 var(--line)
@@ -3507,7 +3510,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14P";
+const APP_VERSION = "2026.12.14Q";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4074,35 +4077,54 @@ function syncNeedPin(){
     size(row,"--fold-shift",fold.nextElementSibling.getBoundingClientRect().width);
   }
   const start=Math.max(0,pane.scrollTop+span.top-height-head.bottom);
-  const limit=pane.scrollHeight-pane.clientHeight, distance=Math.min(span.height,limit-start);
-  if(needPin?.row===row && needPin.mark===mark && needPin.limit===limit &&
-     Math.abs(needPin.start-start)<.01 && Math.abs(needPin.distance-distance)<.01)return;
+  const pinTop=head.bottom-pane.getBoundingClientRect().top-pane.clientTop;
+  const distance=span.height;
+  if(needPin?.row===row && needPin.mark===mark && needPin.height===height &&
+     needPin.pinTop===pinTop && Math.abs(needPin.start-start)<.01 &&
+     Math.abs(needPin.distance-distance)<.01)return;
   clearNeedPin();
-  if(distance<=0 || !head.height)return;
-  const nodes=mark?[row,mark]:[row];
-  const pin=needPin={row,mark,start,limit,distance};
-  if(window.ScrollTimeline){
-    // Hold the original position up to the header, then translate by one
-    // pixel per pixel of scroll. Clamp early for short tables and last rows.
-    const timeline=new ScrollTimeline({source:pane,axis:"block"});
-    const a=start/limit,b=Math.min(1,(start+distance)/limit);
-    const frames=[{offset:0,transform:"translateY(0)"},{offset:a,transform:"translateY(0)"},
-      {offset:b,transform:"translateY("+distance+"px)"},{offset:1,transform:"translateY("+distance+"px)"}];
-    const animations=nodes.map(node=>node.animate(frames,{timeline,fill:"both",duration:"auto"}));
-    pin.stop=()=>animations.forEach(animation=>animation.cancel());
-  }else{
-    // Older browsers lack scroll timelines. Read only the vertical offset.
-    let last=-1;
-    function update(){
-      const dy=Math.max(0,Math.min(pane.scrollTop-start,distance));
-      if(dy===last)return;
-      last=dy;
-      nodes.forEach(node=>node.style.transform="translateY("+dy+"px)");
-    }
-    pane.addEventListener("scroll",update,{passive:true});
-    update();
-    pin.stop=()=>{pane.removeEventListener("scroll",update);nodes.forEach(node=>node.style.removeProperty("transform"));};
+  if(distance<=0 || !height)return;
+
+  // 資料列和左側標記由瀏覽器直接置頂，避免滾輪回捲時逐幀抵消位移。
+  row.style.setProperty('--pin-top',pinTop+'px');
+  if(mark){
+    mark.style.setProperty('--pin-top',pinTop+'px');
+    mark.style.setProperty('--pin-origin',(pinTop+start)+'px');
+    mark.classList.add('need-pin-active');
   }
+  const nodes=mark?[row,mark]:[row],end=start+distance,travel=pinTop+height;
+  const animations=[];
+  let last=0;
+  // 只有此筆明細結束時才往上離場，不遮住下一筆。
+  function exit(){
+    const dy=Math.min(travel,Math.max(0,pane.scrollTop-end));
+    if(dy===last)return;
+    last=dy;
+    for(const node of nodes)node.style.transform=dy?'translateY(-'+dy+'px)':'';
+  }
+  needPin={row,mark,start,distance,pinTop,height,stop(){
+    pane.removeEventListener('scroll',exit);
+    for(const animation of animations)animation.cancel();
+    for(const node of nodes){
+      node.style.removeProperty('--pin-top');
+      if(last)node.style.removeProperty('transform');
+    }
+    if(mark){
+      mark.classList.remove('need-pin-active');
+      mark.style.removeProperty('--pin-origin');
+    }
+  }};
+  if(window.ScrollTimeline && window.Animation && 'rangeStart' in Animation.prototype){
+    try{
+      const timeline=new ScrollTimeline({source:pane,axis:'block'});
+      const frames=[{transform:'none'},{transform:'translateY(-'+travel+'px)'}];
+      const timing={timeline,fill:'forwards',duration:'auto',rangeStart:end+'px',rangeEnd:(end+travel)+'px'};
+      for(const node of nodes)animations.push(node.animate(frames,timing));
+      return;
+    }catch(_){for(const animation of animations)animation.cancel();}
+  }
+  pane.addEventListener('scroll',exit,{passive:true});
+  exit();
 }
 
 
