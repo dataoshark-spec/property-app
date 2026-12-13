@@ -1467,7 +1467,7 @@ try{
   position:sticky;top:calc(var(--table-head-height,32px) + var(--expanded-height,var(--table-row-height)));
   z-index:2;background:var(--accent-tint);padding-block:6px 8px;margin:-6px 0 0
 }
-#tableWrap tr.needexp.editing .nseg-head{background:var(--surface-3)}
+#tableWrap tr.needexp.editing .nseg-head{background:var(--surface-3);min-width:0}
 /* Keep the editor's 3px focus ring below the sticky toolbar, including quick edit. */
 #tableWrap tr.needexp .nseg-head::before,
 #modalBg[data-card-edit] .f-need3 .fneed-head.card-tools-stuck::before{
@@ -1587,7 +1587,7 @@ try{
   /* 四鍵內縮，沿用原本 8px 的水平空間，不改分行門檻或上下間隔。 */
   .nseg-head:has(> .nseg-btns > button:nth-of-type(4)){column-gap:1px;}
   .nseg-head > .nseg-btns:has(> button:nth-of-type(4)){margin-right:7px;max-width:calc(100% - 7px);}
-  .nseg-head:has(> .nseg-btns > button:nth-of-type(4)) .nseg-t{margin-right:0;padding-right:0;}
+  .nseg-head:has(> .nseg-btns > button:nth-of-type(4)) .nseg-t{margin-right:0;padding-inline:2.5px;text-align:center;}
   .nseg-btns > .nseg-hbtn:where(button){color:var(--ink);font-weight:500;min-height:26px;touch-action:manipulation;}
   .need-font-btn:disabled{opacity:.35;cursor:default;}
   .fneed-head{margin-bottom:0;}
@@ -1623,6 +1623,7 @@ try{
 
   .nseg-t{font-size:.8rem;font-weight:700;color:var(--accent-deep);outline:none;border-radius:6px;padding:2px 5px;margin:-2px -5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .nseg-t[contenteditable="true"]{border-bottom:1px dashed var(--border-2);cursor:text;}
+  .nseg-t[contenteditable="true"]:not(:focus){overflow:clip;}
   .nseg-t[contenteditable="false"]{border-bottom:1px solid transparent;}  /* 正常模式保留同樣 1px 高度,切換時標題列不跳 */
   .nseg-t[contenteditable="true"]:focus{background:var(--surface-1);border-bottom-color:var(--accent);}
   .nseg-hbtn{flex:none;font-family:inherit;font-size:.72rem;font-weight:400;color:var(--text-faint);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;cursor:pointer;white-space:nowrap;opacity:.92;transition:background .15s,border-color .15s,color .15s,opacity .15s;}
@@ -3516,7 +3517,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14R";
+const APP_VERSION = "2026.12.14S";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
