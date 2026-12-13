@@ -1584,9 +1584,9 @@ try{
   .nseg{min-width:0;}
   .nseg-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;}
   .nseg-head .nseg-btns{margin-left:auto;}
-  /* 四鍵內縮，沿用原本 8px 的水平空間，不改分行門檻或上下間隔。 */
-  .nseg-head:has(> .nseg-btns > button:nth-of-type(4)){column-gap:1px;}
-  .nseg-head > .nseg-btns:has(> button:nth-of-type(4)){margin-right:7px;max-width:calc(100% - 7px);}
+  /* 字級按鈕內縮，沿用原本 8px 的水平空間，不改分行門檻或上下間隔。 */
+  .nseg-head:has(> .nseg-btns),.dtl-need-head:has(> .nseg-btns){column-gap:1px;}
+  .nseg-head > .nseg-btns,.dtl-need-head > .nseg-btns{margin-right:7px;max-width:calc(100% - 7px);}
   .nseg-head:has(> .nseg-btns > button:nth-of-type(4)) .nseg-t{margin-right:0;padding-inline:2.5px;text-align:center;}
   .nseg-btns > .nseg-hbtn:where(button){color:var(--ink);font-weight:500;min-height:26px;touch-action:manipulation;}
   .need-font-btn:disabled{opacity:.35;cursor:default;}
@@ -3517,7 +3517,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14S";
+const APP_VERSION = "2026.12.14T";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
