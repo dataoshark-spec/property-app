@@ -1568,6 +1568,14 @@
     box-shadow:0 1px var(--border-2,var(--line)),0 3px 5px rgba(0,0,0,.06);
   }
   .card-tools-stuck::after{content:"";}
+  /* Match the top and bottom insets only while a card toolbar is pinned.
+     Keep its original leading margin and total space in the document. */
+  #detailBody .dtl-notes .dtl-need-head.card-tools-stuck,
+  #modalBg[data-card-edit] .f-need3 .fneed-head.card-tools-stuck{
+    padding-block:6px;margin-bottom:-5px;
+  }
+  #modalBg[data-card-edit] .f-need3 .card-tools-stuck .fneed-t{padding-block:0!important;}
+
 
   .nseg-t{font-size:.8rem;font-weight:700;color:var(--accent-deep);outline:none;border-radius:6px;padding:2px 5px;margin:-2px -5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .nseg-t[contenteditable="true"]{border-bottom:1px dashed var(--border-2);cursor:text;}
@@ -3464,7 +3472,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14M";
+const APP_VERSION = "2026.12.14N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
