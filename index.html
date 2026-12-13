@@ -562,6 +562,17 @@
 
   .cards{padding:14px 18px 40px;display:flex;flex-direction:column;gap:14px;}
 
+  #cards[hidden],#tableWrap[hidden]{display:none!important;}
+  @supports (content-visibility:hidden){
+    /* Keep the inactive view's layout objects available for a return trip. */
+    #list.active :is(#cards,#tableWrap)[hidden]{
+      display:flex!important;position:fixed;inset:0 auto auto 0;width:0;height:0;
+      margin:0;padding:0;border:0;overflow:clip;content-visibility:hidden;opacity:0;pointer-events:none;
+    }
+    #cards>.card{content-visibility:auto;contain-intrinsic-block-size:auto 250px;}
+    #cards>.compact-card{contain-intrinsic-block-size:auto 96px;}
+  }
+
   .card{
     background:var(--card);border:1px solid var(--line);border-radius:16px;
     overflow:hidden;display:flex;
@@ -1345,18 +1356,20 @@
   [data-theme="dark"] .tcell.tdue.warn{color:#E6A94A;}
   [data-theme="dark"] .tcell.tdue.over{color:#F0745A;}
   /* 到期提醒(方案 D):整列底色呼吸閃爍 — 快到期=琥珀慢閃、已過期=紅快閃;文字保持實心 */
-  .ptable tbody tr.due-warn td{animation:rowPulseWarn 2.4s ease-in-out infinite;}
-  .ptable tbody tr.due-over td{animation:rowPulseOver 1.2s ease-in-out infinite;}
+  .ptable tbody tr.due-warn{animation:rowPulseWarn 2.4s ease-in-out infinite;}
+  .ptable tbody tr.due-over{animation:rowPulseOver 1.2s ease-in-out infinite;}
+  /* Each row paints one expiry pulse beneath its transparent cells. */
+  @media (hover:hover){.ptable tbody tr:is(.due-warn,.due-over):not(.exp-open):not(.needexp):hover td{background-color:transparent;}}
   @keyframes rowPulseWarn{0%,100%{background:rgba(224,161,27,.05);}50%{background:rgba(224,161,27,.15);}}
   @keyframes rowPulseOver{0%,100%{background:rgba(214,69,42,.05);}50%{background:rgba(214,69,42,.16);}}
-  [data-theme="dark"] .ptable tbody tr.due-warn td{animation-name:rowPulseWarnD;}
-  [data-theme="dark"] .ptable tbody tr.due-over td{animation-name:rowPulseOverD;}
+  [data-theme="dark"] .ptable tbody tr.due-warn{animation-name:rowPulseWarnD;}
+  [data-theme="dark"] .ptable tbody tr.due-over{animation-name:rowPulseOverD;}
   @keyframes rowPulseWarnD{0%,100%{background:rgba(230,169,74,.07);}50%{background:rgba(230,169,74,.20);}}
   @keyframes rowPulseOverD{0%,100%{background:rgba(240,116,90,.08);}50%{background:rgba(240,116,90,.22);}}
   @media (prefers-reduced-motion: reduce){
-    .ptable tbody tr.due-warn td,.ptable tbody tr.due-over td{animation:none;}
-    .ptable tbody tr.due-warn td{background:rgba(224,161,27,.10);}
-    .ptable tbody tr.due-over td{background:rgba(214,69,42,.11);}
+    .ptable tbody tr.due-warn,.ptable tbody tr.due-over{animation:none;}
+    .ptable tbody tr.due-warn{background:rgba(224,161,27,.10);}
+    .ptable tbody tr.due-over{background:rgba(214,69,42,.11);}
   }
   .tcell.tname{font-weight:700;}
   .tcat{padding:7px 9px;text-align:center;}
@@ -2191,7 +2204,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
     </div>
     <div class="cards" id="cards"></div>
-    <div class="table-wrap" id="tableWrap" style="display:none"></div>
+    <div class="table-wrap" id="tableWrap" hidden></div>
     <p class="note" id="storeNote"></p>
     <div class="selbar" id="selbar">
       <span class="sel-count" id="selCount">已選 0 筆</span>
@@ -3381,7 +3394,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13D";
+const APP_VERSION = "2026.12.13E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5333,8 +5346,8 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   if (reopening && key && renderedTable?.key === key && renderedTable.body.isConnected &&
       renderedTable.body.children.length === list.length &&
       list.every((item,i) => renderedTable.body.children[i].dataset.id === item.id)) {
-    if (tableWrap.style.display === "none"){
-      tableWrap.style.display = "";
+    if (tableWrap.hidden){
+      tableWrap.hidden = false;
       const scroller = tableWrap.querySelector(".tbody-wrap");
       scroller.scrollTop = hiddenTablePosition.top;
       scroller.scrollLeft = hiddenTablePosition.left;
@@ -5344,7 +5357,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   }
   renderedTable = null;
   const oldScroll = tableWrap.querySelector(".tbody-wrap");
-  const wasHidden = tableWrap.style.display === "none";
+  const wasHidden = tableWrap.hidden;
   const sTop = wasHidden ? hiddenTablePosition.top : oldScroll?.scrollTop || 0;
   const sLeft = wasHidden ? hiddenTablePosition.left : oldScroll?.scrollLeft || 0;
   const mw = colSumMinWidth();
@@ -5378,9 +5391,9 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   }
   const headWrap = tableWrap.querySelector(".thead-wrap");
   const bodyWrap = tableWrap.querySelector(".tbody-wrap");
-  tableWrap.style.display = "";
-  bodyWrap.scrollTop = sTop;
-  bodyWrap.scrollLeft = sLeft;
+  tableWrap.hidden = false;
+  if(syncing || sTop)bodyWrap.scrollTop = sTop;
+  if(syncing || sLeft)bodyWrap.scrollLeft = sLeft;
   observeTableHeader(headWrap, bodyWrap);
   modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode};
   if (key) renderedTable = {body:modeSource.body, key};
@@ -5497,14 +5510,13 @@ window.addEventListener("pointerup", _rzEnd);
 window.addEventListener("pointercancel", _rzEnd);
 function observeTableHeader(headWrap, bodyWrap){
   tableWrap._headerResize?.disconnect();
-  function syncHeaderHeight(){
-    if (headWrap.offsetHeight) bodyWrap.style.setProperty("--table-head-height", headWrap.offsetHeight + "px");
+  function syncHeaderHeight(height){
+    if(height && bodyWrap.style.getPropertyValue("--table-head-height")!==height+"px")bodyWrap.style.setProperty("--table-head-height",height+"px");
   }
-  syncHeaderHeight();
   if (window.ResizeObserver){
-    tableWrap._headerResize = new ResizeObserver(syncHeaderHeight);
-    tableWrap._headerResize.observe(headWrap);
-  }
+    tableWrap._headerResize = new ResizeObserver(([entry])=>syncHeaderHeight(Math.round(entry.borderBoxSize?.[0]?.blockSize ?? headWrap.offsetHeight)));
+    tableWrap._headerResize.observe(headWrap,{box:"border-box"});
+  }else syncHeaderHeight(headWrap.offsetHeight);
 }
 // 備註展開後拖曳選字時，暫停水平自動捲動。
 (function(){
@@ -7153,15 +7165,15 @@ function applyFilter(reason){
   });
   if (reason === "sort" && reorderList(list)) return;
   if (viewMode === "table"){
-    cardsEl.style.display = "none";
+    cardsEl.hidden = true;
     syncTableMode();
     renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync");
   } else {
-    if (tableWrap.style.display !== "none"){
+    if (!tableWrap.hidden){
       const body = tableWrap.querySelector(".tbody-wrap");
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
-    tableWrap.style.display = "none"; cardsEl.style.display = "";
+    tableWrap.hidden = true; cardsEl.hidden = false;
     renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search");
   }
   syncTableMode();
