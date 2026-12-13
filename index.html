@@ -3147,8 +3147,8 @@ function createStore(storage){
   const raw=storage.getItem(KEY);if(raw!==null)entries.push({key:KEY,raw});
   return entries;
  }
- function capture(allowCorrupt=false){
-  const entries=rawEntries(),valid=[],bad=[],replaced=[],events=[];let headHistory=null,seen=new Set();
+ function capture(allowCorrupt=false,entries=rawEntries()){
+  const valid=[],bad=[],replaced=[],events=[];let headHistory=null,seen=new Set();
   for(const e of entries){
    try{
     const p=JSON.parse(e.raw);
@@ -3195,6 +3195,19 @@ function createStore(storage){
   if(blocked)fail("資料需要先還原，已停止覆寫");
   try{return clone(capture().state||current||validateState({items:[],cats:defaults,deleted:{},settings:{}}))}
   catch(e){blocked=true;throw e}
+ }
+ // Used on a separate, read-only store. Compare the actual head and journals on
+ // every check, including same-tab writes which don't dispatch storage events.
+ function makeSignatureReader(encode){
+  let previous=null,signature;
+  return ()=>{
+   const entries=rawEntries();
+   if(previous?.length===entries.length && entries.every((e,i)=>e.key===previous[i].key && e.raw===previous[i].raw))return signature;
+   const state=capture(false,entries).state||validateState({items:[],cats:defaults,deleted:{},settings:{}});
+   signature=encode(state);
+   previous=entries;
+   return signature;
+  };
  }
  function acknowledge(next){current=validateState(next);return clone(current)}
  function noteError(e){if(typeof root.onPropertyStorageError==="function")root.onPropertyStorageError(e)}
@@ -3291,7 +3304,7 @@ function createStore(storage){
   for(const k of keys){try{out.raw[k]=storage.getItem(k)}catch(e){out.raw[k]="無法讀取："+e.message}}
   return out;
  }
- return {load,commit,readLatest,acknowledge,compact,rawBackup,get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
+ return {load,commit,readLatest,makeSignatureReader,acknowledge,compact,rawBackup,get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
 }
 
 const api={KEY,FIELDS,naturalOrder,UNKNOWN_DUE,DEFAULT_SORT,normalizeSort,dueValue,setDueValue,recordFields,linkSlots,rebaseLinkSlots,price,floorBound,floorInfo,floorRange,matchesFloorRange,fontSize,noteOrder,draftValues,mergeDraft,deleteStamp,record,records,categories,settings,validateState,backup,fieldMerge,track,merge,restore,mainFrom,stateFromMain,createStore,clone,defaults,ready:false};
@@ -3368,7 +3381,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.13C";
+const APP_VERSION = "2026.12.13D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7142,14 +7155,14 @@ function applyFilter(reason){
   if (viewMode === "table"){
     cardsEl.style.display = "none";
     syncTableMode();
-    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView",reason==="toggleMode",reason==="sync");
+    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync");
   } else {
     if (tableWrap.style.display !== "none"){
       const body = tableWrap.querySelector(".tbody-wrap");
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
     tableWrap.style.display = "none"; cardsEl.style.display = "";
-    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode");
+    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search");
   }
   syncTableMode();
   if(viewMode==="table")fitTableDueDates();
@@ -7307,13 +7320,14 @@ filterTabsRow.addEventListener("click", e => {
   }
 });
 let _searchDeb = null;
+function filterSearchResults(){applyFilter("search");}
 searchEl.addEventListener("input", event => {
   clearTimeout(_searchDeb);
-  if(!event.isComposing && (activeLinkLookup || linkLookupUrl(searchEl.value)))applyFilter();
-  else _searchDeb = setTimeout(applyFilter,150);
+  if(!event.isComposing && (activeLinkLookup || linkLookupUrl(searchEl.value)))filterSearchResults();
+  else _searchDeb = setTimeout(filterSearchResults,150);
 });
 // 自訂搜尋清除鈕:有字就顯示(不受聚焦影響);點了清空並更新列表
-document.getElementById("searchClear").addEventListener("click", () => { clearTimeout(_searchDeb); searchEl.value = ""; applyFilter(); });
+document.getElementById("searchClear").addEventListener("click", () => { clearTimeout(_searchDeb); searchEl.value = ""; filterSearchResults(); });
 // 搜尋提示:點進搜尋框就點亮可搜尋欄位;離開時若沒有文字才熄滅
 function syncSearchHint(){
   tableWrap.classList.toggle("search-hint", !activeLinkLookup && (!!searchEl.value || document.activeElement === searchEl));
@@ -12962,20 +12976,25 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   // completion-check-only:start
   // The checkmark requires matching saved data and a verified cloud version.
   let completedCheckContent=null,completedCheckEmail=null,completedFileId=null;
+  let confirmedRemote=null;
   function clearSyncCheck(){
     for(const id of ["listLed","coverLed","gDot"]){try{document.getElementById(id)?.classList.remove("sync-complete");}catch(_){}}
   }
-  function confirmSyncCheck(main){
+  function confirmSyncCheck(main,remote=main){
     remoteChangePending = false;
-    try{completedCheckContent=canonical(main);completedCheckEmail=syncEmail;completedFileId=fileId;}
-    catch(_){completedCheckContent=null;completedCheckEmail=null;clearSyncCheck();}
+    try{
+      completedCheckContent=canonical(main);completedCheckEmail=syncEmail;completedFileId=fileId;
+      confirmedRemote={version:lastVersion,body:JSON.stringify(remote)};
+    }
+    catch(_){completedCheckContent=null;completedCheckEmail=null;confirmedRemote=null;clearSyncCheck();}
   }
+  let readSavedSignature=null;
   function savedSyncContent(){
-    // Use an isolated reader so verification does not modify an active draft or storage errors.
-    return canonical(PropertyCore.mainFrom(PropertyCore.createStore(localStorage).readLatest()));
+    readSavedSignature??=PropertyCore.createStore(localStorage).makeSignatureReader(state=>canonical(PropertyCore.mainFrom(state)));
+    return readSavedSignature();
   }
   function updateSyncCheck(cls){
-    if(cls==="warn"||cls==="offline"){completedCheckContent=null;completedCheckEmail=null;}
+    if(cls==="warn"||cls==="offline"){completedCheckContent=null;completedCheckEmail=null;confirmedRemote=null;}
     let complete=false;
     try{
       if(completedCheckContent!==null&&completedCheckEmail===syncEmail&&syncConnected&&navigator.onLine&&!inFlight&&!dirty&&!sortSavePending&&!needReauth&&syncFailCount===0&&!window._saveBlocked&&!window._pendingMerge&&!remoteChangePending&&lastVersion&&!window.isTableBusy({includeCategoryManager:false})&&!document.querySelector?.('.tcell[aria-invalid="true"]')){
@@ -13149,7 +13168,11 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
           syncComplete = true;
           break;
         }
-        const remote = await download(); assertRun();
+        // Local edits still merge against the exact Drive revision, including its writer metadata.
+        const reuseRemote = tries===1 && !force && wasDirty && !freshMainFile && !remoteChangePending &&
+          !needReauth && !syncFailCount && completedCheckContent!==null && completedCheckEmail===syncEmail &&
+          completedFileId===fileId && confirmedRemote?.version===versionBefore;
+        const remote = reuseRemote ? JSON.parse(confirmedRemote.body) : await download(); assertRun();
         if(versionBefore!==await readVersion()) continue;
         if(window.isTableBusy()){
           // The manager still defers writes and repainting; an exact read-only match is safe.
@@ -13178,7 +13201,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
           else applyMerged(merged);
         }
         const needPush = !remote || mergedCanon !== canonical(remote);
-        if (!needPush){ if(freshMainFile) pushed=merged; lastVersion = versionBefore; syncComplete = true; confirmSyncCheck(merged); break; }
+        if (!needPush){ if(freshMainFile) pushed=merged; lastVersion = versionBefore; syncComplete = true; confirmSyncCheck(merged,remote); break; }
         merged.rev = ((remote && remote.rev) || 0) + 1; merged.lastWriteBy = deviceId; merged.updatedAt = Date.now();
         if(window.isTableBusy && window.isTableBusy()) throw new Error("editing_busy");
         if(versionBefore!==await readVersion()) continue;
