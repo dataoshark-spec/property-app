@@ -2284,12 +2284,13 @@ body.note-order-grab .need-order-handle,.need-order-handle.grip-held{
 :is(.compact-notes,.compact-float) :is(.fneed-ed,.needexp-ed){
  box-sizing:border-box!important;resize:none;min-height:0!important;
  padding:6px 10px!important;border:1px solid var(--line)!important;box-shadow:none!important;
- /* Shared outer height, at most two visible lines at this note's own font size. */
+ /* Keep the common box height and clip each preview to whole lines. */
  height:calc(var(--drag-lines-height) + 14px)!important;
- padding-bottom:max(6px,calc(var(--drag-lines-height) + 5px - 2lh))!important;
+ padding-bottom:max(6px,calc(var(--drag-lines-height) + 6px - var(--drag-visible-lines) * 1lh))!important;
  max-height:none!important;overflow:clip!important;overflow-clip-margin:content-box;pointer-events:none;flex:none;line-height:1.62;caret-color:transparent;
- display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--drag-visible-lines);line-clamp:var(--drag-visible-lines)
 }
+:is(.compact-notes,.compact-float) :is(.fneed-ed,.needexp-ed) div{min-height:1lh}
 
 .compact-float{transform-origin:50% 0;overflow:hidden;border:0;box-shadow:0 10px 26px #162f4f29,0 3px 7px #172c4514,0 0 0 1px #3c646d19}
 .compact-float :is(.needexp-ed,.fneed-ed){background:var(--surface-1,#f8fafc)}
@@ -3586,7 +3587,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14Y";
+const APP_VERSION = "2026.12.14Z";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9560,8 +9561,12 @@ function compactNoteDrag(scope,handle,initialY,cancel){
  const ed=source.querySelector(".needexp-ed,.fneed-ed"),cs=getComputedStyle(ed);
  const font=cs.fontSize;
  // Read the visible editors once per lift, including empty fields and unsaved font changes.
- const largest=Math.max(...nodes.map(n=>parseFloat(getComputedStyle(n.querySelector(".needexp-ed,.fneed-ed")).fontSize)));
- const linesHeight=Math.ceil(largest*2*(matchMedia("(max-height:655px)").matches?1.36:1.62))+"px";
+ const leading=matchMedia("(max-height:655px)").matches?1.36:1.62;
+ const heights=nodes.map(n=>parseFloat(getComputedStyle(n.querySelector(".needexp-ed,.fneed-ed")).fontSize)*leading);
+ const available=Math.ceil(2*Math.max(...heights)),linesHeight=available+"px";
+ const counts=heights.map(h=>Math.floor(available/h));
+ nodes.forEach((node,i)=>node.style.setProperty("--drag-visible-lines",counts[i]));
+ copy.style.setProperty("--drag-visible-lines",counts[held]);
  copy.style.setProperty("--drag-lines-height",linesHeight);
  for(const child of source.children)copy.append(child.cloneNode(true));
  for(const el of copy.querySelectorAll("[id],[contenteditable]")){
@@ -9641,7 +9646,7 @@ function compactNoteDrag(scope,handle,initialY,cancel){
   scope.style.removeProperty("--drag-lines-height");
   scope.style.removeProperty("--notes-height");scope.style.removeProperty("--notes-offset");
   document.body.classList.remove("note-order-grab");
-  for(const n of nodes){n.classList.remove("note-moving","note-shift");n.style.removeProperty("transform")}
+  for(const n of nodes){n.classList.remove("note-moving","note-shift");n.style.removeProperty("--drag-visible-lines");n.style.removeProperty("transform")}
   pane.scrollLeft=xScroll;pane.scrollTop=original;pane.style.overflowAnchor=previousAnchor;
  }
  function reveal(){
