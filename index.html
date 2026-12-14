@@ -3452,8 +3452,28 @@ function createStore(storage){
   if(!opts.move)next=validateState(next);
   let snap;
   try{snap=capture(!!opts.recover)}catch(e){blocked=true;throw e}
-  const latest=snap.state||current,base=opts.move?latest:current;
+  let latest=snap.state||current,base=opts.move?latest:current;
   if(opts.verifyLatest)opts.verifyLatest(latest);
+  // For a pure reorder, don't merge every unchanged note twice. Both snapshots
+  // have been validated. Any concurrent change or mixed edit takes the full path.
+  let siblings=null,at=-1;
+  if(opts.noteOrderId && base && latest && !opts.move && !opts.recover && opts.track &&
+     base.resetAt===next.resetAt && same(base,latest) && same(base.deleted,next.deleted) &&
+     same(base.settings.deletedLinkSlots,next.settings.deletedLinkSlots) &&
+     next.items.length===base.items.length){
+    at=base.items.findIndex(r=>r.id===opts.noteOrderId);
+    if(at>=0){
+      const old=base.items[at],row=next.items[at];
+      if(!same(row.noteOrder,old.noteOrder) &&
+         same({...row,noteOrder:old.noteOrder,updatedAt:old.updatedAt,_metaAt:old._metaAt,_fieldUpdatedAt:old._fieldUpdatedAt},old) &&
+         next.items.every((r,i)=>i===at||same(r,base.items[i]))){
+        siblings=next.items;
+        base={...base,items:[old]};
+        latest={...latest,items:[latest.items[at]]};
+        next={...next,items:[row]};
+      }
+    }
+  }
  const replay=opts.move?historyMove(latest,history,opts):null;
   if(replay)next=replay.next;
   const original=clone(next);
@@ -3480,8 +3500,14 @@ function createStore(storage){
    next=restore(before,original,Math.max(Date.now(),original.resetAt||0));
   }else next=join(join(base,latest),next);
   next=validateState(next);
+  // The unchanged records are already validated. Keep the full snapshot in the journal.
+  if(siblings){
+   if(next.items.length!==1||next.items[0].id!==opts.noteOrderId)fail("欄位排序無法驗證");
+   siblings[at]=next.items[0];
+  }
   const comparable=latest||base;
   if(!replay&&!opts.recover&&comparable&&content(next)===content(comparable)&&snap.entries.length){
+   if(siblings)next.items=siblings;
    current=next;blocked=false;
    if(snap.entries.some(e=>e.key!==KEY))Promise.resolve().then(()=>compact()).catch(noteError);
    return clone(current);
@@ -3498,6 +3524,7 @@ function createStore(storage){
    if(!event.move)event.id=key;
    packet.localEvent=event;
   }
+  if(siblings)next.items=siblings;
   storage.setItem(key,JSON.stringify(packet));
   if(history.epoch!==next.resetAt)history=emptyHistory(next.resetAt);
   if(event)foldHistory(history,event);
@@ -3589,7 +3616,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15B";
+const APP_VERSION = "2026.12.15C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4013,7 +4040,7 @@ function persistLocal(opts){
     const state=PropertyCore.local().commit({
       items,cats,deleted,settings:effective,resetAt:window._resetAt||0,
       catsTs:window.__catsTs||previous.catsTs,settingsTs:window.__settingsTs||previous.settingsTs
-    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group()});
+    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId});
     window.propertyUndo?.refresh();
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -4025,7 +4052,7 @@ function persistLocal(opts){
     return false;
   }
 }
-function saveItems(){ return persistLocal(); }
+function saveItems(opts){ return persistLocal(opts); }
 
 // 墓碑：被刪的 id → 刪除時間（雲端同步用，避免某台刪掉的資料被另一台又同步回來）
 function loadDeleted(){ return PropertyCore.local().current.deleted; }
@@ -9545,7 +9572,7 @@ function commitNeedOrder(id,order){
  const next=PropertyCore.noteOrder(order);
  if(JSON.stringify(needOrder(it))===JSON.stringify(next))return true;
  it.noteOrder=next;it.updatedAt=Date.now();
- if(!saveItems())return false;
+ if(!saveItems({noteOrderId:id}))return false;
  window.scheduleSync();return true;
 }
 // Keep the live editors and the surrounding scroll height in place throughout a drag.
@@ -9561,7 +9588,7 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  slot.className="need-order-slot";copy.className="need-order-float compact-float";
  for(const node of [slot,copy]){node.inert=true;node.setAttribute("aria-hidden","true")}
  const ed=source.querySelector(".needexp-ed,.fneed-ed"),cs=getComputedStyle(ed);
- const font=cs.fontSize;
+ const font=cs.fontSize,previewWidth=rect(source).width;
  // Read the visible editors once per lift, including empty fields and unsaved font changes.
  const leading=matchMedia("(max-height:655px)").matches?1.36:1.62;
  const heights=nodes.map(n=>parseFloat(getComputedStyle(n.querySelector(".needexp-ed,.fneed-ed")).fontSize)*leading);
@@ -9578,7 +9605,7 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  }
  const preview=copy.querySelector(".needexp-ed,.fneed-ed");
  preview.style.fontSize=font;
- copy.style.width=rect(source).width+"px";
+ copy.style.width=previewWidth+"px";
  document.body.append(slot,copy);
  const cr=rect(copy),grip=rect(copy.querySelector(".need-order-handle"));
  const grabY=grip.top-cr.top+gripFraction*grip.height;
@@ -9647,7 +9674,7 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  }
  function move(e){
   x=e.clientX;y=e.clientY;draw();
-  if(!frame)frame=requestAnimationFrame(scroll);
+  if(!frame&&(y>bottom-38||y<top+38))frame=requestAnimationFrame(scroll);
   return next;
  }
  function close(){
@@ -9702,6 +9729,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
      d.compact?.close();
      if(d.handle.hasPointerCapture(d.pid))d.handle.releasePointerCapture(d.pid);
      if(d.float){
+       pane.removeEventListener("scroll",onPaneScroll);
        d.float.remove();d.slot.remove();scope.classList.remove("note-order-grab");
        if(d.vertical)scope.classList.remove("note-order-vertical");
        for(const el of segments){
@@ -9709,7 +9737,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        }
      }
    }
-   if(dialog){document.removeEventListener("focusin",containFocus,true);dialog.close();dialog.remove()}
+   if(dialog){window.removeEventListener("blur",dialog.interrupt);document.removeEventListener("focusin",containFocus,true);dialog.close();dialog.remove()}
    owner?.setAttribute("aria-expanded","false");owner=null;
    if(closeNeedOrderUI===leave){needOrderBusy=false;closeNeedOrderUI=()=>{}}
  }
@@ -9722,6 +9750,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    mini?.classList.remove("pointer-entry");
    if(e.key==="Escape"){
      e.preventDefault();e.stopImmediatePropagation();skipClick=true;
+     if(mini?.interrupt())return;
      const h=owner;leave();h?.focus({preventScroll:true});return;
    }
    if(drag||mini&&e.key==="Tab"){
@@ -9775,41 +9804,58 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    }
    const cs=getComputedStyle(el.querySelector(".nseg-ed")),ed=ghost.querySelector(".nseg-ed");
    ed.style.fontSize=cs.fontSize;ed.style.lineHeight=cs.lineHeight;ed.style.color=cs.color;
-   ghost.style.width=b.w+16+"px";ghost.style.height=b.h+12+"px";
-   ghost.style.transformOrigin="50% 0";
-   d.headHeight=rect(ghost.querySelector(".nseg-head")).height;
+   // The grid stretches every column to the longest text. Lift only this column's content.
+   ghost.style.width=b.w+16+"px";ghost.style.transformOrigin=(d.grabX+8)+"px 0";
+   ed.style.height="auto";ed.style.flex="none";
+   pane.addEventListener("scroll",onPaneScroll,{passive:true});
    slot.style.width=b.w+"px";slot.style.height=b.h+"px";
    scope.classList.add("note-order-grab");el.classList.add("note-moving");
    for(const other of segments)if(other!==el)other.classList.add("note-shift");
  }
- // Hit test the original cells, never the translated neighbours or the floating copy.
- function draw(d){
-   const r=rect(scope),p=rect(pane),v=d.vertical,b=d.boxes[d.id];
-   const valid=d.x>=Math.max(r.left-10,p.left)&&d.x<=Math.min(r.right+10,p.right)
-     &&d.y>=Math.max(r.top-12,p.top)&&d.y<=Math.min(r.bottom+12,p.bottom);
-   const point=v?d.y-r.top:d.x-r.left;
-   let distance=Infinity,index=-1;
-   if(valid)d.order.forEach((id,i)=>{
-     const box=d.boxes[id],start=v?box.y:box.x,end=start+(v?box.h:box.w);
-     const diff=Math.max(start-point,point-end,0);
-     if(diff<distance){distance=diff;index=i}
-   });
-   if(d.index!==index){
+ // Only the visible note area accepts a horizontal drop. A pinned header, the
+ // record above it and both native scrollbars are outside this area.
+ function onPaneScroll(){
+   if(drag?.float)draw(drag,true);
+ }
+ function draw(d,update=false){
+   const b=d.boxes[d.id];
+   if(update||!d.bounds){
+     const r=rect(scope),p=rect(pane),top=p.top+pane.clientTop;
+     const left=p.left+pane.clientLeft,bottom=top+pane.clientHeight;
+     const yMin=top+d.bar;
+     if(!scope.isConnected||r.bottom<=yMin||r.top>=bottom){abortDrag();return}
+     const y=clamp(r.top-15,yMin,Math.max(yMin,bottom-46));
+     d.bounds={r,yMin,left,right:left+pane.clientWidth,bottom,y};
+     d.float.style.maxHeight=Math.max(0,bottom-y)+"px";
+   }
+   const {r,yMin,left,right,bottom,y}=d.bounds;
+   const valid=d.x>=Math.max(r.left-10,left)&&d.x<Math.min(r.right+10,right)
+     &&d.y>=Math.max(r.top-12,yMin)&&d.y<Math.min(r.bottom+12,bottom);
+   const point=d.x-r.left;
+   let index=-1;
+   if(valid){
+     index=0;
+     while(index<2 && point>=d.boxes[d.order[index+1]].x-d.gap/2)index++;
+   }
+   const changed=d.index!==index;
+   if(changed){
      d.index=index;d.next=index<0?null:insert(d.order,d.id,index);
      let cursor=0;
      for(const id of d.next||d.order){
-       const box=d.boxes[id],shift=cursor-(v?box.y:box.x);
+       const box=d.boxes[id];
        if(id===d.id)d.cursor=cursor;
-       else byId.get(id).style.transform=(v?"translateY(":"translateX(")+shift+"px)";
-       cursor+=(v?box.h:box.w)+d.gap;
+       else byId.get(id).style.transform="translateX("+(cursor-box.x)+"px)";
+       cursor+=box.w+d.gap;
      }
    }
-   const sx=r.left+(v?0:d.cursor),sy=r.top+(v?d.cursor:0);
-   d.slot.style.translate=sx+"px "+sy+"px";
-   d.slot.style.clipPath="inset("+Math.max(0,p.top+d.bar-sy)+"px 0 "+Math.max(0,sy+b.h-p.bottom)+"px 0)";
-   const left=v?r.left+b.x:clamp(d.x-d.grabX,r.left-2,r.right-b.w+2);
-   const top=clamp(r.top+b.y-9,p.top+d.bar+6,p.bottom-d.headHeight-10);
-   d.float.style.translate=(left-8)+"px "+(top-6)+"px";
+   if(changed||update){
+     const sx=r.left+d.cursor,sy=r.top+b.y;
+     d.slot.hidden=!valid;
+     d.slot.style.translate=sx+"px "+sy+"px";
+     d.slot.style.clipPath="inset("+Math.max(0,yMin-sy)+"px 0 "+Math.max(0,sy+b.h-bottom)+"px 0)";
+   }
+   const x=clamp(d.x-d.grabX,r.left-2,r.right-b.w+2);
+   d.float.style.translate=(x-8)+"px "+y+"px";
  }
  function move(e){
    if(drag?.pid!==e.pointerId)return;
@@ -9836,7 +9882,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
      if(next){apply(next,d.handle);d.compact.reveal()}
      return;
    }
-   if(d.float){d.x=e.clientX;d.y=e.clientY;draw(d)}
+   if(d.float){d.x=e.clientX;d.y=e.clientY;draw(d,true);if(drag!==d)return}
    leave();
    if(!d.float)openMini(d.id,true);
    else if(d.next)apply(d.next,d.handle);
@@ -9859,6 +9905,13 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    node(panel,"","p","拖曳整列或按箭頭，調整三段的顯示順序。");
    const list=node(panel,"mini-list"),footer=node(panel,"mini-footer"),rows=new Map();
    let order=seq(),active=id,held=null;
+   dialog.interrupt=()=>{
+     if(!held)return;
+     const {pid}=held,row=rows.get(active);held=null;
+     if(row.hasPointerCapture(pid))row.releasePointerCapture(pid);
+     render();return true;
+   };
+   window.addEventListener("blur",dialog.interrupt);
    const motion=new Map();
    function stopMotion(){
      for(const a of motion.values())a.cancel();
@@ -9922,7 +9975,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        if(pitch<=0)return;
        rows.get(active).classList.remove("picked");active=n;row.classList.add("picked");
        row.setPointerCapture(e.pointerId);
-       held={pid:e.pointerId,y:e.clientY,pitch,carry,from:order.indexOf(n),to:-1};
+       held={pid:e.pointerId,y:e.clientY,pitch,carry,from:order.indexOf(n),to:-1,bounds:rect(list)};
      };
      const destination=dy=>clamp(held.from+Math.sign(dy)*Math.floor(Math.abs(dy)/held.pitch+.5),0,2);
      row.onpointermove=e=>{
@@ -9930,7 +9983,8 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        stop(e);
        const dy=e.clientY-held.y,{from,pitch}=held;
        if(held.to<0&&Math.abs(dy)<3)return;
-       const offset=dy+held.carry,to=destination(offset);
+       const r=held.bounds,inside=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+       const offset=inside?dy+held.carry:0,to=inside?destination(offset):from;
        if(held.to!==to){
          held.to=to;
          const proposed=insert(order,n,to);
@@ -9958,7 +10012,9 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    node(footer,"cancel","button","取消").onclick=cancel;
    node(footer,"done","button","完成").onclick=e=>{if(!held){leave();apply(order,handle,e.detail===0)}};
    dialog.oncancel=e=>{e.preventDefault();cancel()};
-   dialog.onclick=e=>{if(e.target===dialog)cancel()};
+   let backdrop=false;
+   dialog.addEventListener("pointerdown",e=>{backdrop=e.target===dialog},true);
+   dialog.onclick=e=>{if(backdrop&&e.target===dialog)cancel(e);backdrop=false};
    rows.get(id).querySelector(".mini-grip").autofocus=true;
    dialog.show();
    document.addEventListener("focusin",containFocus,true);
@@ -10022,7 +10078,7 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   if(active&&active.btn.hasPointerCapture(active.id))active.btn.releasePointerCapture(active.id);
 
   if(menu){
-   scope.closest(".modal-body")?.removeEventListener("scroll",cleanup);
+   scope.closest(".modal-body")?.removeEventListener("scroll",menu.onPaneMove);
    window.removeEventListener("resize",positionNoteMenu);
    window.visualViewport?.removeEventListener("resize",positionNoteMenu);
    window.visualViewport?.removeEventListener("scroll",positionNoteMenu);
@@ -10075,7 +10131,9 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   }
   document.body.appendChild(menu);btn.setAttribute("aria-expanded","true");
   menuAnchor=btn;positionNoteMenu();
-  scope.closest(".modal-body")?.addEventListener("scroll",cleanup,{passive:true});
+  const host=scope.closest(".modal-body"),y=host?.scrollTop,x=host?.scrollLeft;
+  menu.onPaneMove=()=>{if(host.scrollTop!==y||host.scrollLeft!==x)cleanup()};
+  host?.addEventListener("scroll",menu.onPaneMove,{passive:true});
   window.OptionScrollHints.watch(menu);
   window.addEventListener("resize",positionNoteMenu);
   window.visualViewport?.addEventListener("resize",positionNoteMenu);
@@ -10091,7 +10149,10 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   menu.style.setProperty("--note-menu-width",Math.max(1,w-16)+"px");
   menu.style.setProperty("--note-menu-height",Math.max(1,h-16)+"px");
   menu.style.left=Math.max(left+8,Math.min(r.left,left+w-menu.offsetWidth-8))+"px";
-  menu.style.top=Math.max(top+8,Math.min(r.bottom+4,top+h-menu.offsetHeight-8))+"px";
+  const below=top+h-8-r.bottom-4,above=r.top-4-top-8;
+  const up=menu.offsetHeight>below && above>below;
+  menu.style.setProperty("--note-menu-height",Math.max(1,up?above:below)+"px");
+  menu.style.top=(up?r.top-4-menu.offsetHeight:r.bottom+4)+"px";
  }
  for(const seg of segments){
   const sg=+seg.dataset.needFontSeg,head=seg.querySelector(".nseg-head,.dtl-need-head");
