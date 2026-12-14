@@ -1573,6 +1573,7 @@ try{
   #detailBg > .modal{border-radius:20px;}
   #detailBg .modal-head .x{align-self:flex-start;position:relative;z-index:1;}
   .dtl-title-text{min-width:0;overflow-wrap:anywhere;}
+  #detailTitle .dtl-cat{flex:none;max-width:40%;overflow-wrap:anywhere;margin:0;padding:2px 8px;font-family:"Noto Sans TC",-apple-system,sans-serif;font-size:.8rem;font-weight:800;line-height:1.25;color:var(--accent-deep);background:var(--accent-tint);border:1px solid var(--accent-tint-bd);border-radius:7px;}
   .dtl-view-label{color:var(--ink-soft);font:inherit;font-weight:400;white-space:nowrap;}
   .dtl-copy{cursor:pointer;border-radius:7px;padding:2px 6px;margin:-2px -6px;transition:box-shadow .1s;}
   @media (hover:hover){ .dtl-copy:hover{box-shadow:inset 0 0 0 100px rgba(15,122,95,.07);} }
@@ -3662,7 +3663,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15I";
+const APP_VERSION = "2026.12.15J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8731,7 +8732,9 @@ detailBg.firstElementChild.addEventListener("animationend",event=>{
 function openDetail(id){
   window.applyPropertyRefresh?.(true);
   const d = items.find(x => x.id === id); if (!d) return;
-  document.getElementById("detailTitle").innerHTML = `<span class="dtl-title-text"><span class="dtl-name">${nameSegmentsHTML(d.name) || "（未填案名）"}</span> <span class="dtl-view-label">查看</span></span>`;
+  const category = String(d.cat ?? "").trim();
+  const categoryPill = category ? `<button type="button" class="dtl-cat dtl-copy" title="複製類別" data-copy="${esc(category)}">${esc(category)}</button>` : "";
+  document.getElementById("detailTitle").innerHTML = `<span class="dtl-title-text"><span class="dtl-name">${nameSegmentsHTML(d.name) || "（未填案名）"}</span> <span class="dtl-view-label">查看</span></span>${categoryPill}`;
   // 區段/格內小圖示
   const IC_INFO  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.6" fill="currentColor"/></svg>';
   const IC_LINK  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15 15 9"/><path d="M11 6.5 13 4.5a3.5 3.5 0 0 1 5 5l-2 2"/><path d="M13 17.5 11 19.5a3.5 3.5 0 0 1-5-5l2-2"/></svg>';
@@ -8755,7 +8758,7 @@ function openDetail(id){
     <div class="dtl-card3">${cell("售價", _price, "dtl-price")}${cell("格局", d.layout)}${cell("樓層", d.floor)}${cell("地址", d.addr, "dtl-addr")}</div>
     <div class="dtl-sec" id="dtlDueFields" hidden>
       <div class="dtl-h">${IC_FOLDER}<span class="dtl-due-heading">建檔資訊</span></div>
-      <div class="dtl-card">${cell("類別", d.cat)}${cell("到期", dueValue(d))}</div>
+      <div class="dtl-card">${cell("到期", dueValue(d), "dtl-wide")}</div>
     </div>
   </div>`;
   const detailSlots=linkSlotIds();
@@ -8891,6 +8894,10 @@ let _dtlDownOnBg = false;
 detailBg.addEventListener("pointerdown", e => { _dtlDownOnBg = (e.target === detailBg); });
 detailBg.addEventListener("click", e => { if (e.target === detailBg && _dtlDownOnBg) closeDetail(); _dtlDownOnBg = false; });
 // 明細頁內點欄位值 → 複製
+document.getElementById("detailTitle").addEventListener("click", e => {
+  const category = e.target.closest(".dtl-cat");
+  if (category) copyFieldText(category);
+});
 document.getElementById("detailBody").addEventListener("click", e => {
   const toggle = e.target.closest(".dtl-due-toggle");
   if (toggle){
