@@ -3714,7 +3714,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15N";
+const APP_VERSION = "2026.12.15O";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6445,7 +6445,7 @@ tableWrap.addEventListener("keydown", e => {
   if (!trig || (e.key !== "Enter" && e.key !== " ")) return;
   if (catmenu.classList.contains("show")) return;
   e.preventDefault();
-  openCatMenu(trig,true);
+  if(!e.repeat) openCatMenu(trig,true);
 }, true);
 tableWrap.addEventListener("keydown",e=>{
   const chip=e.target.closest(".tchip[tabindex]");
@@ -6785,6 +6785,14 @@ function closeCatMenuAndFocus(){
 }
 function onCatMenuKey(e){
   if (!catmenu.classList.contains("show") || (!catmenu.contains(e.target) && e.target !== catTrigger)) return;
+  // Enter on an already chosen row confirms the draft instead of clicking it again.
+  if(e.key==="Enter" && e.target.matches(".catmenu-opt")){
+    if(e.repeat||e.isComposing||e.keyCode===229||e.target.getAttribute("aria-pressed")==="true"){
+      e.preventDefault();e.stopPropagation();
+      if(!e.repeat&&!e.isComposing&&e.keyCode!==229)catmenu.querySelector("[data-add-category]").click();
+      return;
+    }
+  }
   if(e.isComposing||e.keyCode===229)return;
   if (e.key === "Escape"){
     e.preventDefault(); e.stopPropagation(); closeCatMenuAndFocus();
@@ -7135,11 +7143,18 @@ function openCatMenu(trigger,keyboard=false){
     }).join("")
     +'<div class="category-custom"><button type="button" data-close-category>關閉</button><button type="button" data-add-category>儲存</button></div>';
   const input=catmenu.querySelector("[data-new-category]");
-  const pick=categorySearch({entry:input.parentElement,list:catmenu,hint:catmenu.querySelector(".category-hint"),save:catmenu.querySelector("[data-add-category]"),initial:it.cat||""});
+  const initial=it.cat||"",save=catmenu.querySelector("[data-add-category]");
+  const pick=categorySearch({entry:input.parentElement,list:catmenu,hint:catmenu.querySelector(".category-hint"),save,initial});
   catmenu.onclick=event=>{
     const button=event.target.closest(".catmenu-opt");
-    if(!button)return;
-    pick(button.dataset.key);
+    if(!button||!catTrigger||button.closest("[hidden]"))return;
+    const key=button.dataset.key;
+    pick(key);
+    // Only an explicit choice in an originally empty cell can commit immediately.
+    if(!initial && key && !save.disabled){
+      applyCatChoice(key);
+      return;
+    }
     if(matchMedia("(pointer:fine)").matches){input.focus({preventScroll:true});input.select();}
   };
   catmenu.scrollTop=0;
