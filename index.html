@@ -2283,6 +2283,43 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 }
 .compact-notes>[data-need-font-seg]{position:relative}
 .compact-notes .note-moving{opacity:0}
+/* Only the two stationary notes are framed while another note is moving. */
+.note-order-grab > .note-shift{
+  --note-frame:#a6b6b6;
+  --note-fill:#f9fbfb;
+}
+[data-theme="dark"] .note-order-grab > .note-shift{
+  --note-frame:#73868d;
+  --note-fill:var(--surface-1);
+}
+.compact-notes.note-order-grab > .note-shift{
+  border-radius:14px;
+  box-shadow:inset 0 0 0 1px var(--note-frame);
+  background:var(--card);
+}
+.note-order-grab > .note-shift > :is(.needexp-ed,.fneed-ed){
+  border-color:color-mix(in srgb,var(--line) 28%,transparent)!important;
+  background:var(--note-fill);
+}
+/* Desktop columns have no inner gutter. Paint into the 10px gap without resizing either column. */
+.nseg-grid.note-order-grab:not(.compact-notes) > .note-shift{
+  position:relative;isolation:isolate;
+}
+.nseg-grid.note-order-grab:not(.compact-notes) > .note-shift::before{
+  content:"";position:absolute;inset:-6px -3px -3px;z-index:-1;pointer-events:none;
+  background:var(--card);border:1px solid var(--note-frame);border-radius:14px;
+}
+#tableWrap tr.needexp .nseg-grid.note-order-grab:not(.compact-notes) > .note-shift > .nseg-head{
+  background:var(--card);border-radius:14px 14px 0 0;
+}
+#tableWrap tr.needexp .nseg-grid.note-order-grab:not(.compact-notes) > .note-shift > .nseg-head::before{
+  border:1px solid var(--note-frame);border-bottom:none;border-radius:14px 14px 0 0;
+  box-shadow:0 0 0 12px var(--accent-tint);clip-path:inset(0 -1px);
+}
+#tableWrap tr.needexp.editing .nseg-grid.note-order-grab:not(.compact-notes) > .note-shift > .nseg-head::before {
+  box-shadow:0 0 0 12px var(--surface-3);
+}
+
 .compact-notes .note-shift{transition:transform .16s ease-out}
 @media(prefers-reduced-motion:reduce){.compact-notes .note-shift{transition:none}}
 :is(.compact-notes,.compact-float) :is(.fneed-head,.nseg-head,.dtl-need-head){
@@ -3624,7 +3661,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15D";
+const APP_VERSION = "2026.12.15E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
