@@ -2287,7 +2287,7 @@ body.note-order-grab .need-order-handle,.need-order-handle.grip-held{
  /* Keep the common box height and clip each preview to whole lines. */
  height:calc(var(--drag-lines-height) + 14px)!important;
  padding-bottom:max(6px,calc(var(--drag-lines-height) + 6px - var(--drag-visible-lines) * 1lh))!important;
- max-height:none!important;overflow:clip!important;overflow-clip-margin:content-box;pointer-events:none;flex:none;line-height:1.62;caret-color:transparent;
+ max-height:none!important;overflow:clip!important;overflow-clip-margin:content-box;pointer-events:none;flex:none;line-height:var(--lift-leading,1.62);caret-color:transparent;
  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--drag-visible-lines);line-clamp:var(--drag-visible-lines)
 }
 :is(.compact-notes,.compact-float) :is(.fneed-ed,.needexp-ed) div{min-height:1lh}
@@ -2303,7 +2303,7 @@ body.note-order-grab .need-order-handle,.need-order-handle.grip-held{
  :is(.compact-notes,.compact-float) .fneed-head .need-order-title{min-width:65px}
 }
 @media(max-height:655px){
- :is(.compact-notes,.compact-float) :is(.needexp-ed,.fneed-ed){line-height:1.36}
+ :is(.compact-notes,.compact-float) :is(.needexp-ed,.fneed-ed){line-height:var(--lift-leading,1.36)}
 }
 
 </style>
@@ -3587,7 +3587,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.14Z";
+const APP_VERSION = "2026.12.15A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9547,7 +9547,7 @@ function commitNeedOrder(id,order){
  onLocalChange("data");return true;
 }
 // Keep the live editors and the surrounding scroll height in place throughout a drag.
-function compactNoteDrag(scope,handle,initialY,cancel){
+function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false){
  const pane=scope.closest(".tbody-wrap,.modal-body"),rect=e=>e.getBoundingClientRect();
  const source=handle.closest("[data-need-font-seg]"),nodes=[...scope.children].filter(e=>e.dataset.needFontSeg);
  const head=handle.closest(".nseg-head,.dtl-need-head"),start=rect(scope),hr=rect(handle);
@@ -9568,6 +9568,8 @@ function compactNoteDrag(scope,handle,initialY,cancel){
  nodes.forEach((node,i)=>node.style.setProperty("--drag-visible-lines",counts[i]));
  copy.style.setProperty("--drag-visible-lines",counts[held]);
  copy.style.setProperty("--drag-lines-height",linesHeight);
+ // Keep preview metrics stable if closing the keyboard crosses the short-screen breakpoint.
+ if(keyboardClosing)for(const node of [scope,copy])node.style.setProperty("--lift-leading",leading);
  for(const child of source.children)copy.append(child.cloneNode(true));
  for(const el of copy.querySelectorAll("[id],[contenteditable]")){
    el.removeAttribute("id");el.removeAttribute("contenteditable");
@@ -9588,7 +9590,15 @@ function compactNoteDrag(scope,handle,initialY,cancel){
  document.body.classList.add("note-order-grab");
  const boxes=nodes.map(rect),gap=boxes[1].top-boxes[0].bottom;
  const total=boxes[2].bottom-boxes[0].top;
- const p=rect(pane),top=p.top+bar+1,bottom=p.top+pane.clientHeight;
+ const p=rect(pane),top=p.top+bar+1;
+ let bottom=p.top+pane.clientHeight;
+ const startWidth=window.innerWidth,startHeight=window.innerHeight;
+ function onResize(){
+   // Some mobile browsers expand the layout viewport when the editor loses focus.
+   if(!keyboardClosing||window.innerWidth!==startWidth||window.innerHeight<startHeight)return cancel();
+   bottom=rect(pane).top+pane.clientHeight;
+   draw();
+ }
  // Bring all three positions into view, even when starting from a pinned title.
  const desired=clamp(initialY-grabY-(boxes[held].top-boxes[0].top),top,bottom-total);
  const offset=clamp(desired-boxes[0].top,0,start.height-total);
@@ -9640,10 +9650,11 @@ function compactNoteDrag(scope,handle,initialY,cancel){
  }
  function close(){
   if(closed)return;closed=true;
-  window.removeEventListener("resize",cancel);window.removeEventListener("blur",cancel);
+  window.removeEventListener("resize",onResize);window.removeEventListener("blur",cancel);
   cancelAnimationFrame(frame);copy.remove();slot.remove();
   scope.classList.remove("compact-notes");
   scope.style.removeProperty("--drag-lines-height");
+  if(keyboardClosing)scope.style.removeProperty("--lift-leading");
   scope.style.removeProperty("--notes-height");scope.style.removeProperty("--notes-offset");
   document.body.classList.remove("note-order-grab");
   for(const n of nodes){n.classList.remove("note-moving","note-shift");n.style.removeProperty("--drag-visible-lines");n.style.removeProperty("transform")}
@@ -9655,7 +9666,7 @@ function compactNoteDrag(scope,handle,initialY,cancel){
   pane.scrollTop+=rect(source).top-target;
   pane.scrollLeft=xScroll;
  }
- window.addEventListener("blur",cancel);window.addEventListener("resize",cancel);
+ window.addEventListener("blur",cancel);window.addEventListener("resize",onResize);
  return {move,close,reveal};
 }
 
@@ -9909,6 +9920,19 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
  }
 }
 
+// Give up the native caret only after a real card drag, before cloning the preview.
+function endCardNoteInput(scope){
+ if(!scope.matches(".f-need3"))return false;
+ const field=document.activeElement;
+ const editing=scope.contains(field)&&field.matches(".fneed-t,.fneed-ed");
+ if(editing)field.blur();
+ const selection=window.getSelection();
+ if(selection?.rangeCount && scope.contains(selection.anchorNode) && scope.contains(selection.focusNode)){
+   selection.removeAllRanges();
+ }
+ return editing;
+}
+
 function initNeedOrderControls(scope,readRecord,writeOrder){
  if(!scope)return;
  const segments=Array.from(scope.children).filter(el=>el.dataset.needFontSeg);
@@ -10035,7 +10059,11 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
    if(!drag||drag.id!==e.pointerId)return;
    if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
    drag.moved=true;e.preventDefault();
-   if(!drag.compact)drag.compact=compactNoteDrag(scope,btn,drag.y,()=>{suppressClick=true;cleanup()});
+   if(!drag.compact){
+    const ended=endCardNoteInput(scope);
+    if(!drag||!scope.isConnected)return;
+    drag.compact=compactNoteDrag(scope,btn,drag.y,()=>{suppressClick=true;cleanup()},ended&&e.pointerType==="touch");
+   }
    drag.compact.move(e);
   };
   btn.onpointerup=e=>{
