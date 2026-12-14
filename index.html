@@ -2283,6 +2283,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 }
 .compact-notes>[data-need-font-seg]{position:relative}
 .compact-notes .note-moving{opacity:0}
+:is(.compact-notes,.compact-float) .note-clip-link{visibility:hidden}
 /* Only the two stationary notes are framed while another note is moving. */
 .note-order-grab > .note-shift{
   --note-frame:#a6b6b6;
@@ -3661,7 +3662,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15E";
+const APP_VERSION = "2026.12.15F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9663,6 +9664,24 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  scope.classList.add("compact-notes");
  scope.classList.add("note-order-grab");
  const boxes=nodes.map(rect),gap=boxes[1].top-boxes[0].bottom;
+ // Inline link borders can rise above the first clipped line. Measure only on lift,
+ // after the preview layout is known, leaving visible links and line breaks intact.
+ const clippedLinks=[];
+ for(const node of [...nodes,copy]){
+   if(node===source)continue;
+   const body=node.querySelector(".needexp-ed,.fneed-ed");
+   const links=body.querySelectorAll(".need-link,.need-link-chip");
+   if(!links.length)continue;
+   const box=rect(body),style=getComputedStyle(body);
+   const inset=parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth);
+   const limit=box.bottom-inset*box.height/body.offsetHeight;
+   for(const link of links){
+     const r=rect(link);
+     if(r.top>limit+1)break;
+     if(r.height && r.top+r.height/2>limit)clippedLinks.push(link);
+   }
+ }
+ for(const link of clippedLinks)link.classList.add("note-clip-link");
  const total=boxes[2].bottom-boxes[0].top;
  const p=rect(pane),top=p.top+bar+1;
  let bottom=p.top+pane.clientHeight;
@@ -9727,6 +9746,7 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
   window.removeEventListener("resize",onResize);window.removeEventListener("blur",cancel);
   cancelAnimationFrame(frame);copy.remove();slot.remove();
   scope.classList.remove("compact-notes");
+  for(const link of clippedLinks)link.classList.remove("note-clip-link");
   scope.style.removeProperty("--drag-lines-height");
   if(keyboardClosing)scope.style.removeProperty("--lift-leading");
   scope.style.removeProperty("--notes-height");scope.style.removeProperty("--notes-offset");
