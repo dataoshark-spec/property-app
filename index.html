@@ -1858,6 +1858,54 @@ try{
   #categorySheet .category-custom input{grid-column:1/-1;font-size:16px;}
   #categorySheet [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
   html:has(#categorySheet[open]){overflow:hidden;}
+/* Only the table category pickers share this search row. */
+  #catmenu [hidden],#bulkFillPicker.bulk-category [hidden]{display:none!important;}
+  #catmenu,#categorySheet #catmenu{padding-block:0;scroll-padding-block:118px 64px;}
+  #catmenu .fo-head{top:0;flex-wrap:wrap;padding:8px 3px 9px;border-bottom:1px solid var(--line);margin-bottom:6px;}
+  #catmenu .category-case-title{flex-basis:calc(100% - 60px);}
+  #catmenu .category-custom,#categorySheet #catmenu .category-custom{margin:6px 0 0;padding-bottom:8px;}
+  #catmenu [data-add-category]:disabled{opacity:.5;cursor:default;}
+  #catmenu .fo-clear[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent-deep);}
+  #catmenu .category-query{flex:0 0 100%;}
+  :is(#catmenu,#bulkFillPicker) .category-query{display:block;position:relative;min-width:0;}
+  #catmenu .category-query input,#bulkFillPicker .category-query input{
+    display:block;box-sizing:border-box;width:100%;height:40px;padding:0 42px 0 10px;
+    border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:400;font-size:15px;}
+  :is(#catmenu,#bulkFillPicker) .category-query input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}
+  :is(#catmenu,#bulkFillPicker) .fo-name-clear{display:grid;place-items:center;position:absolute;inset:1px 1px 1px auto;width:40px;
+    padding:0;border:0;border-radius:8px;color:var(--ink-soft);background:transparent;cursor:pointer;}
+  :is(#catmenu,#bulkFillPicker) .fo-name-clear svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;}
+  :is(#catmenu,#bulkFillPicker) .category-hint{margin:0;padding:6px 3px;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere;}
+  :is(#catmenu,#bulkFillPicker) [data-use-new]{display:block;width:100%;min-height:40px;padding:6px 9px;border:1px solid var(--line);
+    border-radius:8px;cursor:pointer;background:var(--surface-2);font:inherit;font-weight:600;color:var(--accent-deep);overflow-wrap:anywhere;}
+  #bulkFillPicker.bulk-category .category-hint{max-height:20dvh;overflow:auto;padding:0 1px;flex:none;}
+  :is(#catmenu,#bulkFillPicker) mark{background:#fff0b8;color:#302600;}
+  [data-theme=dark] :is(#catmenu,#bulkFillPicker) mark{background:#856517;color:inherit;}
+  @media(pointer:coarse){
+    #catmenu .category-query input,#bulkFillPicker .category-query input{height:44px;font-size:16px;}
+  }
+  #categorySheet,#bulkFillPicker.bulk-category{
+    transform:translate(-50%,min(-50%,max(var(--category-top,0px),calc(8px - var(--category-height,100dvh) * .5))));}
+  #bulkFillPicker.bulk-category{width:min(326px,calc(var(--fill-width,100vw) - 24px));font-size:14px;--category-height:var(--fill-height,100dvh);}
+  #bulkFillPicker.bulk-category header{border:0;padding:0;font-size:17px;}
+  #bulkFillPicker.bulk-category .fo-title-detail{color:var(--ink-soft);font-weight:400;font-size:inherit;}
+  #bulkFillPicker.bulk-category [data-scope]{font-size:13px;}
+  #bulkFillPicker.bulk-category .category-query{flex:none;}
+  #bulkFillPicker.bulk-category .bulk-list-frame{max-height:332px;padding-top:9px;border-top:1px solid var(--line);min-height:54px;}
+  #bulkFillPicker.bulk-category .bulk-values{scroll-padding-block:20px;}
+  #bulkFillPicker.bulk-category .bulk-scroll-up{top:9px;}
+  #bulkFillPicker.bulk-category .bulk-value{min-height:46px;padding:4px 10px;column-gap:9px;border-radius:8px;line-height:1.45;}
+  #bulkFillPicker.bulk-category .bulk-value:has(:checked){background:var(--surface-2);}
+  #bulkFillPicker.bulk-category .bulk-value:has(:focus-visible){outline:1px solid var(--accent-deep);outline-offset:-1px;}
+  #bulkFillPicker.bulk-category footer{border-top:1px solid var(--line);padding-top:9px;}
+  #bulkFillPicker.bulk-category footer button{min-height:42px;}
+  @media(hover:hover){#bulkFillPicker.bulk-category .bulk-value:hover{background:var(--surface-2);}}
+  @media(max-height:420px){
+    #bulkFillPicker.bulk-category{max-height:calc(var(--fill-height,100dvh) - 12px);}
+    #bulkFillPicker.bulk-category form{padding-block:5px;gap:4px;}
+    #bulkFillPicker.bulk-category footer{padding-top:4px;}
+  }
+
   .catmenu.show{display:block;}
   .catmenu-opt{display:flex;align-items:center;gap:9px;width:100%;font-family:inherit;font-size:.9rem;font-weight:600;
     color:var(--ink);background:none;border:none;border-radius:7px;padding:9px 10px;cursor:pointer;text-align:left;transition:background .12s;}
@@ -3666,7 +3714,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15L";
+const APP_VERSION = "2026.12.15M";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6737,16 +6785,18 @@ function closeCatMenuAndFocus(){
 }
 function onCatMenuKey(e){
   if (!catmenu.classList.contains("show") || (!catmenu.contains(e.target) && e.target !== catTrigger)) return;
+  if(e.isComposing||e.keyCode===229)return;
   if (e.key === "Escape"){
     e.preventDefault(); e.stopPropagation(); closeCatMenuAndFocus();
-  }else if (["ArrowDown","ArrowUp"].includes(e.key) && e.target.matches("#catmenu,.fo-clear,.fo-option,.fo-close,.tcat-trigger")){
+  }else if (["ArrowDown","ArrowUp"].includes(e.key) && e.target.matches("#catmenu,.fo-clear,.fo-option,.fo-close,.tcat-trigger,[data-new-category]")){
     e.preventDefault(); e.stopPropagation();
-    const options = [...catmenu.querySelectorAll(".fo-clear,.fo-option")];
+    const options = [...catmenu.querySelectorAll(".fo-clear,.fo-option")].filter(b=>!b.closest("[hidden]"));
+    if(!options.length)return;
     const index = options.indexOf(e.target);
     options[index < 0 ? (e.key==="ArrowDown" ? 0 : options.length-1) :
       (index + (e.key==="ArrowDown" ? 1 : options.length-1)) % options.length].focus();
   }else if(e.key==="Tab"){
-    const controls=[...catmenu.querySelectorAll("button,input")];
+    const controls=[...catmenu.querySelectorAll("button:enabled,input")].filter(b=>!b.closest("[hidden]"));
     if(e.target===catmenu || e.target===(e.shiftKey?controls[0]:controls.at(-1))){
       e.preventDefault();e.stopImmediatePropagation();
       controls[e.shiftKey?controls.length-1:0].focus();
@@ -6892,6 +6942,10 @@ function installCategoryAdd(menu,form){
     }
     if(!e.target.closest("[data-add-category]"))return;
     const input=menu.querySelector("[data-new-category]");
+    if(!form){
+      const draft=menu.querySelector('.catmenu-opt[aria-pressed="true"]');
+      if(draft)return applyCatChoice(draft.dataset.key);
+    }
     const name=input.value.trim();
     if(!name){input.focus();return;}
     const existing=cats.find(c=>c.key===name);
@@ -6936,7 +6990,7 @@ function fitCategoryMenu(menu,anchor,gap,clip){
   const custom=menu.querySelector(".category-custom");
   const fitting=up?above:below;
   const header=menu.querySelector(".fo-head");
-  const height=Math.min(bottom-top,Math.max(fitting,(custom?.offsetHeight??0)+(header?.offsetHeight??0)+44));
+  const height=Math.min(bottom-top,Math.max(fitting,(custom?.offsetHeight??0)+(header?.offsetHeight??0)+(menu===catmenu?72:44)));
   menu.style.maxHeight=Math.max(0,height)+"px";
   return up;
 }
@@ -6958,15 +7012,118 @@ function positionTableCategoryMenu(){
   const top=viewport?.offsetTop??0,bottom=top+(viewport?.height??innerHeight);
   catmenu.style.top=Math.max(top+8,Math.min(up?rect.top-5-catmenu.offsetHeight:rect.bottom+5,bottom-catmenu.offsetHeight-8))+"px";
 }
+const categoryClearControl='<button type="button" class="fo-name-clear" data-clear-category-input aria-label="清空輸入" title="清空輸入" hidden><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m2 2 12 12m0-12L2 14"/></svg></button>';
+// Keep the draft separate from the search term. Opening or picking a value
+// displays its name without hiding the other categories.
+function categorySearch({entry,list,hint,save,count=0,initial=""}){
+  const input=entry.querySelector("input"),clear=entry.querySelector("button");
+  const bulk=count>0;
+  const fold=s=>s.normalize("NFKC").toLowerCase();
+  const rows=Array.from(list.querySelectorAll(bulk?".bulk-value,.bulk-clear":".fo-line,.fo-clear"),row=>{
+    const control=bulk?row.querySelector("input"):row.querySelector(".fo-option")||row;
+    const name=bulk?control.value:control.dataset.key;
+    const label=(bulk?row:control).querySelector("span");
+    return {row,control,name,label,key:fold(name)};
+  });
+  const useNew=document.createElement("button");
+  useNew.type="button";useNew.dataset.useNew="";
+  let composing=false;
+  function update(searching,selected,confirmed=false){
+    const query=searching?input.value.trim():"",key=fold(query);
+    let matches=0,exact=null,similar=null,duplicates=false;
+    for(const item of rows){
+      const {row,label,name}=item;
+      const at=item.key.indexOf(key);
+      if(row.hidden!==(at<0))row.hidden=at<0;
+      if(!name)continue;
+      if(row.hidden){
+        if(label.childElementCount)label.textContent=name;
+        continue;
+      }
+      matches++;
+      if(name===query)exact=name;
+      if(item.key===key){
+        if(similar!==null)duplicates=true;
+        similar=name;
+      }
+      if(!key||fold(name.slice(at,at+query.length))!==key){
+        if(label.childElementCount)label.textContent=name;
+        continue;
+      }
+      const mark=document.createElement("mark");
+      mark.textContent=name.slice(at,at+query.length);
+      label.replaceChildren(name.slice(0,at),mark,name.slice(at+query.length));
+    }
+    if(!exact&&!duplicates)exact=similar;
+    let message="",offer=false;
+    if(searching){
+      selected=exact;
+      if(query.length>80){selected=null;message="類別名稱最多 80 字";}
+      else if(query&&!exact&&cats.length>=200&&(!bulk||!items.some(item=>item.cat===query))){
+        message="類別數量已達 200 個，請選擇既有類別。";
+      }else if(query&&!exact){
+        // A fragment can also be a valid short new name. Never infer that
+        // choice from typing or pressing Enter while browsing matches.
+        if(matches&&!confirmed)offer=true;
+        else{
+          selected=query;
+          message=bulk?"儲存後會將 "+count+" 筆物件的類別改為「"+query+"」。":
+            (matches?"":"找不到符合的類別。")+"按「儲存」即可新增「"+query+"」。";
+        }
+      }
+    }else if(bulk&&selected==="")message="儲存後會清空 "+count+" 筆物件的類別。";
+    for(const {control,name} of rows){
+      if(bulk)control.checked=name===selected;
+      else if(control.getAttribute("aria-pressed")!==String(name===selected))control.setAttribute("aria-pressed",String(name===selected));
+    }
+    clear.hidden=!input.value;
+    hint.hidden=composing||(!message&&!offer);
+    if(offer){
+      useNew.textContent="選用新值「"+query+"」";
+      hint.replaceChildren(useNew);
+    }else hint.textContent=message;
+    if(bulk)list.parentElement.hidden=!!query&&!matches;
+    save.disabled=composing||selected===null;
+    if(searching||!bulk)list.scrollTop=0;
+  }
+  function pick(value){
+    input.value=value??"";
+    update(false,value);
+  }
+  useNew.onclick=()=>{
+    if(composing)return;
+    update(true,null,true);
+    save.focus({preventScroll:true});
+  };
+  clear.onpointerdown=e=>e.preventDefault();
+  clear.onclick=()=>{
+    input.value="";input.dispatchEvent(new Event("input",{bubbles:true}));
+    input.focus({preventScroll:true});
+  };
+  entry.oninput=()=>update(true);
+  entry.addEventListener("compositionstart",()=>{composing=true;save.disabled=true;});
+  entry.addEventListener("compositionend",()=>{composing=false;update(true);});
+  entry.onkeydown=e=>{
+    if(e.key==="Enter"&&(composing||e.isComposing||e.keyCode===229||e.repeat)){
+      e.preventDefault();e.stopPropagation();
+    }
+  };
+  pick(initial);
+  if(initial==="")save.disabled=true;
+  return pick;
+}
+
 function categoryCaseHeader(id,name){
   const caseName=esc(String(name||"").trim()||"未填案名");
-  return '<div class="fo-head"><span id="'+id+'" class="category-case-title">類別 <span class="category-case-name">'+caseName+'</span></span><button type="button" class="fo-close" aria-label="關閉類別選單">×</button></div>';
+  return '<div class="fo-head"><span id="'+id+'" class="category-case-title">類別 <span class="category-case-name">'+caseName+'</span></span><button type="button" class="fo-close" aria-label="關閉類別選單">×</button>'
+    +'<span class="category-query"><input class="fo-input" data-new-category placeholder="輸入或搜尋類別" aria-label="輸入或搜尋類別" autocomplete="off" maxlength="80">'+categoryClearControl+'</span></div>';
 }
 function openCatMenu(trigger,keyboard=false){
   closeOtherOverlays("cat");
   const it = tFindItem(trigger); if (!it) return;
   catTrigger = trigger;
   catmenu.innerHTML = categoryCaseHeader("tableCategoryTitle",it.name)
+    +'<div class="category-hint" role="status" hidden></div>'
     +'<button type="button" class="fo-clear catmenu-opt" data-key="" aria-label="清空這筆的類別" aria-pressed="'+String(!it.cat)+'">—</button>'
     +cats.map(cat => {
       const key=esc(cat.key),color=safeColor(cat.color);
@@ -6975,13 +7132,23 @@ function openCatMenu(trigger,keyboard=false){
         +'<button type="button" class="fo-color" data-table-category-color="'+key+'" data-color="'+color+'" aria-label="調整類別「'+key+'」顏色"><span aria-hidden="true" class="fo-dot'+categorySwatchClass(cat)+'" style="--dot:'+color+'"></span></button>'
         +categoryRenameButton(cat.key)
         +categoryDeleteButton(cat.key)+'</div>';
-    }).join("")+categoryFooter;
+    }).join("")
+    +'<div class="category-custom"><button type="button" data-close-category>關閉</button><button type="button" data-add-category>儲存</button></div>';
+  const input=catmenu.querySelector("[data-new-category]");
+  const pick=categorySearch({entry:input.parentElement,list:catmenu,hint:catmenu.querySelector(".category-hint"),save:catmenu.querySelector("[data-add-category]"),initial:it.cat||""});
+  catmenu.onclick=event=>{
+    const button=event.target.closest(".catmenu-opt");
+    if(!button)return;
+    pick(button.dataset.key);
+    if(matchMedia("(pointer:fine)").matches){input.focus({preventScroll:true});input.select();}
+  };
   catmenu.scrollTop=0;
   catmenu.classList.add("show");
   if (window.refreshLed) window.refreshLed();
   positionTableCategoryMenu();
-  const initialFocus=keyboard?catmenu.querySelector(".fo-close"):catmenu;
-  initialFocus.focus({preventScroll:true});
+  if(categorySheet.contains(catmenu))categorySheet.style.setProperty("--category-top",(-categorySheet.getBoundingClientRect().height/2)+"px");
+  if(matchMedia("(pointer:fine)").matches){input.focus({preventScroll:true});input.select();}
+  else (keyboard?catmenu.querySelector(".fo-close"):catmenu).focus({preventScroll:true});
   document.addEventListener("click",catMenuOutside,true);
 }
 function catMenuOutside(e){
@@ -6993,8 +7160,7 @@ catmenu.addEventListener("click", e=>{
   if (!catTrigger) return;
   const button = e.target.closest("button");
   if(!button)return;
-  if(button.matches(".catmenu-opt"))applyCatChoice(button.dataset.key);
-  else if(button.matches(".fo-close"))closeCatMenuAndFocus();
+  if(button.matches(".fo-close"))closeCatMenuAndFocus();
   else if(button.matches("[data-delete-category]")){
     const trigger=catTrigger;
     if(closeCatMenuAndFocus())openCategoryDelete(button.dataset.deleteCategory,trigger);
@@ -8438,12 +8604,14 @@ function releaseCategorySheet(menu){
   if(!categorySheet.contains(menu))return;
   categorySheet.close();
   categorySheet.removeAttribute("aria-labelledby");
+  categorySheet.style.removeProperty("--category-top");
   categoryMenuOrigin.replaceWith(menu);
   categoryMenuOrigin=null;
 }
 function positionCategorySheet(menu){
   if(!matchMedia("(max-width:819px)").matches){releaseCategorySheet(menu);return false;}
   const v=window.visualViewport,w=v?.width??innerWidth,h=v?.height??innerHeight;
+  categorySheet.style.setProperty("--category-height",h+"px");
   Object.assign(categorySheet.style,{left:((v?.offsetLeft??0)+w/2)+"px",top:((v?.offsetTop??0)+h/2)+"px",width:Math.min(380,w-24)+"px",maxHeight:(h-16)+"px"});
   if(!categorySheet.contains(menu)){
     categoryMenuOrigin=document.createComment("類別選單原位");
@@ -16621,6 +16789,7 @@ picker.innerHTML='<form><header><strong id="bulkFillTitle"></strong><button type
 document.body.append(picker);
 const form=picker.querySelector('form'),input=form.querySelector('.fo-input'),memo=form.querySelector('textarea');
 const choices=form.querySelector('.bulk-values'),apply=form.querySelector('[type=submit]'),error=form.querySelector('[role=alert]');
+const listFrame=choices.parentElement;
 const layoutFields=()=>tableFields().flatMap(f=>f==='links'?linkSlotIds().map(slot=>'link:'+slot):[f]);
 const rows=()=>[...table.querySelectorAll('.tbody-wrap tr[data-id]')];
 const token=(id,f)=>JSON.stringify([id,f]);
@@ -17115,7 +17284,9 @@ function fillOption(value,label,color){
  line.className=value?'bulk-value':'bulk-clear';
  radio.type='radio';radio.name='bulk-value';radio.value=value;
  if(!value)radio.setAttribute('aria-label','留白');
- line.append(radio,document.createTextNode(label));
+ if(fill.field==='cat'&&value){
+  const text=document.createElement('span');text.textContent=label;line.append(radio,text);
+ }else line.append(radio,document.createTextNode(label));
  if(value && fill.field==='cat'){
   const dot=document.createElement('span');dot.className='bulk-swatch';dot.setAttribute('aria-hidden','true');
   if(!color)dot.classList.add('no-swatch-color');
@@ -17152,16 +17323,36 @@ actions.querySelector('[data-fill]').onclick=()=>{
   });
   return;
  }
- form.querySelector('#bulkFillTitle').textContent=label+'（批次填入）';
- form.querySelector('[data-scope]').textContent='多選模式 已選'+fill.keys.length+'格';
+ const isCat=field==='cat',heading=form.querySelector('#bulkFillTitle');
+ if(picker.classList.contains('bulk-category')){
+  listFrame.after(input);
+  form.querySelector('.category-query').remove();form.querySelector('.category-hint').remove();
+ }
+ picker.classList.toggle('bulk-category',isCat);
+ listFrame.hidden=false;
+ const scope=form.querySelector('[data-scope]');
+ if(isCat){
+  const detail=document.createElement('span');detail.className='fo-title-detail';detail.textContent='批次填入';
+  heading.replaceChildren(label+' ',detail);
+  const entry=document.createElement('div'),hint=document.createElement('div');
+  entry.className='category-query';entry.innerHTML=categoryClearControl;
+  hint.className='category-hint';hint.setAttribute('role','status');hint.hidden=true;
+  listFrame.before(entry,hint);entry.prepend(input);scope.id='bulkFillScope';input.setAttribute('aria-describedby',scope.id);
+  scope.textContent='多選模式 已選 '+fill.keys.length+' 格';
+ }else{
+  heading.textContent=label+'（批次填入）';
+  input.removeAttribute('aria-describedby');
+  scope.textContent='多選模式 已選'+fill.keys.length+'格';
+ }
+ apply.textContent=isCat?'儲存':'套用';
  choices.replaceChildren();error.textContent='';
  const hasOptions=field==='cat'||!!slot;
  input.hidden=field==='note';memo.hidden=!input.hidden;
  const editor=input.hidden?memo:input;
  editor.value='';input.removeAttribute('maxlength');
  input.inputMode=field==='price'?'decimal':field==='tel'?'tel':'text';
- input.placeholder=field==='cat'?'自訂…':slot?PROPERTY_LINK_PROMPT:'填入內容';
- input.setAttribute('aria-label',field==='cat'?'自訂類別':label);
+ input.placeholder=isCat?'輸入或搜尋類別':slot?PROPERTY_LINK_PROMPT:'填入內容';
+ input.setAttribute('aria-label',isCat?input.placeholder:label);
  fillOption('','—');
  if(hasOptions){
   if(field==='cat'){
@@ -17170,17 +17361,28 @@ actions.querySelector('[data-fill]').onclick=()=>{
    for(const value of values)if(value&&!cats.some(c=>c.key===value))fillOption(value,value);
   }else if(slot)fillOption('無連結','無連結');
  }
- const matched=[...choices.querySelectorAll('input')].find(r=>r.value===same);
- if(matched)matched.checked=true;
- else if(same!==null)editor.value=same;
- apply.disabled=same===null;
+ if(isCat){
+  fill.pick=categorySearch({entry:input.parentElement,list:choices,hint:form.querySelector('.category-hint'),save:apply,count:fill.keys.length,initial:null});
+ }else{
+  const matched=[...choices.querySelectorAll('input')].find(r=>r.value===same);
+  if(matched)matched.checked=true;
+  else if(same!==null)editor.value=same;
+  apply.disabled=same===null;
+ }
  picker.showModal();placePicker();
  choices.scrollTop=0;updateFillScrollHints();
- if(!hasOptions)editor.focus({preventScroll:true});
+ if(isCat){
+  picker.style.setProperty('--category-top',(-picker.getBoundingClientRect().height/2)+'px');
+  if(matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true});
+ }else if(!hasOptions)editor.focus({preventScroll:true});
 };
-choices.onchange=()=>{input.value='';memo.value='';apply.disabled=false;error.textContent='';};
+choices.onchange=e=>{
+ if(fill?.pick){error.textContent='';fill.pick(e.target.value);updateFillScrollHints();return;}
+ input.value='';memo.value='';apply.disabled=false;error.textContent='';
+};
 form.oninput=e=>{
  if(e.target!==input&&e.target!==memo)return;
+ if(fill?.pick){error.textContent='';updateFillScrollHints();return;}
  const selected=choices.querySelector(':checked');if(selected)selected.checked=false;
  apply.disabled=!e.target.value.trim();error.textContent='';
 };
