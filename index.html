@@ -791,7 +791,7 @@ try{
   .modal-head h2{font-family:"Noto Serif TC",serif;font-size:1.25rem;font-weight:700;flex:1;}
   .modal-head .x:hover{background:var(--surface-3);}
   .modal-body{padding:16px 20px;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:11px;}
-  .modal-body label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.8rem;font-weight:600;color:var(--ink-soft);}
+  .modal-body label,.modal-body .category-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.8rem;font-weight:600;color:var(--ink-soft);}
   .modal-body input,.modal-body select{width:100%;min-width:0;box-sizing:border-box;font-family:inherit;font-size:1rem;color:var(--ink);background:var(--card);
     border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;
     transition:border-color .15s ease,box-shadow .15s ease;}
@@ -846,7 +846,15 @@ try{
     box-shadow:0 14px 34px rgba(22,34,42,.18);display:none;flex-direction:column;gap:2px;}
   .cselect.open .cselect-menu{display:flex;}
   #catSelMenu{box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;}
-  #catSelMenu > button{flex-shrink:0;}
+  #catSelMenu .fo-head{position:sticky;top:0;z-index:2;flex:none;padding:8px 2px;background:var(--card);border-bottom:1px solid var(--line);}
+  #catSelMenu [role=listbox]{display:grid;gap:2px;flex:none;min-width:0;grid-template-columns:minmax(0,1fr);}
+  #catSelMenu .category-hint{flex:none;font-weight:400;}
+  #catSelMenu .nm{white-space:normal;overflow-wrap:anywhere;}
+  #catSelMenu.compact .fo-head,#catSelMenu.compact .category-custom{padding-block:3px;}
+  #catSelMenu.compact{scroll-padding-block:52px;}
+  #catSelMenu:focus{outline:none;}
+  #catSelMenu button:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px;box-shadow:none;}
+  #catSelMenu .category-clear.sel{box-shadow:inset 0 0 0 1px var(--accent-deep);}
   #catSelMenu.opens-up{top:auto;bottom:calc(100% + 6px);}
   .cselect-opt{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;
     font-family:inherit;font-size:.95rem;color:var(--ink);background:none;border:none;
@@ -1764,6 +1772,7 @@ try{
   #catmenu .category-custom input{grid-column:1/-1;}
   #catmenu .category-custom [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
   #catmenu:focus{outline:none;}
+  #catSelBtn:focus-visible{outline:2px solid var(--accent-deep);outline-offset:1px;}
   #catmenu button:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px;box-shadow:none;}
   @media(hover:hover){
     #catmenu :is(.fo-close,.fo-clear,.fo-color,.fo-delete,.category-rename):hover{background:var(--surface-2);color:var(--ink);}
@@ -1828,10 +1837,9 @@ try{
   #catSelMenu{min-width:min(210px,calc(100vw - 24px));}
   .category-custom [data-close-category]{display:none;}
   #catSelMenu .category-custom{grid-template-columns:1fr 1fr;}
-  #catSelMenu .category-custom input{grid-column:1/-1;}
+  #catSelMenu{padding-block:0;scroll-padding-block:60px;}
   #catSelMenu [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
   #catSelMenu .category-clear{width:100%;min-height:40px;justify-content:center;align-items:center;background:transparent;color:var(--ink-soft);}
-  #catSelMenu .category-clear:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
   #categorySheet{position:fixed;inset:auto;margin:0;transform:translate(-50%,-50%);box-sizing:border-box;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);overflow:hidden;}
   #categorySheet[open]{display:flex;flex-direction:column;}
   #categorySheet::backdrop{background:#10192366;}
@@ -1840,7 +1848,7 @@ try{
   #categorySheet #catmenu :is(.fo-option,.fo-clear,.fo-color,.fo-delete,.category-rename,.category-custom button){min-height:44px;}
   #categorySheet #catmenu .category-custom{margin:6px 0 0;}
   @media(max-width:819px){
-    #catSelMenu{width:min(248px,calc(100vw - 30px));min-width:0;max-width:100vw;right:0;padding:6px 6px 0;touch-action:pan-y pinch-zoom;}
+    #catSelMenu{width:min(248px,calc(100vw - 30px));min-width:0;max-width:100vw;right:0;padding:0 6px;scroll-padding-block:64px;touch-action:pan-y pinch-zoom;}
     #catSelMenu .category-option-row{flex:none;gap:5px;min-height:48px;}
     #catSelMenu .category-option-row button{min-height:44px;}
     #catSelMenu .category-option-row .cselect-opt{padding-inline:7px;gap:6px;}
@@ -1851,7 +1859,6 @@ try{
     #catSelMenu .category-option-row button:active{background:var(--surface-2);}
     #catSelMenu .chk{display:none;}
     #catSelMenu .category-custom{margin:0 -6px;padding:8px;gap:7px;}
-    #catSelMenu .category-custom input{font-size:16px;}
     #catSelMenu .category-custom button{min-height:44px;}
   }
   #categorySheet .category-custom{grid-template-columns:1fr 1fr;margin:4px -8px 0;}
@@ -1859,30 +1866,30 @@ try{
   #categorySheet [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
   html:has(#categorySheet[open]){overflow:hidden;}
 /* Only the table category pickers share this search row. */
-  #catmenu [hidden],#bulkFillPicker.bulk-category [hidden]{display:none!important;}
+  #catmenu [hidden],#catSelMenu [hidden],#bulkFillPicker.bulk-category [hidden]{display:none!important;}
   #catmenu,#categorySheet #catmenu{padding-block:0;scroll-padding-block:118px 64px;}
   #catmenu .fo-head{top:0;flex-wrap:wrap;padding:8px 3px 9px;border-bottom:1px solid var(--line);margin-bottom:6px;}
   #catmenu .category-case-title{flex-basis:calc(100% - 60px);}
   #catmenu .category-custom,#categorySheet #catmenu .category-custom{margin:6px 0 0;padding-bottom:8px;}
-  #catmenu [data-add-category]:disabled{opacity:.5;cursor:default;}
+  #catmenu [data-add-category]:disabled,#catSelMenu [data-add-category]:disabled{opacity:.5;cursor:default;}
   #catmenu .fo-clear[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent-deep);}
   #catmenu .category-query{flex:0 0 100%;}
-  :is(#catmenu,#bulkFillPicker) .category-query{display:block;position:relative;min-width:0;}
-  #catmenu .category-query input,#bulkFillPicker .category-query input{
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-query{display:block;position:relative;min-width:0;}
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-query input{
     display:block;box-sizing:border-box;width:100%;height:40px;padding:0 42px 0 10px;
     border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:400;font-size:15px;}
-  :is(#catmenu,#bulkFillPicker) .category-query input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}
-  :is(#catmenu,#bulkFillPicker) .fo-name-clear{display:grid;place-items:center;position:absolute;inset:1px 1px 1px auto;width:40px;
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-query input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear{display:grid;place-items:center;position:absolute;inset:1px 1px 1px auto;width:40px;
     padding:0;border:0;border-radius:8px;color:var(--ink-soft);background:transparent;cursor:pointer;}
-  :is(#catmenu,#bulkFillPicker) .fo-name-clear svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;}
-  :is(#catmenu,#bulkFillPicker) .category-hint{margin:0;padding:6px 3px;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere;}
-  :is(#catmenu,#bulkFillPicker) [data-use-new]{display:block;width:100%;min-height:40px;padding:6px 9px;border:1px solid var(--line);
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;}
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-hint{margin:0;padding:6px 3px;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere;}
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) [data-use-new]{display:block;width:100%;min-height:40px;padding:6px 9px;border:1px solid var(--line);
     border-radius:8px;cursor:pointer;background:var(--surface-2);font:inherit;font-weight:600;color:var(--accent-deep);overflow-wrap:anywhere;}
   #bulkFillPicker.bulk-category .category-hint{max-height:20dvh;overflow:auto;padding:0 1px;flex:none;}
-  :is(#catmenu,#bulkFillPicker) mark{background:#fff0b8;color:#302600;}
-  [data-theme=dark] :is(#catmenu,#bulkFillPicker) mark{background:#856517;color:inherit;}
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) mark{background:#fff0b8;color:#302600;}
+  [data-theme=dark] :is(#catmenu,#bulkFillPicker,#catSelMenu) mark{background:#856517;color:inherit;}
   @media(pointer:coarse){
-    #catmenu .category-query input,#bulkFillPicker .category-query input{height:44px;font-size:16px;}
+    :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-query input{height:44px;font-size:16px;}
   }
   #categorySheet,#bulkFillPicker.bulk-category{
     transform:translate(-50%,min(-50%,max(var(--category-top,0px),calc(8px - var(--category-height,100dvh) * .5))));}
@@ -2585,15 +2592,15 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       <div class="modal-body">
         <div class="row2 name-row">
           <label>案名<input id="f_name"></label>
-          <label>類別
+          <div class="category-field"><label for="catSelBtn">類別</label>
           <div class="cselect" id="catSel">
-            <button type="button" class="cselect-btn" id="catSelBtn" aria-haspopup="listbox" aria-expanded="false">
+            <button type="button" class="cselect-btn" id="catSelBtn" aria-haspopup="dialog" aria-controls="catSelMenu" aria-expanded="false">
               <span class="cselect-txt" id="catSelTxt"></span>
               <span class="cselect-chev" aria-hidden="true"></span>
             </button>
-            <div class="cselect-menu" id="catSelMenu" role="listbox" aria-label="類別"></div>
+            <div class="cselect-menu" id="catSelMenu" data-card-picker role="dialog" tabindex="-1" aria-label="類別"></div>
           </div>
-        </label>
+        </div>
         </div>
         <div class="row3">
           <label>售價（萬）<input id="f_price" type="number" inputmode="decimal" min="0" step="any"></label>
@@ -3714,7 +3721,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15P";
+const APP_VERSION = "2026.12.15Q";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6950,19 +6957,18 @@ function installCategoryAdd(menu,form){
     }
     if(!e.target.closest("[data-add-category]"))return;
     const input=menu.querySelector("[data-new-category]");
-    if(!form){
-      const draft=menu.querySelector('.catmenu-opt[aria-pressed="true"]');
-      if(draft)return applyCatChoice(draft.dataset.key);
-    }
-    const name=input.value.trim();
-    if(!name){input.focus();return;}
+    const draft=menu.querySelector(form?'.cselect-opt[aria-selected="true"]':'.catmenu-opt[aria-pressed="true"]');
+    if(!form && draft)return applyCatChoice(draft.dataset.key);
+    const name=draft?draft.dataset.key:input.value.trim();
+    if(!draft && !name){input.focus();return;}
+    if(form)return applyFormCatChoice(name);
     const existing=cats.find(c=>c.key===name);
     if(!existing && (name.length>80 || cats.length>=200)){
       toast(name.length>80?"類別名稱最多 80 字":"類別數量已達 200 個");return;
     }
     const key=existing?.key??name;
-    const item=form?null:(catTrigger && tFindItem(catTrigger));
-    if(!form && !item)return;
+    const item=catTrigger && tFindItem(catTrigger);
+    if(!item)return;
     if(window._saveBlocked)return;
     const previousCats=cats;
     const previousValue=item?.cat,previousTime=item?.updatedAt;
@@ -6974,17 +6980,16 @@ function installCategoryAdd(menu,form){
       if(!persistLocal()){
         cats=previousCats;
         if(changed){item.cat=previousValue;item.updatedAt=previousTime;}
-        if(!form && categorySheet.contains(menu))closeCatMenu();
+        if(categorySheet.contains(menu))closeCatMenu();
         toast("類別尚未儲存");return;
       }
       
       if(!existing)window.touchCats?.();
       window.scheduleSync?.();
     }
-    if(form){setFormCat(value);closeCatSel();saveFormDraft();}
-    else{closeCatMenuAndFocus();}
+    closeCatMenuAndFocus();
     if(!existing){renderCover();renderTabs();renderCatOptions();}
-    if(!form)applyFilter();
+    applyFilter();
   });
 }
 function fitCategoryMenu(menu,anchor,gap,clip){
@@ -6998,7 +7003,7 @@ function fitCategoryMenu(menu,anchor,gap,clip){
   const custom=menu.querySelector(".category-custom");
   const fitting=up?above:below;
   const header=menu.querySelector(".fo-head");
-  const height=Math.min(bottom-top,Math.max(fitting,(custom?.offsetHeight??0)+(header?.offsetHeight??0)+(menu===catmenu?72:44)));
+  const height=Math.min(bottom-top,Math.max(fitting,(custom?.offsetHeight??0)+(header?.offsetHeight??0)+(menu===catmenu?72:108)));
   menu.style.maxHeight=Math.max(0,height)+"px";
   return up;
 }
@@ -7027,10 +7032,12 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
   const input=entry.querySelector("input"),clear=entry.querySelector("button");
   const bulk=count>0;
   const fold=s=>s.normalize("NFKC").toLowerCase();
-  const rows=Array.from(list.querySelectorAll(bulk?".bulk-value,.bulk-clear":".fo-line,.fo-clear"),row=>{
-    const control=bulk?row.querySelector("input"):row.querySelector(".fo-option")||row;
+  const card=list.hasAttribute("data-card-picker");
+  const rowSelector=bulk?".bulk-value,.bulk-clear":card?".category-option-row,.category-clear":".fo-line,.fo-clear";
+  const rows=Array.from(list.querySelectorAll(rowSelector),row=>{
+    const control=bulk?row.querySelector("input"):row.querySelector(card?".cselect-opt":".fo-option")||row;
     const name=bulk?control.value:control.dataset.key;
-    const label=(bulk?row:control).querySelector("span");
+    const label=(bulk?row:control).querySelector(card?".nm":"span");
     return {row,control,name,label,key:fold(name)};
   });
   const useNew=document.createElement("button");
@@ -7082,6 +7089,10 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
     }else if(bulk&&selected==="")message="儲存後會清空 "+count+" 筆物件的類別。";
     for(const {control,name} of rows){
       if(bulk)control.checked=name===selected;
+      else if(card){
+        control.classList.toggle("sel",name===selected);
+        control.setAttribute("aria-selected",String(name===selected));
+      }
       else if(control.getAttribute("aria-pressed")!==String(name===selected))control.setAttribute("aria-pressed",String(name===selected));
     }
     clear.hidden=!input.value;
@@ -8258,7 +8269,7 @@ function tabTrapTarget(){
   const cat = document.getElementById("catBg");
   if (cat && cat.classList.contains("open")) return cat.querySelector(".modal");
   const mbg = document.getElementById("modalBg");
-  if (mbg && mbg.classList.contains("open")) return mbg.querySelector(".modal");
+  if (mbg && mbg.classList.contains("open")) return mbg.querySelector("#catSel.open #catSelMenu") || mbg.querySelector(".modal");
   const dbg = document.getElementById("detailBg");
   if (dbg && dbg.classList.contains("open")) return dbg.querySelector(".modal");
   const settings = document.getElementById("settings");
@@ -8617,7 +8628,7 @@ const catSel = document.getElementById("catSel");
 const catSelBtn = document.getElementById("catSelBtn");
 const catSelTxt = document.getElementById("catSelTxt");
 const catSelMenu = document.getElementById("catSelMenu");
-const categoryFooter='<div class="category-custom"><input data-new-category aria-label="自訂類別名稱" placeholder="自訂…" autocomplete="off"><button type="button" data-close-category>關閉</button><button type="button" data-add-category>加入</button></div>';
+const categoryFooter='<div class="category-custom"><button type="button" data-close-category>關閉</button><button type="button" data-add-category data-card-save>儲存</button></div>';
 const categorySheet=document.getElementById("categorySheet");
 let categoryMenuOrigin=null;
 function releaseCategorySheet(menu){
@@ -8654,33 +8665,74 @@ installCategoryAdd(catSelMenu,true);
 installCategoryAdd(catmenu,false);
 let formCat = "";
 function renderCatOptions(){
-  const clear='<button type="button" class="cselect-opt category-clear" data-key="" role="option" aria-label="清空這筆物件的類別">—</button>';
-  catSelMenu.innerHTML = clear+cats.map(c => categoryOptionRow(`
-    <button type="button" class="cselect-opt" data-key="${esc(c.key)}" role="option">
-      <span class="dot${categorySwatchClass(c)}" style="--dot:${safeColor(c.color)}"></span>
-      <span class="nm">${esc(c.key)}</span>
-      <span class="chk">✓</span>
-    </button>`,c.key)).join("")+categoryFooter;
-  updateFormCatSelection();
+  if(!catSel.classList.contains("open"))return;
+  const initial=formCat;
+  const query='<div class="fo-head"><span class="category-query"><input class="fo-input" data-new-category data-card-query placeholder="輸入或搜尋類別" aria-label="輸入或搜尋類別" autocomplete="off" maxlength="80">'+categoryClearControl+'</span></div>';
+  const clear='<button type="button" class="cselect-opt category-clear" data-key="" data-card-value="" role="option" aria-label="清空這筆物件的類別">—</button>';
+  function option(c){
+    const key=esc(c.key);
+    return '<button type="button" class="cselect-opt" data-key="'+key+'" data-card-value="'+key+'" role="option">'
+      +'<span class="dot'+categorySwatchClass(c)+'" style="--dot:'+safeColor(c.color)+'"></span>'
+      +'<span class="nm">'+key+'</span><span class="chk" aria-hidden="true">✓</span></button>';
+  }
+  // A pending custom name can be picked again, but isn't a managed category yet.
+  const pending=initial&&!cats.some(c=>c.key===initial)?
+    '<div class="category-option-row">'+option(newCategory(initial))+'</div>':"";
+  catSelMenu.innerHTML=query+'<div class="category-hint" role="status" hidden></div>'
+    +'<div role="listbox" aria-label="類別">'+clear+cats.map(c=>categoryOptionRow(option(c),c.key)).join("")+pending+'</div>'+categoryFooter;
+  const entry=catSelMenu.querySelector(".category-query"),save=catSelMenu.querySelector("[data-card-save]");
+  entry.querySelector("button").setAttribute("data-card-clear","");
+  const pick=categorySearch({entry,list:catSelMenu,hint:catSelMenu.querySelector(".category-hint"),save,initial});
+  catSelMenu.querySelector("[role=listbox]").onclick=e=>{
+    const button=e.target.closest(".cselect-opt");
+    if(!button||button.closest("[hidden]"))return;
+    const key=button.dataset.key;
+    pick(key);
+    if(!initial && key && !save.disabled)return applyFormCatChoice(key);
+    if(matchMedia("(pointer:fine)").matches)focusFormCatQuery();
+  };
 }
-function updateFormCatSelection(){
-  catSelMenu.querySelectorAll(".cselect-opt").forEach(option=>{
-    const selected=option.dataset.key===formCat;
-    option.classList.toggle("sel",selected);
-    option.setAttribute("aria-selected",String(selected));
-  });
+function focusFormCatQuery(){
+  const input=catSelMenu.querySelector("[data-card-query]");
+  input.focus({preventScroll:true});
+  input.setSelectionRange(input.value.length,input.value.length);
+}
+function applyFormCatChoice(key){
+  setFormCat(key);
+  closeCatSel();
+  saveFormDraft();
 }
 function setFormCat(key){
   formCat = key || "";
   catSelTxt.textContent = formCat || "選擇類別";
   catSelTxt.classList.toggle("is-placeholder", !formCat);
-  updateFormCatSelection();
 }
+catSelMenu.addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229){e.stopPropagation();return;}
+  if(e.key==="Escape"){
+    e.preventDefault();e.stopPropagation();closeCatSel();return;
+  }
+  if(e.key==="Enter" && e.target.matches(".cselect-opt")){
+    if(e.repeat || e.target.getAttribute("aria-selected")==="true"){
+      e.preventDefault();e.stopPropagation();
+      if(!e.repeat)catSelMenu.querySelector("[data-card-save]").click();
+    }
+    return;
+  }
+  if((e.key==="ArrowDown"||e.key==="ArrowUp") && e.target.matches("#catSelMenu,[data-card-query],.cselect-opt")){
+    e.preventDefault();e.stopPropagation();
+    const rows=[...catSelMenu.querySelectorAll(".cselect-opt")].filter(b=>!b.closest("[hidden]"));
+    if(!rows.length)return;
+    const i=rows.indexOf(e.target),step=e.key==="ArrowDown"?1:-1;
+    rows[i<0?(step>0?0:rows.length-1):(i+step+rows.length)%rows.length].focus();
+  }
+});
 const categoryFormBody=catSel.closest(".modal-body");
 function positionFormCategoryMenu(){
   const anchor=catSel.getBoundingClientRect(),bounds=categoryFormBody.getBoundingClientRect(),v=window.visualViewport;
-  const up=fitCategoryMenu(catSelMenu,anchor,6,bounds);
   const top=Math.max(bounds.top,v?.offsetTop??0),bottom=Math.min(bounds.bottom,v?v.offsetTop+v.height:innerHeight);
+  catSelMenu.classList.toggle("compact",bottom-top<235);
+  const up=fitCategoryMenu(catSelMenu,anchor,6,bounds);
   const h=catSelMenu.offsetHeight;
   const y=Math.max(top,Math.min(up?anchor.top-h-6:anchor.bottom+6,bottom-h));
   catSelMenu.style.top=(y-anchor.top)+"px";catSelMenu.style.bottom="auto";
@@ -8695,11 +8747,12 @@ window.addEventListener("resize",positionOpenCategoryMenu);
 window.visualViewport?.addEventListener("resize",positionOpenCategoryMenu);
 window.visualViewport?.addEventListener("scroll",positionOpenCategoryMenu);
 function openCatSel(){
-  renderCatOptions();
   catSel.classList.add("open");
   catSelBtn.setAttribute("aria-expanded","true");
+  renderCatOptions();
   positionFormCategoryMenu();
-  catSelMenu.scrollTop=0;
+  if(matchMedia("(pointer:fine)").matches)focusFormCatQuery();
+  else catSelMenu.focus({preventScroll:true});
 }
 function closeCatSel(){
   const returnFocus=catSelMenu.contains(document.activeElement);
@@ -8715,14 +8768,7 @@ catSelMenu.addEventListener("click",e=>{
   closeCatSel();
   openCategoryDelete(button.dataset.deleteCategory,catSelBtn);
 });
-catSelMenu.addEventListener("click", e => {
-  const option=e.target.closest(".cselect-opt");
-  if(!option)return;
-  setFormCat(option.dataset.key);
-  closeCatSel();
-  saveFormDraft();
-});
-document.addEventListener("click", e => { if (!catSel.contains(e.target)) closeCatSel(); });
+document.addEventListener("click", e => { if (!e.composedPath().includes(catSel)) closeCatSel(); });
 let editingId = null;
 renderCatOptions();
 let formBaseRec=null,formBaseResetAt=0,formConflict=false;
@@ -8851,6 +8897,7 @@ function applyPendingMergeIfAny(){
   }
 }
 function closeForm(){
+  closeCatSel();
   closeNeedOrderUI();
   if(formConflict)saveFormDraft();else clearFormDraft();
   hideFormLinkOptions();
@@ -9227,7 +9274,8 @@ function applyFormDraft(d){
 }
 (function(){
   let draftT = null;
-  modalBg.addEventListener("input", () => {
+  modalBg.addEventListener("input", e => {
+    if(catSelMenu.contains(e.target))return;
     clearTimeout(draftT);
     draftT = setTimeout(saveFormDraft, 400);
   });
@@ -9238,12 +9286,19 @@ function saveForm(){
   settlePendingNewDraft();
   let rec;
   try{rec=buildFormRec()}catch(e){toast(e.message);F.price.focus();return;}
+  const addCategory=rec.cat && rec.cat!==formBaseRec?.cat && !cats.some(c=>c.key===rec.cat);
   try{
     const latest=PropertyCore.local().readLatest();
     if(latest.resetAt!==formBaseResetAt){showFormConflict("資料已從備份還原，這份草稿先保留，請核對新資料後再修改。");return;}
+    if(addCategory && JSON.stringify(latest.cats)!==JSON.stringify(cats)){
+      showFormConflict("類別清單已在其他視窗更新，草稿已保留。請關閉並重新開啟表單後再確認類別。");return;
+    }
     if(editingId && !latest.items.some(x=>x.id===editingId)){showFormConflict("此物件已被刪除，這份草稿先保留，請核對資料。");return;}
   }catch(e){saveFormDraft();toast("尚未儲存："+e.message);return;}
   const isEdit=!!editingId;
+  if(addCategory && (rec.cat.length>80 || cats.length>=200)){
+    toast(rec.cat.length>80?"類別名稱最多 80 字":"類別數量已達 200 個");return;
+  }
   if(editingId){
     const i=items.findIndex(x=>x.id===editingId);
     if(i<0){toast("此物件已不存在，無法儲存");return;}
@@ -9258,11 +9313,14 @@ function saveForm(){
     setDueValue(rec,rec.due);
     items.push({...rec,id:uid(),updatedAt:Date.now()});
   }
+  // Commit a new category and its item together, including after draft recovery.
+  if(addCategory)cats=[...cats,newCategory(rec.cat)];
   if(!saveItems()) {
     if(!isEdit) { try{formPendingNewAliasRaw=sessionStorage.getItem(FORM_DRAFT_KEY+":new")}catch(e){} editingId=items[items.length-1].id;formPendingNewId=editingId;formPendingNewBase=PropertyCore.draftValues(readDraftRec());formPendingNewSaved=false;document.getElementById("modalTitle").textContent="編輯物件"; }
     saveFormDraft(); return;
   }
   if(!isEdit || formPendingNewId)revealNewItemCategory(rec.cat);
+  if(addCategory){renderCover();renderTabs();}
   // Closing can apply a queued local or remote read. Let it update the model,
   // then paint the final list once with all of those changes.
   const previousSwitch=switchingListView;
