@@ -3714,7 +3714,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15M";
+const APP_VERSION = "2026.12.15N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -16615,6 +16615,9 @@ gutter.addEventListener('click',e=>{
  .table-wrap.bulk-on .tbody-wrap{touch-action:manipulation}
 }
 #tableWrap:focus-visible{outline:none;border-color:var(--ink-soft)}
+@media (forced-colors:none){
+ #tableWrap:focus-visible:not(.bulk-on){border-color:var(--line)}
+}
 #tableWrap .tbody-wrap td.bulk-cell{background:var(--bulk-selection-fill)!important;box-shadow:inset 0 0 0 1px var(--bulk-selection-line)}
 #tableWrap .tbody-wrap td.bulk-cell>.tcell{background:transparent;box-shadow:none}
 #tableWrap .tbody-wrap .bulk-slot,#tableMoreLinks.bulk-link-picker button[aria-pressed=true]{background:var(--bulk-selection-fill)!important;background-clip:padding-box!important;color:var(--ink)!important;border-color:var(--bulk-selection-line)!important}
