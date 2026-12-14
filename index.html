@@ -1572,7 +1572,6 @@ try{
   #detailTitle{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;}
   #detailBg > .modal{border-radius:20px;}
   #detailBg .modal-head .x{align-self:flex-start;position:relative;z-index:1;}
-  .dtl-cat{flex:none;font-family:"Noto Sans TC",-apple-system,sans-serif;font-size:.8rem;font-weight:800;line-height:1.25;color:var(--accent-deep);background:var(--accent-tint);border:1px solid var(--accent-tint-bd);border-radius:7px;padding:2px 8px;}
   .dtl-name{min-width:0;overflow-wrap:anywhere;}
   .dtl-copy{cursor:pointer;border-radius:7px;padding:2px 6px;margin:-2px -6px;transition:box-shadow .1s;}
   @media (hover:hover){ .dtl-copy:hover{box-shadow:inset 0 0 0 100px rgba(15,122,95,.07);} }
@@ -3662,7 +3661,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15G";
+const APP_VERSION = "2026.12.15H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8731,9 +8730,7 @@ detailBg.firstElementChild.addEventListener("animationend",event=>{
 function openDetail(id){
   window.applyPropertyRefresh?.(true);
   const d = items.find(x => x.id === id); if (!d) return;
-  const _cat = d.cat ? `<span class="dtl-cat">${esc(d.cat)}</span>` : "";
-  const dueText=dueValue(d);
-  document.getElementById("detailTitle").innerHTML = `<span class="dtl-name">${nameSegmentsHTML(d.name) || "（未填案名）"}</span>${_cat}`;
+  document.getElementById("detailTitle").innerHTML = `<span class="dtl-name">${nameSegmentsHTML(d.name) || "（未填案名）"}</span>`;
   // 區段/格內小圖示
   const IC_INFO  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.6" fill="currentColor"/></svg>';
   const IC_LINK  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15 15 9"/><path d="M11 6.5 13 4.5a3.5 3.5 0 0 1 5 5l-2 2"/><path d="M13 17.5 11 19.5a3.5 3.5 0 0 1-5-5l2-2"/></svg>';
@@ -8749,16 +8746,15 @@ function openDetail(id){
     return `<div class="dtl-cell${extraClass ? " " + extraClass : ""}">${labelHTML(label,filled)}${filled ? `<span class="dtl-v dtl-copy" data-copy="${esc(value)}">${esc(value)}</span>` : emptyValue}</div>`;
   };
   const _price = hasValue(d.price) ? money(d.price) + " 萬" : "";
-  const dueIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 10h16m-11 4h2m2 0h2"/></svg>';
-  const dueContent = dueText ? `<span class="dtl-v dtl-copy" data-copy="${esc(dueText)}">${esc(dueText)}</span>` : emptyValue;
+  const IC_FOLDER = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></svg>';
   const basic = `<div class="dtl-sec">
-    <button type="button" class="dtl-h dtl-due-toggle" aria-label="基本資料中的到期日" aria-expanded="false" aria-controls="dtlDueFields">
+    <button type="button" class="dtl-h dtl-due-toggle" aria-label="基本資料中的建檔資訊" aria-expanded="false" aria-controls="dtlDueFields">
       ${IC_INFO}基本資料<span class="dtl-due-arrow"><svg class="dtl-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></span>
     </button>
     <div class="dtl-card3">${cell("售價", _price, "dtl-price")}${cell("格局", d.layout)}${cell("樓層", d.floor)}${cell("地址", d.addr, "dtl-addr")}</div>
     <div class="dtl-sec" id="dtlDueFields" hidden>
-      <div class="dtl-h">${dueIcon}<span class="dtl-due-heading">到期日</span></div>
-      <div class="dtl-card"><div class="dtl-cell dtl-wide">${dueContent}</div></div>
+      <div class="dtl-h">${IC_FOLDER}<span class="dtl-due-heading">建檔資訊</span></div>
+      <div class="dtl-card">${cell("類別", d.cat)}${cell("到期", dueValue(d))}</div>
     </div>
   </div>`;
   const detailSlots=linkSlotIds();
