@@ -3714,7 +3714,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15O";
+const APP_VERSION = "2026.12.15P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7145,6 +7145,11 @@ function openCatMenu(trigger,keyboard=false){
   const input=catmenu.querySelector("[data-new-category]");
   const initial=it.cat||"",save=catmenu.querySelector("[data-add-category]");
   const pick=categorySearch({entry:input.parentElement,list:catmenu,hint:catmenu.querySelector(".category-hint"),save,initial});
+  function focusAtEnd(){
+    input.focus({preventScroll:true});
+    const end=input.value.length;
+    input.setSelectionRange(end,end);
+  }
   catmenu.onclick=event=>{
     const button=event.target.closest(".catmenu-opt");
     if(!button||!catTrigger||button.closest("[hidden]"))return;
@@ -7155,14 +7160,14 @@ function openCatMenu(trigger,keyboard=false){
       applyCatChoice(key);
       return;
     }
-    if(matchMedia("(pointer:fine)").matches){input.focus({preventScroll:true});input.select();}
+    if(matchMedia("(pointer:fine)").matches)focusAtEnd();
   };
   catmenu.scrollTop=0;
   catmenu.classList.add("show");
   if (window.refreshLed) window.refreshLed();
   positionTableCategoryMenu();
   if(categorySheet.contains(catmenu))categorySheet.style.setProperty("--category-top",(-categorySheet.getBoundingClientRect().height/2)+"px");
-  if(matchMedia("(pointer:fine)").matches){input.focus({preventScroll:true});input.select();}
+  if(matchMedia("(pointer:fine)").matches)focusAtEnd();
   else (keyboard?catmenu.querySelector(".fo-close"):catmenu).focus({preventScroll:true});
   document.addEventListener("click",catMenuOutside,true);
 }
