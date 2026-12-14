@@ -1934,6 +1934,7 @@ try{
    Otherwise sticky is resolved before the transform and lands across the note. */
 #tableWrap tr.needexp .nseg-grid.note-order-vertical>.nseg>.nseg-head{position:relative;top:auto}
 .nseg-grid .note-shift,.need-order-mini .mini-row.slide{transition:transform .18s cubic-bezier(.2,.7,.3,1)}
+.need-order-float[hidden],.need-order-slot[hidden]{display:none!important}
 .need-order-float,.need-order-slot{position:fixed;pointer-events:none;box-sizing:border-box;z-index:1999998;top:0;left:0}
 .need-order-slot{border:1px solid color-mix(in srgb,var(--accent) 17%,transparent);background:color-mix(in srgb,var(--accent) 7%,transparent);border-radius:13px}
 .need-order-float{z-index:1999999;padding:8px;background:var(--card);border-radius:15px;border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);box-shadow:0 10px 26px #162f4f29,0 3px 7px #172c4514;color:var(--ink);overflow:hidden;transform:scale(.98);transform-origin:50% 50%;text-align:left}
@@ -3665,7 +3666,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15K";
+const APP_VERSION = "2026.12.15L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9627,6 +9628,19 @@ function commitNeedOrder(id,order){
  if(!saveItems({noteOrderId:id}))return false;
  window.scheduleSync();return true;
 }
+// Removing the held note leaves two neighbours. Each contributes its actual
+// size to the distance between adjacent insertion positions.
+function noteDropTarget(sizes,held,gap){
+ const [first,second]=sizes.filter((_,i)=>i!==held).map(n=>n+gap);
+ return start=>start<first/2?0:start<first+second/2?1:2;
+}
+// Outside the drop area, restore the original three notes immediately.
+// Keep capture so moving back inside resumes the same gesture.
+function showNoteDrag(nodes,source,ghost,slot,active){
+ ghost.hidden=slot.hidden=!active;
+ source.classList.toggle("note-moving",active);
+ for(const n of nodes)if(n!==source)n.classList.toggle("note-shift",active);
+}
 // Keep the live editors and the surrounding scroll height in place throughout a drag.
 function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,gripRect){
  const pane=scope.closest(".tbody-wrap,.modal-body"),rect=e=>e.getBoundingClientRect();
@@ -9705,16 +9719,16 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  pane.scrollTop+=rect(nodes[0]).top-desired;
  const origin=rect(nodes[0]),base=origin.top-rect(scope).top;
  const pos=boxes.map(b=>b.top-boxes[0].top);
- source.classList.add("note-moving");
- for(const n of nodes)if(n!==source)n.classList.add("note-shift");
+ const target=noteDropTarget(boxes.map(b=>b.height),held,gap);
  slot.style.width=origin.width+"px";slot.style.height=boxes[held].height+"px";
  let last=-2,next=null,cursor=0,frame=0,x=0,y=0,closed=false;
  function draw(){
   const r=rect(scope),startY=r.top+base;
   const ok=x>=Math.max(p.left,r.left-12)&&x<=Math.min(p.right,r.right+12)&&y>=p.top&&y<=bottom;
-  let index=ok?0:-1;
-  if(ok)while(index<2&&y>startY+pos[index+1]-gap/2)index++;
+  const fy=clamp(y-grabY,top,bottom-minVisible);
+  const index=ok?target(fy-startY):-1;
   if(index!==last){
+    if(last===-2||ok!==(last>=0))showNoteDrag(nodes,source,copy,slot,ok);
     last=index;
     const ids=[0,1,2];ids.splice(index<0?held:index,0,...ids.splice(held,1));
     next=index<0||index===held?null:ids.map(i=>+nodes[i].dataset.needFontSeg);
@@ -9725,8 +9739,8 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
       at+=boxes[i].height+gap;
     }
   }
-  const sy=startY+cursor,fy=clamp(y-grabY,top,bottom-minVisible);
-  slot.hidden=!ok;
+  if(!ok)return;
+  const sy=startY+cursor;
   slot.style.translate=origin.left+"px "+sy+"px";
   slot.style.clipPath="inset("+Math.max(0,top-sy)+"px 0 "+Math.max(0,sy+boxes[held].height-bottom)+"px 0)";
   copy.style.translate=origin.left+"px "+fy+"px";
@@ -9738,7 +9752,7 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
   const sy=rect(scope).top+base;
   const speed=y>bottom-38?Math.min(10,(y-bottom+38)*.28):y<top+38?-Math.min(10,(top+38-y)*.28):0;
   const step=speed>0?Math.min(speed,Math.max(0,sy+total-bottom)):Math.max(speed,Math.min(0,sy-top));
-  if(!step||x<p.left||x>p.right||y<p.top||y>bottom)return;
+  if(!step||last<0||x<p.left||x>p.right||y<p.top||y>bottom)return;
   const prev=pane.scrollTop;pane.scrollTop+=step;
   if(prev!==pane.scrollTop){draw();frame=requestAnimationFrame(scroll)}
  }
@@ -9880,8 +9894,8 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    ed.style.height="auto";ed.style.flex="none";
    pane.addEventListener("scroll",onPaneScroll,{passive:true});
    slot.style.width=b.w+"px";slot.style.height=b.h+"px";
-   scope.classList.add("note-order-grab");el.classList.add("note-moving");
-   for(const other of segments)if(other!==el)other.classList.add("note-shift");
+   scope.classList.add("note-order-grab");
+   d.target=noteDropTarget(d.order.map(id=>d.boxes[id].w),d.order.indexOf(d.id),d.gap);
  }
  // Only the visible note area accepts a horizontal drop. A pinned header, the
  // record above it and both native scrollbars are outside this area.
@@ -9902,14 +9916,11 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    const {r,yMin,left,right,bottom,y}=d.bounds;
    const valid=d.x>=Math.max(r.left-10,left)&&d.x<Math.min(r.right+10,right)
      &&d.y>=Math.max(r.top-12,yMin)&&d.y<Math.min(r.bottom+12,bottom);
-   const point=d.x-r.left;
-   let index=-1;
-   if(valid){
-     index=0;
-     while(index<2 && point>=d.boxes[d.order[index+1]].x-d.gap/2)index++;
-   }
+   const x=clamp(d.x-d.grabX,r.left-2,r.right-b.w+2);
+   const index=valid?d.target(x-r.left):-1;
    const changed=d.index!==index;
    if(changed){
+     if(d.index===undefined||valid!==(d.index>=0))showNoteDrag(segments,byId.get(d.id),d.float,d.slot,valid);
      d.index=index;d.next=index<0?null:insert(d.order,d.id,index);
      let cursor=0;
      for(const id of d.next||d.order){
@@ -9919,13 +9930,12 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        cursor+=box.w+d.gap;
      }
    }
+   if(!valid)return;
    if(changed||update){
      const sx=r.left+d.cursor,sy=r.top+b.y;
-     d.slot.hidden=!valid;
      d.slot.style.translate=sx+"px "+sy+"px";
      d.slot.style.clipPath="inset("+Math.max(0,yMin-sy)+"px 0 "+Math.max(0,sy+b.h-bottom)+"px 0)";
    }
-   const x=clamp(d.x-d.grabX,r.left-2,r.right-b.w+2);
    d.float.style.translate=(x-8)+"px "+y+"px";
  }
  function move(e){
