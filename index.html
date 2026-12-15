@@ -998,6 +998,9 @@ try{
   /* ==== 表格欄位標題篩選(參考客戶總覽:勾選式 + 售價範圍 + 長按拖曳排序) ==== */
   .th-flt{position:absolute;inset:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;}
   .th-flt:focus-visible{outline:1px solid currentColor;outline-offset:-2px;}
+  @media(forced-colors:none){
+    .th-flt[data-pointer-focus]:focus-visible{outline:none;box-shadow:none;}
+  }
   .th-flt .fmk{display:none;position:absolute;top:3px;right:3px;width:5px;height:5px;background:#FFCB47;clip-path:polygon(0 0,100% 0,100% 100%);pointer-events:none;}
   .th-flt.on .fmk{display:block;}
   .thead-wrap th:last-child .th-flt.on .fmk{top:5px;right:5px;}
@@ -3971,7 +3974,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16B";
+const APP_VERSION = "2026.12.16C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5475,6 +5478,7 @@ function closeLinkFilter(){
   if (paletteFor?.hasAttribute("data-link-color-slot"))closePalette();
   linkRenameDialog.close();
   if (linkDeleteUI.dialog.open)closeLinkDeleteConfirmation();
+  prepareFilterReturn();
   // A settings change can rebuild the link column and replace its original trigger.
   if(!_focusReturn?.isConnected || !_focusReturn.getClientRects().length)
     _focusReturn=tableWrap.querySelector('.th-flt[data-flt="links"]')||document.getElementById("linkFilterBtn");
@@ -5631,7 +5635,7 @@ function openColFlt(f,trigger){
   dueDraft=f==="due"?{values:new Set(dueFilter),range:dueRange,roc:true}:null;
   initFilterSearch(f);
   document.getElementById("fltGen").hidden = f !== "due" || tableRowActionsBlocked() || !window.matchMedia("(hover: none)").matches;
-  splitFieldHeading(document.getElementById("fltTitle"),"篩選",(FLT_NAME[f]||f)+"選擇");
+  splitFieldHeading(document.getElementById("fltTitle"),"篩選",(T_COLS[T_FIELDS.indexOf(f)]||FLT_NAME[f]||f)+"選擇");
   document.getElementById("fltClear").textContent = "清除此欄篩選";
   renderFltBody();
   fltBg.classList.add("open");
@@ -5648,7 +5652,9 @@ function closeColFlt(){
   const wasDue = fltField==="due";
   if(dueCalendar.open)dueCalendar.close();
   dueDraft=null;
-  composingFilter=false;fltBg.classList.remove("open"); fltField=null; unlockOverlay(); applyPendingMergeIfAny();
+  composingFilter=false;fltBg.classList.remove("open"); fltField=null;
+  prepareFilterReturn();
+  unlockOverlay(); applyPendingMergeIfAny();
   if(wasDue)tableWrap.querySelector('.th-flt[data-flt="due"]')?.focus({preventScroll:true});
 }
 window.closeColFlt = closeColFlt;
@@ -5780,6 +5786,31 @@ document.getElementById("fltClearAll").addEventListener("click", () => {
   if(hadFloor)onLocalChange("settings");
   toast("已清除所有欄位篩選");
 });
+// 篩選時可能已重建表頭。回到同欄，只有從指標開啟才暫時隱去焦點框。
+let pointerFilterHeader=null;
+function prepareFilterReturn(){
+  const source=_focusReturn, quiet=source===pointerFilterHeader;
+  pointerFilterHeader=null;
+  if(!source?.classList?.contains("th-flt"))return;
+  const current=()=>tableWrap.querySelector(`.th-flt[data-flt="${source.dataset.flt}"]`);
+  const target=source.isConnected?source:current();
+  if(!target)return;
+  _focusReturn=target;
+  target.toggleAttribute("data-pointer-focus",quiet);
+  // 套用連結或讀回設定可能在解鎖後再次重繪。只補回被移除的焦點，不搶其他控制項。
+  Promise.resolve().then(()=>{
+    if(target.isConnected || _overlayLock || viewMode!=="table")return;
+    const next=current();
+    if(!next || (document.activeElement!==document.body && document.activeElement!==next))return;
+    next.toggleAttribute("data-pointer-focus",quiet);
+    next.focus({preventScroll:true});
+  });
+}
+function revealFilterFocus(e){
+  if(e.target.classList?.contains("th-flt"))e.target.removeAttribute("data-pointer-focus");
+}
+tableWrap.addEventListener("focusout",revealFilterFocus);
+tableWrap.addEventListener("keydown",revealFilterFocus,true);
 tableWrap.addEventListener("click", e => {
   const b=e.target.closest(".th-flt");
   if(!b)return;
@@ -5790,6 +5821,7 @@ tableWrap.addEventListener("click", e => {
   }
   if(b.dataset.flt==="links")openLinkFilter(b);
   else openColFlt(b.dataset.flt,b);
+  pointerFilterHeader=e.detail>0?b:null;
 });
 
 function splitFieldHeading(node,main,detail){
