@@ -2355,7 +2355,10 @@ dialog.need-order-mini[open]{background:#091a2e38;z-index:1999999;overscroll-beh
   #linkSettingsRows{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
   .link-settings-head{display:flex;align-items:center;justify-content:space-between;gap:6px;}
   .link-ink-heading,#columnTextDialog legend.has-ink-help{display:inline-flex;align-items:center;gap:4px;}
-  .link-ink-heading{font-size:12px;color:var(--ink-soft);white-space:nowrap;}
+  .link-settings-actions{display:flex;align-items:center;}
+  /* Optical alignment for the 12px label on high-density screens. */
+  @media(min-resolution:2dppx){.link-ink-heading>span{transform:translateY(-.5px);}}
+  .link-ink-heading{line-height:16px;font-size:12px;color:var(--ink-soft);white-space:nowrap;}
   .ink-help-baseline{display:inline-block;width:0;height:0;vertical-align:baseline;}
   .ink-help-button{display:inline-grid;place-items:center;padding:0;border:0;width:14px;height:16px;background:transparent;color:#909090;cursor:pointer;-webkit-tap-highlight-color:transparent;}
   .ink-help-button svg{display:block;width:14px;height:14px;pointer-events:none;transform:translateY(var(--ink-help-offset,0px));border-radius:50%;}
@@ -2378,11 +2381,11 @@ dialog.need-order-mini[open]{background:#091a2e38;z-index:1999999;overscroll-beh
   #linkDeleteDetail,#linkDeleteWarning,#linkDeleteNotice{color:var(--ink-soft);font-size:.86rem;line-height:1.65;}
   #linkDeleteWarning,#linkDeleteNotice{margin:8px 0;}
   #linkDeleteNotice{color:var(--danger);}
-  .link-settings-dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:16px;}
-  .link-settings-dialog-actions button{min-height:40px;padding:6px 14px;}
+  .link-settings-dialog h3 .link-slot-title{color:var(--accent-deep);unicode-bidi:isolate;}
+  .link-settings-dialog-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px;}
+  .link-settings-dialog-actions button{display:grid;place-items:center;min-width:0;min-height:46px;padding:6px 8px;border-radius:10px;font-size:.95rem;font-weight:700;line-height:1.4;}
   .link-rename-label{display:block;margin:14px 0 6px;font-size:.86rem;color:var(--ink-soft);}
   #linkRenameInput{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;}
-  @media(pointer:coarse){.link-settings-dialog-actions button{min-height:44px;min-width:44px;}}
   @media(max-width:600px),(pointer:coarse){.link-settings-actions .link-action.symbol{width:44px;height:44px;}}
   .link-setting-row{display:grid;grid-template-columns:24px 20px minmax(0,1fr) 36px 64px auto 34px;align-items:center;gap:6px;min-height:42px;}
   .link-drag{border:0;padding:0;background:none;border-radius:8px;}
@@ -3022,10 +3025,11 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     <div class="fpanel-foot"><button type="button" class="cal-fbtn cal-clear" id="linkFilterClear">清除篩選</button><button type="button" class="cal-fbtn cal-today" id="linkFilterApply">套用</button></div>
     </div>
       <div id="linkSettingsCard" role="tabpanel" aria-labelledby="linkManageTab" hidden>
-        <div class="link-settings-head"><span class="link-ink-heading">字色</span>
+        <div class="link-settings-head">
           <div class="link-settings-actions">
             <button class="link-action symbol add" type="button" id="linkAddSlot" aria-label="新增連結欄位"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8h12 M8 2v12"/></svg></button>
           </div>
+          <span class="link-ink-heading">字色</span>
         </div>
         <div id="linkSettingsRows"></div>
       </div>
@@ -3034,17 +3038,17 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       <div class="cselect-menu ink-choice-menu" id="linkInkMenu" role="listbox" hidden></div>
       <dialog class="link-settings-dialog" id="linkRenameDialog" aria-labelledby="linkRenameTitle">
         <form>
-          <h3 id="linkRenameTitle"></h3>
+          <h3 id="linkRenameTitle">重新命名 <span class="link-slot-title"></span></h3>
           <label class="link-rename-label" for="linkRenameInput">新名稱</label>
           <input id="linkRenameInput" maxlength="20" autocomplete="off" required autofocus>
           <div class="link-settings-dialog-actions"><button type="button" class="link-action" id="linkRenameCancel">取消</button><button type="submit" class="link-action add" id="linkRenameConfirm" disabled>確認改名</button></div>
         </form>
       </dialog>
       <dialog class="link-settings-dialog" id="linkDeleteDialog" aria-labelledby="linkDeleteTitle" aria-describedby="linkDeleteImpact linkDeleteWarning">
-        <h3 id="linkDeleteTitle"></h3>
+        <h3 id="linkDeleteTitle">將 <span class="link-slot-title"></span> 刪除？</h3>
         <div id="linkDeleteImpact"><strong id="linkDeleteTotal"></strong><div id="linkDeleteDetail"></div></div>
         <p id="linkDeleteWarning"></p><p id="linkDeleteNotice" role="status" hidden></p>
-        <div class="link-settings-dialog-actions"><button type="button" class="link-action" id="linkDeleteCancel" autofocus>取消</button><button type="button" class="btn-danger" id="linkDeleteConfirm">列入刪除</button></div>
+        <div class="link-settings-dialog-actions"><button type="button" class="link-action" id="linkDeleteCancel" autofocus>取消</button><button type="button" class="btn-danger" id="linkDeleteConfirm">確認刪除</button></div>
       </dialog>
   </div>
 </div>
@@ -3967,7 +3971,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16A";
+const APP_VERSION = "2026.12.16B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13657,7 +13661,7 @@ function openLinkRename(id){
   const slot=draftSlot(id);
   if(!slot)return;
   renamingLinkSlot=id;
-  document.getElementById("linkRenameTitle").textContent="重新命名「"+slot.name+"」";
+  document.querySelector("#linkRenameTitle .link-slot-title").textContent=slot.name;
   linkRenameInput.value=slot.name;
   linkRenameConfirm.disabled=true;
   linkRenameDialog.showModal();
@@ -13691,7 +13695,7 @@ function linkDeleteImpact(slot, records=items){
 }
 function showLinkDeleteImpact(impact,changed=false){
   pendingLinkDelete=impact;
-  document.getElementById("linkDeleteTitle").textContent="將「"+impact.name+"」列入刪除？";
+  document.querySelector("#linkDeleteTitle .link-slot-title").textContent=impact.name;
   document.getElementById("linkDeleteTotal").textContent=impact.count?"有 "+impact.count+" 筆物件使用這個欄位":"目前沒有物件使用這個欄位";
   document.getElementById("linkDeleteDetail").textContent=impact.count?"有網址 "+impact.urls+" 筆 · 已勾無 "+impact.none+" 筆 · 單獨改名 "+impact.renamed+" 筆":"";
   document.getElementById("linkDeleteWarning").textContent=impact.count?"按「套用」後，所有物件在這一欄的網址、單獨設定的名稱和「無」標記都會刪除，無法復原。物件本身會保留。":"按「套用」後，這個欄位會從所有物件移除。刪除後無法復原。";
