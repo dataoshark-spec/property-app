@@ -1845,7 +1845,12 @@ try{
   .category-custom button{font:inherit;font-weight:700;min-height:36px;border:0;border-radius:8px;background:var(--accent);color:white;cursor:pointer;}
   #catSelMenu{min-width:min(210px,calc(100vw - 24px));}
   .category-custom [data-close-category]{display:none;}
-  #catSelMenu .category-custom{grid-template-columns:1fr 1fr;}
+  #catSelMenu .category-custom{grid-template-columns:1fr 1fr;margin-top:5.5px;}
+  #catSelMenu.compact .category-custom{margin-top:12.5px;}
+  @media(pointer:coarse){
+    #catSelMenu .category-custom{margin-top:4px;}
+    #catSelMenu.compact .category-custom{margin-top:8px;}
+  }
   #catSelMenu{padding-block:0;scroll-padding-block:60px;}
   #catSelMenu [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
   #catSelMenu .category-clear{width:100%;min-height:40px;justify-content:center;align-items:center;background:transparent;color:var(--ink-soft);}
@@ -3756,7 +3761,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15T";
+const APP_VERSION = "2026.12.15U";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
