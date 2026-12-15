@@ -1167,6 +1167,15 @@ try{
     display:-webkit-box;-webkit-line-clamp:4;line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
   .confirm-desc{font-size:.9rem;color:var(--ink-soft);line-height:1.75;margin-top:11px;}
   .confirm-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;}
+  #confirmBg.single-delete .confirm{max-height:100%;overflow:auto;overscroll-behavior:contain;}
+  #confirmTitle [data-delete-kind]{color:var(--ink-soft);white-space:nowrap;}
+  .confirm-subject{color:var(--ink);font-weight:650;overflow-wrap:anywhere;background:var(--surface-2);
+    border-radius:9px;padding:8px 12px;margin-top:12px;max-height:min(32vh,12em);overflow:auto;}
+  #confirmBg.single-delete #confirmDesc{text-align:center;}
+  #confirmBg.single-delete .confirm-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;}
+  #confirmBg.single-delete .confirm-foot>button{min-width:0;width:100%;padding-inline:6px;}
+  #confirmDesc .delete-result{display:inline-block;}
+  #confirmDesc [data-delete-undo]{color:var(--accent-deep);white-space:nowrap;}
   .btn-danger{background:var(--danger);color:#fff;border:none;font-family:inherit;font-weight:700;font-size:.95rem;
     padding:11px 20px;border-radius:11px;cursor:pointer;transition:filter .15s ease;}
   .btn-danger:hover{filter:brightness(.93);}
@@ -2829,6 +2838,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
   <div class="modal-bg center" id="confirmBg">
     <div class="confirm">
       <p class="confirm-title" id="confirmTitle"></p>
+      <p class="confirm-subject" id="confirmSubject" hidden></p>
       <p class="confirm-desc" id="confirmDesc"></p>
       <div class="confirm-foot">
         <button class="btn-ghost" id="confirmCancel">取消</button>
@@ -3817,7 +3827,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AB";
+const APP_VERSION = "2026.12.15AC";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6797,7 +6807,7 @@ tableWrap.addEventListener("click", e=>{
   if (delBtn){
     const it = tFindItem(delBtn); if (!it) return;
     const tr = delBtn.closest("tr");
-    askConfirm(`刪除「${it.name || "這筆"}」？`, "刪除後可用「還原」找回最近刪除的物件。", ()=>{
+    askPropertyDelete(it, ()=>{
       markDeleted([it.id]); saveDeleted();
       items = items.filter(x => x.id !== it.id); saveItems(); onLocalChange("data");
       tr.classList.add("trow-removing"); setTimeout(()=>applyFilter(), 220);
@@ -8510,19 +8520,44 @@ function tabTrapTarget(){
 }
 const confirmBg = document.getElementById("confirmBg");
 let confirmCb = null, confirmCancelCb = null, _confirmDownOnBg = false;
-function askConfirm(title, detail, onYes){
-  document.getElementById("confirmTitle").textContent = title;
+const confirmSubject = document.getElementById("confirmSubject");
+function askPropertyDelete(item, onYes){
+  const kind = document.createElement("span"), undo = document.createElement("span");
+  kind.dataset.deleteKind = "";
+  kind.textContent = "這筆物件";
+  undo.dataset.deleteUndo = "";
+  undo.textContent = "還原";
+  const title = document.createDocumentFragment(), detail = document.createDocumentFragment();
+  title.append("刪除 ", kind, " ？");
+  const result = document.createElement("span");
+  result.className = "delete-result";
+  result.textContent = "找回最近刪除的物件。";
+  detail.append("刪除後可用 ", undo, " ", result);
+  const showName = tableFields().includes("name");
+  const subject = showName ? String(item?.name || "").trim() : "";
+  askConfirm(title, detail, onYes, {singleDelete:true, subject});
+}
+function askConfirm(title, detail, onYes, {singleDelete = false, subject = ""} = {}){
+  confirmBg.classList.toggle("single-delete", singleDelete);
+  confirmSubject.textContent = subject;
+  confirmSubject.hidden = !subject;
+  document.getElementById("confirmTitle").replaceChildren(title);
   const descEl = document.getElementById("confirmDesc");
-  descEl.textContent = detail || "";
+  descEl.replaceChildren(detail || "");
   descEl.style.display = detail ? "block" : "none";
   const ok = document.getElementById("confirmOk"), cancel = document.getElementById("confirmCancel");
-  ok.textContent = "確定"; ok.className = "btn-danger"; cancel.textContent = "取消";
+  ok.textContent = singleDelete ? "刪除物件" : "確定"; ok.className = "btn-danger"; cancel.textContent = "取消";
   confirmCb = onYes; confirmCancelCb = null;
   lockOverlay();
   confirmBg.classList.add("open");
   focusTrapEl(cancel);
 }
-function closeConfirm(){ confirmBg.classList.remove("open"); unlockOverlay(); confirmCb = null; confirmCancelCb = null; applyPendingMergeIfAny(); }
+function closeConfirm(){
+  confirmBg.classList.remove("open", "single-delete");
+  confirmSubject.hidden = true;
+  confirmSubject.textContent = "";
+  unlockOverlay(); confirmCb = null; confirmCancelCb = null; applyPendingMergeIfAny();
+}
 document.getElementById("confirmOk").addEventListener("click", () => { const cb = confirmCb; closeConfirm(); if (cb) cb(); });
 document.getElementById("confirmCancel").addEventListener("click", () => { const cb = confirmCancelCb; closeConfirm(); if (cb) cb(); });
 confirmBg.addEventListener("pointerdown", e => { _confirmDownOnBg = e.target === confirmBg; });
@@ -9600,7 +9635,7 @@ function saveForm(){
 function deleteItem(id){
   const d = items.find(x => x.id === id);
   if (!d) return;
-  askConfirm(`刪除「${d.name}」？`, "刪除後可用「還原」找回最近刪除的物件。", () => {
+  askPropertyDelete(d, () => {
     items = items.filter(x => x.id !== id);
     markDeleted([id]); saveDeleted();
     saveItems();
@@ -12690,7 +12725,7 @@ selCancel.addEventListener("click", exitSelectMode);
 selDelete.addEventListener("click", () => {
   if (!selected.size) return;
   const n = selected.size;
-  askConfirm(`刪除所選 ${n} 筆物件？`, "刪除後可按一次「還原」找回這一批物件。", () => {
+  const removeSelected = () => {
     if (openNeedId && selected.has(openNeedId) && typeof closeNeedExp === "function") closeNeedExp();
     markDeleted(selected);
     saveDeleted();
@@ -12701,7 +12736,13 @@ selDelete.addEventListener("click", () => {
     applyFilter();
     onLocalChange("data");
     toast(`已刪除 ${n} 筆物件`);
-  });
+  };
+  if (n === 1){
+    const [id] = selected;
+    askPropertyDelete(items.find(item => item.id === id), removeSelected);
+  } else {
+    askConfirm(`刪除所選 ${n} 筆物件？`, "刪除後可按一次「還原」找回這一批物件。", removeSelected);
+  }
 });
 document.getElementById("modalSave").addEventListener("click", saveForm);
 document.getElementById("modalCancel").addEventListener("click", closeForm);
