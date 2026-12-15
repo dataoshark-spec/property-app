@@ -1100,7 +1100,7 @@ try{
   #calBg.over-modal{background:rgba(255,255,255,.99);}
   [data-theme="dark"] #calBg.over-modal{background:rgba(6,10,13,.99);}
   .cal{background:var(--card);width:100%;max-width:420px;border-radius:26px;padding:20px 22px 22px;box-shadow:0 22px 60px rgba(22,34,42,.32);}
-  #calBg .cal{max-height:100%;overflow-y:auto;overscroll-behavior:contain;}
+  #calBg .cal{max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;}
   .cal-fmt{display:flex;justify-content:flex-end;margin-bottom:2px;}
   #calBatchHeading{margin-right:auto;line-height:1.35;color:var(--ink);}
   #calBatchScope{display:block;font-size:.8rem;margin-top:3px;color:var(--ink-soft);}
@@ -3756,7 +3756,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15R";
+const APP_VERSION = "2026.12.15S";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -13724,15 +13724,23 @@ function horizontalBackSwipe(dx,dy,elapsed){
 (function(){
   let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureLayer = null;
 
+  function selectingCategoryText(el){
+    return el.selectionStart!==el.selectionEnd || el.closest("[data-composing]");
+  }
   function claimHorizontalDismiss(e){
     if (!track || skip || !e.cancelable || e.touches.length !== 1) return;
     const t=e.touches[0], dx=Math.abs(t.screenX-sx), dy=Math.abs(t.screenY-sy);
+    if (gestureLayer===catSel && e.target.matches("[data-card-query]") && selectingCategoryText(e.target)){
+      skip=true;
+      return;
+    }
     if (dx>12 && dx>1.5*dy) e.preventDefault();
   }
   catBg.addEventListener("touchmove",e=>{
     if(gestureLayer===catBg)claimHorizontalDismiss(e);
   },{passive:false});
   document.getElementById("categorySheet").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
+  document.getElementById("calBg").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   catSelMenu.addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   function overlayOpen(){
@@ -13780,6 +13788,10 @@ function horizontalBackSwipe(dx,dy,elapsed){
     if(gestureLayer){
       sx=t.screenX;sy=t.screenY;
       skip=!!el.closest('.need-order-mini .mini-row,input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,#catBg .cat-color,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
+      // 搜尋框可橫滑收起選單，組字、選字及長文字內的捲動仍交給輸入框。
+      if(gestureLayer===catSel && el.matches("[data-card-query]")){
+        skip=selectingCategoryText(el) || (document.activeElement===el && el.scrollWidth>el.clientWidth);
+      }
       if(document.getElementById("saveErrorRetry")||document.getElementById("dataSafetyPanel"))skip=true;
       return;
     }
