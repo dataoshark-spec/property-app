@@ -1184,6 +1184,7 @@ try{
     box-shadow:0 8px 24px rgba(0,0,0,.28);opacity:0;pointer-events:none;
     transition:opacity .2s ease,transform .2s ease;max-width:88%;text-align:center;}
   .toast.copy-result{width:max-content;line-height:1.5;}
+  #toast.picker-result{box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);line-height:1.5;overflow-wrap:anywhere;}
   .toast .copied-value{color:#ffda83;overflow-wrap:anywhere;}
   .toast.show{opacity:1;transform:translate(-50%,0);}
 
@@ -3831,7 +3832,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AE";
+const APP_VERSION = "2026.12.15AF";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7142,7 +7143,7 @@ function openCategoryRename(oldKey,opener,onRenamed){
   bindCategoryAction(dialog,key=>key===oldKey?"請輸入不同的名稱":renameCategoryError(snapshot,oldKey,key),(newKey,hint)=>{
     try{commitCategoryChange(snapshot,oldKey,newKey);}
     catch(error){hint.textContent="尚未儲存。"+error.message;return;}
-    dialog.close();onRenamed?.(newKey);toast("已重新命名");
+    dialog.close();onRenamed?.(newKey);toastCategoryResult("已重新命名",snapshot.count);
   });
 }
 
@@ -8372,8 +8373,12 @@ renderSortOptions();
 // ---- Toast + confirm dialog (native alert/confirm are blocked in the sandbox) ----
 const toastEl = document.getElementById("toast");
 let toastTimer = null;
-function toast(msg, copiedText){
+function toastCategoryResult(message,count){
+  toast(message+(count?"，已更新 "+count+" 筆物件":""),undefined,"picker-result");
+}
+function toast(msg, copiedText, kind){
   if (window._saveBlocked) return;
+  toastEl.classList.toggle("picker-result", kind === "picker-result");
   toastEl.textContent = msg;
   toastEl.classList.toggle("copy-result", copiedText !== undefined);
   if (copiedText !== undefined){
@@ -13529,7 +13534,7 @@ function openCategoryDelete(oldKey,anchor,opener){
       const row=catListEl.children[position]||catListEl.lastElementChild;
       (row?.querySelector(".cat-color")||document.getElementById("catCloseX")).focus({preventScroll:true});
     }
-    toast("已刪除類別"+(count?"，已更新 "+count+" 筆物件":""));
+    toastCategoryResult("已刪除選項",count);
   });
 }
 
