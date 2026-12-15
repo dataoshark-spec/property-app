@@ -3884,7 +3884,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AG";
+const APP_VERSION = "2026.12.15AH";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7472,7 +7472,7 @@ function openCategoryRename(oldKey,opener,onRenamed){
   bindCategoryAction(dialog,key=>key===oldKey?"請輸入不同的名稱":renameCategoryError(snapshot,oldKey,key),(newKey,hint)=>{
     try{commitCategoryChange(snapshot,oldKey,newKey);}
     catch(error){hint.textContent="尚未儲存。"+error.message;return;}
-    dialog.close();onRenamed?.(newKey);toastCategoryResult("已重新命名",snapshot.count);
+    dialog.close();onRenamed?.(newKey);toast(snapshot.count?"已重新命名，並更新"+snapshot.count+"筆物件":"已重新命名，並無更新物件",undefined,"picker-result");
   });
 }
 
