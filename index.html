@@ -1013,6 +1013,62 @@ try{
   .table-wrap.search-hint th[data-col="store"] .th-label,
   .table-wrap.search-hint th[data-col="note"] .th-label{color:#FFE08A;}
   .fpanel{background:var(--card);width:100%;max-width:390px;max-height:80dvh;border-radius:20px;padding:15px 16px 16px;box-shadow:0 18px 50px rgba(22,34,42,.3);display:flex;flex-direction:column;}
+  #dueRangeFields:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:7px;margin:6px 0 8px;color:var(--ink-soft);flex:none}
+  #dueRangeFields button{display:flex;align-items:center;justify-content:space-between;background:var(--card);color:var(--ink-soft);font:inherit;font-size:15px;line-height:1.25;min-width:0;padding:0 10px;height:46px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+  #dueRangeFields button.filled{color:var(--ink);font-weight:600}
+  #dueRangeFields svg{width:17px;height:17px;color:var(--ink-soft);flex:none}
+  @media(max-width:380px){#dueRangeFields button{font-size:14px;padding-inline:6px}#dueRangeFields svg{width:15px}}
+  @media(max-width:315px){#dueRangeFields svg{display:none}}
+  #fltBg:has(+ #dueCalendar[open]) .fpanel{opacity:0}
+  #dueCalendar{--day-height:clamp(34px,calc((100dvh - 312px)/6),50px);width:min(366px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 18px - var(--safe-top) - var(--safe-bottom));margin:auto;box-sizing:border-box;padding:14px 17px 17px;border:1px solid var(--line);border-radius:20px;color:var(--ink);background:var(--card);box-shadow:0 18px 50px rgba(22,34,42,.23);overflow:auto;overscroll-behavior:contain}
+  #dueCalendar::backdrop{background:transparent}
+  #dueCalendar,#fltBg:has(#dueRangeFields:not([hidden])) .fpanel{touch-action:pan-y pinch-zoom}
+  #dueCalendar button{display:flex;align-items:center;justify-content:center;box-sizing:border-box;background:none;color:var(--ink);padding:0;border:0;font:inherit;font-size:15px;line-height:1.35;min-width:0;cursor:pointer}
+  #dueCalendar button:disabled{opacity:.42;cursor:default}
+  #dueCalendar button:focus-visible,#dueRangeFields button:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px;box-shadow:none}
+  .range-status,.range-month{display:flex;align-items:center;justify-content:space-between;font-weight:600}
+  .range-status{font-size:14px;color:var(--accent-deep)}
+  .range-status .invalid{color:var(--danger)}
+  #dueCalendar [data-range-format]{height:36px;padding-inline:13px;background:var(--surface-1);color:var(--ink-soft);border:1px solid var(--line);font-size:13px;font-weight:600;border-radius:999px}
+  .range-month{height:48px;font-size:21px}
+  #dueCalendar .range-month button{width:42px;height:42px;font-size:28px;color:var(--ink-soft);border-radius:10px}
+  .range-week,.range-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+  .range-week{height:34px;align-items:center;color:var(--text-faint);font-size:14px;font-weight:600}
+  .range-days{grid-template-rows:repeat(6,var(--day-height));isolation:isolate}
+  #dueCalendar [data-range-day]{position:relative;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+  #dueCalendar .range-days .weekend,.range-week span:first-child,.range-week span:last-child{color:#D64C55}
+  [data-theme="dark"] #dueCalendar .range-days .weekend,[data-theme="dark"] .range-week span:is(:first-child,:last-child){color:#FF9199}
+  .range-days button span{width:min(42px,100%,calc(var(--day-height) - 2px));aspect-ratio:1;display:grid;place-items:center;border-radius:50%}
+  .range-days .within::before{content:"";position:absolute;z-index:-1;inset:12% 0;background:var(--accent-tint)}
+  .range-days .start::before{left:50%}
+  .range-days .end::before{right:50%}
+  .range-days :is(.start,.end) span{background:var(--accent);color:white;font-weight:700}
+  #dueCalendar .range-endpoints,#dueCalendar .range-actions{display:grid;gap:10px;margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dueCalendar .range-endpoints{border-top:1px solid var(--line);padding-top:10px}
+  #dueCalendar .range-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #dueCalendar :is(.range-endpoints,.range-actions) button{min-height:50px;color:var(--ink-soft);font-weight:600;font-size:14px;border:1px solid var(--line);border-radius:12px}
+  #dueCalendar .range-endpoints button{flex-direction:column;gap:2px;min-height:55px;font-size:13px}
+  #dueCalendar .range-endpoints b{font-size:16px;color:var(--ink);font-weight:600}
+  #dueCalendar .range-endpoints [aria-pressed="true"]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-deep)}
+  #dueCalendar button[data-range-cancel]{border-color:#F4969F;color:var(--danger)}
+  #dueCalendar button[data-range-done]{background:var(--accent);border-color:var(--accent);color:white}
+  #dueCalendar button[data-range-done]:focus-visible{outline-color:white;outline-offset:-4px}
+  @media(max-width:360px),(max-height:610px){
+    #dueCalendar{padding:10px}
+    #dueCalendar .range-status{font-size:13px}
+    #dueCalendar [data-range-format]{padding-inline:9px}
+    #dueCalendar .range-month{font-size:19px;height:42px}
+    #dueCalendar .range-week{height:28px}
+    #dueCalendar .range-days button{font-size:16px}
+    #dueCalendar .range-endpoints,#dueCalendar .range-actions{margin-top:6px;gap:6px}
+    #dueCalendar .range-endpoints{padding-top:6px}
+    #dueCalendar .range-endpoints button,#dueCalendar .range-actions button{min-height:44px}
+  }
+  @media(max-height:490px){
+    #dueCalendar{--day-height:34px}
+    #dueCalendar .range-actions{padding-block:4px}
+    #dueCalendar .range-days button{scroll-margin-block:12px}
+  }
   .fpanel-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:1.02rem;color:var(--ink);margin-bottom:8px;}
   /* Shared close control for selection, appearance and filter panels. */
   .fpanel-head .fx, .modal-head button.x, .lp-head .lp-close,
@@ -1028,7 +1084,20 @@ try{
   .link-panel-tabs:has([data-filter-title]){grid-auto-columns:auto;min-width:0}
   .link-panel-tabs [data-filter-title][aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #0002}
   @media(max-width:380px){.link-panel-tabs button{padding-inline:5px}}
-  #fltBody .fopt{flex:none;padding:0}
+  #fltBody .fopt{flex:none;padding:0;position:relative}
+  #fltBody .fopt:not([hidden])~.fopt:not([hidden])::before{content:"";position:absolute;top:-1px;left:8px;right:8px;height:1px;background:var(--line);pointer-events:none}
+  #fltBody .fopt-main:has(:focus-visible){outline:2px solid var(--accent-deep);outline-offset:-2px;border-radius:9px}
+  #fltBody .fopt-main input{box-sizing:border-box;width:18px;height:18px}
+  #fltBody .fopt-main mark{background:#ffeb9c;color:#392900;border-radius:2px}
+  #filterSummary [data-filter-hits]{color:#936500}
+  [data-theme="dark"] #filterSummary [data-filter-hits]{color:#ffd65c}
+  #filterSummary [data-filter-total]{color:var(--ink-soft)}
+  #filterSummary>span{white-space:nowrap}
+  @media(max-width:350px){#filterSearch #filterMatches{padding-inline:3px}#filterSearch #filterSummary{font-size:12px}}
+  #filterSearch:not([hidden])~#fltBody .fopt-empty .fopt-main>span{position:static;transform:none;text-align:left}
+  /* Cover the subpixel boundary between the scrolling list and the two hints. */
+  #fltBody + .option-scroll-layer{overflow:visible}
+  #fltBody + .option-scroll-layer .bulk-scroll-hint{box-shadow:0 2px var(--card)}
   #fltBody .fopt-main{box-sizing:border-box;position:relative;min-height:44px;line-height:1.5;gap:8px;padding:6px 9px}
   #fltBody .fopt-main input{margin:0}
   #fltBody .fopt-count{margin-left:auto}
@@ -2878,8 +2947,9 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       <div class="fpanel-head"><span id="fltTitle" data-filter-title></span><button type="button" class="fx" id="fltX" aria-label="關閉篩選">×</button></div>
       <div id="filterSearch" hidden>
         <label><input id="filterQuery" type="text" maxlength="500" data-filter-query><button id="filterReset" type="button" aria-label="清除搜尋" hidden>×</button></label>
-        <span id="filterSummary" role="status"></span><button id="filterMatches" type="button">全選符合</button>
+        <span id="filterSummary" role="status" data-filter-summary></span><button id="filterMatches" data-filter-matches type="button">全選符合</button>
       </div>
+      <div id="dueRangeFields" hidden><button type="button" data-range-open="start" aria-haspopup="dialog"><span>起日</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button><span aria-hidden="true">–</span><button type="button" data-range-open="end" aria-haspopup="dialog"><span>迄日</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button></div>
       <div class="fpanel-body" id="fltBody"></div>
       <button type="button" class="s-btn" id="fltGen" hidden>生成／複製</button>
       <div class="fpanel-foot">
@@ -2888,6 +2958,21 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
     </div>
   </div>
+  <dialog id="dueCalendar" data-range-calendar aria-label="到期日期區間">
+    <div class="range-status"><span role="status"></span><button type="button" data-range-format>日期格式切換</button></div>
+    <div class="range-month"><button type="button" data-range-prev aria-label="上一個月">‹</button><strong aria-live="polite"></strong><button type="button" data-range-next aria-label="下一個月">›</button></div>
+    <div class="range-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+    <div class="range-days"></div>
+    <div class="range-endpoints">
+      <button type="button" data-range-edit="start">起日<b>—</b></button>
+      <button type="button" data-range-edit="end">迄日<b>—</b></button>
+    </div>
+    <div class="range-actions">
+      <button type="button" data-range-clear>清除日期</button>
+      <button type="button" data-range-cancel>取消</button>
+      <button type="button" data-range-done disabled>完成</button>
+    </div>
+  </dialog>
 
   <!-- ===== Confirm dialog ===== -->
   <div class="modal-bg center" id="confirmBg">
@@ -3882,7 +3967,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AI";
+const APP_VERSION = "2026.12.16A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4881,40 +4966,90 @@ function initFilterSearch(f){
   filterMatches.hidden=note;
   composingFilter=false;
 }
-function updateFilterChoices(){
+function highlightFilterName(label,word,normalized){
+  const text=label.title;
+  if(!word){if(label.firstElementChild)label.textContent=text;return;}
+  // Map normalized matches to the original glyphs, including full-width input.
+  let offsets;
+  if(normalized.length!==text.length){
+    offsets=[];
+    let pos=0;
+    for(const c of text){
+      const end=pos+c.length;
+      for(let i=0;i<c.normalize("NFKC").toLowerCase().length;i++)offsets.push([pos,end]);
+      pos=end;
+    }
+  }
+  let from=0,at=normalized.indexOf(word);
+  const parts=[];
+  while(at>=0){
+    const start=offsets?.[at]?.[0]??at,end=offsets?.[at+word.length-1]?.[1]??at+word.length;
+    if(start>=from){
+      const mark=document.createElement("mark");
+      mark.textContent=text.slice(start,end);
+      parts.push(text.slice(from,start),mark);from=end;
+    }
+    at=normalized.indexOf(word,at+word.length);
+  }
+  label.replaceChildren(...parts,text.slice(from));
+}
+function updateFilterChoices(preview=composingFilter){
   if(filterSearch.hidden||!fltField)return;
-  const f=fltField,word=filterWord(filterBox.value),note=f==="note";
+  const f=fltField,word=filterWord(filterBox.value);
   filterReset.hidden=!filterBox.value;
   const body=document.getElementById("fltBody");
-  if(note){
-    if(noteKeyword!==word){
+  if(f==="note"){
+    if(!preview&&noteKeyword!==word){
       noteKeyword=word;saveColFilterState();applyFilter();
     }
-    const counts=columnOptionCounts("note");
+    const counts=columnOptionCounts("note",word);
+    let total=0;
     for(const row of body.querySelectorAll(".fopt")){
       const n=counts.get(row.dataset.val)||0;
       row.querySelector("small").textContent=n+" 筆";row.classList.toggle("zero",!n);
+      if(!colFilter.note?.size||colFilter.note.has(row.dataset.val))total+=n;
     }
-    filterSummary.textContent="符合 "+getFilteredItems().length+" 筆";
+    filterSummary.textContent="符合 "+total+" 筆";
     return;
   }
   let shown=0,checked=0,records=0;
   for(const row of body.querySelectorAll(".fopt")){
-    const match=!word||(!row.classList.contains("fopt-empty")&&filterWord(row.dataset.val).includes(word));
+    const empty=row.classList.contains("fopt-empty"),label=row.querySelector(".fopt-main>span");
+    const name=word?filterWord(label.title):"";
+    const match=!word||(!empty&&name.includes(word));
     if(row.hidden===match)row.hidden=!match;
-    if(!match)continue;
+    if(!match){if(label.firstElementChild){label.textContent=label.title;delete label.dataset.match;}continue;}
+    if(!empty&&label.dataset.match!==word){
+      highlightFilterName(label,word,name);
+      label.dataset.match=word;
+    }
     shown++;records+=Number.parseInt(row.querySelector("small").textContent,10);
     if(row.querySelector("input").checked)checked++;
   }
-  filterSummary.textContent=shown?"符合 "+shown+" 項 · "+records+" 筆":"沒有符合的選項";
-  filterMatches.disabled=!shown;
+  {
+    const hits=document.createElement("span"),total=document.createElement("span");
+    hits.dataset.filterHits="";total.dataset.filterTotal="";
+    hits.textContent="符合 "+shown+" 項";total.textContent="共 "+records+" 筆";
+    filterSummary.replaceChildren(hits," ",total);
+  }
+  let empty=body.querySelector("[data-filter-empty]");
+  if(!shown&&!empty){
+    empty=document.createElement("div");empty.dataset.filterEmpty="";
+    empty.className="fbud-hint";empty.textContent="沒有符合的選項";body.append(empty);
+  }else if(shown)empty?.remove();
+  filterMatches.disabled=preview||!shown;
   filterMatches.textContent=shown&&shown===checked?"取消全選":"全選符合";
 }
+function previewFilterQuery(){
+  updateFilterChoices(composingFilter);
+  document.getElementById("fltBody").scrollTop=0;
+}
 filterBox.addEventListener("compositionstart",()=>{composingFilter=true;filterMatches.disabled=true;});
-filterBox.addEventListener("compositionend",()=>{composingFilter=false;updateFilterChoices()});
+filterBox.addEventListener("compositionupdate",()=>requestAnimationFrame(()=>{if(composingFilter)previewFilterQuery();}));
+filterBox.addEventListener("compositionend",()=>{composingFilter=false;previewFilterQuery();});
 filterBox.addEventListener("input",e=>{
-  if(composingFilter||e.isComposing)return;
-  updateFilterChoices();document.getElementById("fltBody").scrollTop=0;
+  if(e.isComposing)composingFilter=true;
+  previewFilterQuery();
 });
 filterBox.addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||composingFilter){e.stopPropagation();return;}
@@ -4940,13 +5075,164 @@ filterMatches.onclick=()=>{
 };
 
 const colFilter = { cat:null, layout:null, floor:null, agent:null, store:null, name:null, addr:null, tel:null, note:null };
-const dueFilter = new Set();
-const DUE_FILTER_LABELS = {dated:"有時間", unknown:"不確定", blank:"空白"};
+const dueFilter=new Set();
+const DUE_FILTER_LABELS={dated:"有時間",unknown:"不確定",blank:"空白"};
+const rangeDay=86400000;
+let dueRange=null,dueDraft=null;
+const dueFields=document.getElementById("dueRangeFields"),dueCalendar=document.getElementById("dueCalendar");
+function validRange(value){
+  const valid=v=>Number.isInteger(v)&&v%rangeDay===0&&v>=Date.UTC(1912,0,1)&&v<=Date.UTC(9999,11,31);
+  return value&&valid(value.start)&&valid(value.end)&&value.start<=value.end;
+}
+function withinDueRange(due,range){
+  if(!range)return true;
+  // Records store ROC yyyMMdd. Use UTC midnight for date-only inclusive comparisons.
+  const s=String(due).replace(/\D/g,"");
+  const day=Date.UTC(1911+Number(s.slice(0,-4)),Number(s.slice(-4,-2))-1,Number(s.slice(-2)));
+  return day>=range.start&&day<=range.end;
+}
 function matchesDueFilter(item){
   if(!dueFilter.size)return true;
-  const state = item.due ? "dated" : item.dueUnknown === true ? "unknown" : "blank";
-  return dueFilter.has(state);
+  if(item.due)return dueFilter.has("dated")&&withinDueRange(item.due,dueRange);
+  return dueFilter.has(item.dueUnknown===true?"unknown":"blank");
 }
+function formatRangeDay(day,roc){
+  const iso=new Date(day).toISOString().slice(0,10);
+  return (roc?Number(iso.slice(0,4))-1911:iso.slice(0,4))+iso.slice(4).replaceAll("-","/");
+}
+function renderDueFields(){
+  dueFields.hidden=!dueDraft;
+  if(!dueDraft)return;
+  for(const button of dueFields.querySelectorAll("button")){
+    const key=button.dataset.rangeOpen,label=key==="start"?"起日":"迄日";
+    const text=dueDraft.range?formatRangeDay(dueDraft.range[key],dueDraft.roc):"";
+    button.firstElementChild.textContent=text||label;
+    button.setAttribute("aria-label",text?label+" "+text:label);
+    button.classList.toggle("filled",!!text);
+  }
+}
+function setDueDraftRange(range){
+  const {values}=dueDraft;
+  const manual=dueDraft.range?dueDraft.range.manual:values.has("dated");
+  dueDraft.range=range?{...range,manual}:null;
+  if(range||manual)values.add("dated");else values.delete("dated");
+  renderDueFields();
+  const row=document.querySelector('#fltBody [data-val="dated"]');
+  if(row){
+    const n=columnOptionCounts("due").get("dated")||0;
+    row.querySelector("input").checked=values.has("dated");
+    row.querySelector("small").textContent=n+" 筆";row.classList.toggle("zero",!n);
+  }
+}
+function applyDueDraft(){
+  if(!dueDraft||dueCalendar.open)return;
+  dueFilter.clear();
+  for(const key of dueDraft.values)dueFilter.add(key);
+  dueRange=dueDraft.range;
+  saveColFilterState();applyFilter();
+}
+function openDueCalendar(opener){
+  if(!dueDraft||dueCalendar.open)return;
+  const calendar=dueCalendar,get=selector=>calendar.querySelector(selector);
+  const days=get(".range-days"),status=get('[role="status"]'),done=get("[data-range-done]");
+  const first=(day,offset=0)=>{
+    const d=new Date(day);
+    return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+offset,1);
+  };
+  const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+  const draft={start:dueDraft.range?.start??null,end:dueDraft.range?.end??null};
+  let editing=draft.start==null?"start":opener.dataset.rangeOpen;
+  let month=first(draft[editing]??today),roc=dueDraft.roc,error="";
+  function render(){
+    const {start,end}=draft,full=validRange(draft);
+    const d=new Date(month),year=d.getUTCFullYear();
+    get(".range-month strong").textContent=(roc?"民國 "+(year-1911):year)+" 年 "+(d.getUTCMonth()+1)+" 月";
+    get("[data-range-prev]").disabled=month<=Date.UTC(1912,0,1);
+    get("[data-range-next]").disabled=month>=Date.UTC(9999,11,1);
+    get("[data-range-format]").setAttribute("aria-label","日期格式切換，切換為"+(roc?"西元":"民國"));
+    status.textContent=error||(editing?"請選擇"+(editing==="start"?"起日":"迄日"):"已選 "+((end-start)/rangeDay+1)+" 天");
+    status.classList.toggle("invalid",!!error);
+    done.disabled=!!error||(!full&&!(start==null&&end==null&&dueDraft.range));
+    for(const button of calendar.querySelectorAll("[data-range-edit]")){
+      const key=button.dataset.rangeEdit;
+      button.querySelector("b").textContent=draft[key]==null?"—":formatRangeDay(draft[key],roc);
+      button.setAttribute("aria-pressed",String(editing===key));
+    }
+    if(days.dataset.month!==String(month)){
+      const fragment=document.createDocumentFragment(),offset=d.getUTCDay(),length=(first(month,1)-month)/rangeDay;
+      for(let i=0;i<42;i++){
+        const n=i-offset+1;
+        if(n<1||n>length){fragment.append(document.createElement("span"));continue;}
+        const b=document.createElement("button"),face=document.createElement("span");
+        b.type="button";b.dataset.rangeDay=new Date(month+(n-1)*rangeDay).toISOString().slice(0,10);
+        if(month+(n-1)*rangeDay===today)b.setAttribute("aria-current","date");
+        face.textContent=n;b.append(face);fragment.append(b);
+      }
+      days.replaceChildren(fragment);days.dataset.month=String(month);
+    }
+    for(const b of days.querySelectorAll("button")){
+      const day=Date.parse(b.dataset.rangeDay),weekday=new Date(day).getUTCDay();
+      const inside=full&&day>=start&&day<=end;
+      b.classList.toggle("weekend",weekday===0||weekday===6);
+      b.classList.toggle("within",inside&&start!==end);
+      b.classList.toggle("start",day===start);
+      b.classList.toggle("end",day===end);
+      b.setAttribute("aria-pressed",String(inside||day===start||day===end));
+      b.setAttribute("aria-label",formatRangeDay(day,roc)+(day===start?" 起日":"")+(day===end?" 迄日":""));
+    }
+  }
+  function finish(accept=false){
+    if(!calendar.open||accept&&done.disabled)return;
+    calendar.close();
+    if(accept&&dueDraft){
+      dueDraft.roc=roc;
+      setDueDraftRange(validRange(draft)?draft:null);
+    }
+    if(fltField==="due")opener.focus({preventScroll:true});
+  }
+  calendar.oncancel=e=>{e.preventDefault();finish();};
+  calendar.onkeydown=e=>{
+    e.stopPropagation();
+    if(e.key==="Escape"){e.preventDefault();finish();}
+  };
+  calendar.onclick=e=>{
+    const b=e.target.closest("button");
+    if(!b){
+      if(e.target===calendar){
+        const r=calendar.getBoundingClientRect();
+        if(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)finish();
+      }
+      return;
+    }
+    if(b.disabled)return;
+    const a=b.dataset;
+    if("rangeDone" in a)return finish(true);
+    if("rangeCancel" in a)return finish();
+    if("rangePrev" in a||"rangeNext" in a)month=first(month,"rangePrev" in a?-1:1);
+    if("rangeFormat" in a)roc=!roc;
+    if("rangeClear" in a){draft.start=draft.end=null;editing="start";error="";}
+    if(a.rangeEdit){
+      editing=draft.start==null?"start":a.rangeEdit;error="";
+      if(draft[editing]!=null)month=first(draft[editing]);
+    }
+    if(a.rangeDay){
+      const day=Date.parse(a.rangeDay);
+      editing=editing||"end";
+      if(editing==="end"&&day<draft.start)error="迄日不能早於起日";
+      else if(editing==="start"&&draft.end!=null&&day>draft.end)error="起日不能晚於迄日";
+      else{draft[editing]=day;editing=draft.end==null?"end":null;error="";}
+    }
+    render();
+  };
+  render();
+  calendar.showModal();calendar.scrollTop=0;
+  const current=get(editing==="start"?".range-days .start":".range-days .end");
+  (current||get('[aria-current="date"]')||get(".range-days button")).focus({preventScroll:true});
+}
+dueFields.addEventListener("click",e=>{
+  const opener=e.target.closest("[data-range-open]");
+  if(opener)openDueCalendar(opener);
+});
 const fltP = { lo:null, hi:null };   // 售價範圍(比照客戶總覽「預算」)
 const fltF = {lo:null,hi:null,totalLo:null,totalHi:null};
 const floorRangeOn = () => Object.values(fltF).some(value=>value!=null);
@@ -5243,7 +5529,7 @@ function anyColFilter(){
   return Object.keys(colFilter).some(k => colFilter[k] && colFilter[k].size);
 }
 function clearAllColFilters(){
-  noteKeyword="";dueFilter.clear();
+  noteKeyword="";dueFilter.clear();dueRange=null;
   Object.keys(colFilter).forEach(k => colFilter[k] = null);
   fltP.lo = null; fltP.hi = null;
   Object.assign(fltF,{lo:null,hi:null,totalLo:null,totalHi:null});
@@ -5255,6 +5541,12 @@ function resetListFilters(){
   clearAllColFilters();
 }
 const FILTER_STATE_KEY = "property_app_filters_v1";
+// A filter click can be newer than the snapshot just saved by sorting. Keep the
+// local view only for that exact settings revision, never across new preferences.
+let filterSource=null;
+function filterRevision(settings,ts){
+  return ts>0 ? JSON.stringify([ts,settings.colFilter,settings.fltP,settings.fltF]) : null;
+}
 function serializeColFilterState(){
   const o = {};
   Object.keys(colFilter).forEach(k => { const s = colFilter[k]; o[k] = s && s.size ? [...s] : null; });
@@ -5277,7 +5569,7 @@ function applyColFilterState(s){
 }
 function saveColFilterState(){
   if (!storageOK) return;
-  try { localStorage.setItem(FILTER_STATE_KEY, JSON.stringify({...serializeColFilterState(),due:[...dueFilter],noteKeyword})); } catch(e){}
+  try { localStorage.setItem(FILTER_STATE_KEY, JSON.stringify({...serializeColFilterState(),filterSource,due:[...dueFilter],dueRange,noteKeyword})); } catch(e){}
 }
 function loadColFilterState(){
   if (!storageOK) return;
@@ -5285,9 +5577,13 @@ function loadColFilterState(){
     const s = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
     if (s){
       applyColFilterState(s);
+      if(typeof s.filterSource==="string")filterSource=s.filterSource;
       noteKeyword=typeof s.noteKeyword==="string"?filterWord(s.noteKeyword.slice(0,500)):"";
       if(Array.isArray(s.due)) for(const state of s.due){
         if(Object.hasOwn(DUE_FILTER_LABELS,state))dueFilter.add(state);
+      }
+      if(dueFilter.has("dated")&&validRange(s.dueRange)){
+        dueRange={start:s.dueRange.start,end:s.dueRange.end,manual:s.dueRange.manual===true};
       }
     }
   } catch(e){}
@@ -5314,11 +5610,12 @@ function cleanSavedOrders(value){return Object.fromEntries(Object.entries(value)
 let filterOrder = null;   // 延遲載入:此段程式在 storageOK 定義之前執行,第一次用到時(開篩選/拖曳)才讀,避免撞上暫時性死區
 function ensureFltOrder(){ if (filterOrder === null) filterOrder = loadFltOrder(); return filterOrder; }
 function saveFltOrder(){ if (storageOK){ try { localStorage.setItem("property_app_fltorder_v1", JSON.stringify(ensureFltOrder())); } catch(e){} } }
-function columnOptionCounts(field){
+function columnOptionCounts(field,word=noteKeyword){
  const counts=new Map();
  for(const item of getFilteredItems(linkFilterState,field)){
-  if(field==="note"&&noteKeyword&&!filterNeedText(item).includes(noteKeyword))continue;
+  if(field==="note"&&word&&!filterNeedText(item).includes(word))continue;
   const key=filterItemKey(item,field);
+  if(field==="due"&&key==="dated"&&!withinDueRange(item.due,dueDraft?dueDraft.range:dueRange))continue;
   counts.set(key,(counts.get(key)||0)+1);
  }
  return counts;
@@ -5327,6 +5624,7 @@ const fltBg = document.getElementById("fltBg");
 function openColFlt(f,trigger){
   closeOtherOverlays("flt"); tableWrap.classList.remove("gen-open");
   fltField = f;
+  dueDraft=f==="due"?{values:new Set(dueFilter),range:dueRange,roc:true}:null;
   initFilterSearch(f);
   document.getElementById("fltGen").hidden = f !== "due" || tableRowActionsBlocked() || !window.matchMedia("(hover: none)").matches;
   splitFieldHeading(document.getElementById("fltTitle"),"篩選",(FLT_NAME[f]||f)+"選擇");
@@ -5344,7 +5642,9 @@ function openColFlt(f,trigger){
 function closeColFlt(){
   if (!fltBg.classList.contains("open")) return;
   const wasDue = fltField==="due";
-  fltBg.classList.remove("open"); fltField=null; unlockOverlay(); applyPendingMergeIfAny();
+  if(dueCalendar.open)dueCalendar.close();
+  dueDraft=null;
+  composingFilter=false;fltBg.classList.remove("open"); fltField=null; unlockOverlay(); applyPendingMergeIfAny();
   if(wasDue)tableWrap.querySelector('.th-flt[data-flt="due"]')?.focus({preventScroll:true});
 }
 window.closeColFlt = closeColFlt;
@@ -5379,6 +5679,7 @@ function renderFloorFilter(body){
 }
 
 function renderFltBody(){
+  renderDueFields();
   const body = document.getElementById("fltBody");
   document.getElementById("fltDone").disabled=false;
   if(fltField==="floor"){renderFloorFilter(body);return;}
@@ -5416,7 +5717,7 @@ function renderFltBody(){
     updateFilterChoices();return;
   }
   const vals = filterChoiceValues(f);
-  const counts=columnOptionCounts(f),st=isDue?dueFilter:colFilter[f];
+  const counts=columnOptionCounts(f),st=isDue?dueDraft.values:colFilter[f];
   const blank=isDue?"blank":"__EMPTY__";
   const choices=vals.map(value=>({key:filterValueKey(value),label:isDue?DUE_FILTER_LABELS[value]:value}));
   // A retained filter may name a value no longer present on any row.
@@ -5426,15 +5727,25 @@ function renderFltBody(){
   }
   choices.push({key:blank,blank:true});
   renderCheckOptions(body,f,choices,counts,st,(key,checked)=>{
-    const set=isDue?dueFilter:colFilter[f]||new Set();
+    const set=isDue?dueDraft.values:colFilter[f]||new Set();
     if(checked)set.add(key);else set.delete(key);
-    if(!isDue)colFilter[f]=set.size?set:null;
+    if(isDue){
+      if(key==="dated"&&!checked&&dueDraft.range){
+        dueDraft.range=null;setDueDraftRange(null);
+      }
+      return;
+    }
+    colFilter[f]=set.size?set:null;
     saveColFilterState();applyFilter();updateFilterChoices();
   });
   updateFilterChoices();
 }
 document.getElementById("fltX").addEventListener("click", closeColFlt);
-document.getElementById("fltDone").addEventListener("click", closeColFlt);
+document.getElementById("fltDone").addEventListener("click",()=>{
+  if(composingFilter||dueCalendar.open)return;
+  if(fltField==="due")applyDueDraft();
+  closeColFlt();
+});
 document.getElementById("fltGen").addEventListener("click", () => {
   if(fltField!=="due" || tableRowActionsBlocked())return;
   closeColFlt();
@@ -5446,7 +5757,10 @@ document.getElementById("fltClear").addEventListener("click", () => {
   if(fltField==="note")noteKeyword="";
   initFilterSearch(fltField);
   if(wasFloor){Object.assign(fltF,{lo:null,hi:null,totalLo:null,totalHi:null});colFilter.floor=null;}
-  else if (fltField === "due"){ dueFilter.clear(); }
+  else if (fltField === "due"){
+    dueDraft.values.clear();dueDraft.range=null;
+    renderFltBody();document.getElementById("fltBody").scrollTop=0;return;
+  }
   else if (fltField === "price"){ fltP.lo = null; fltP.hi = null; } else if (fltField){ colFilter[fltField] = null; }
   saveColFilterState();
   renderFltBody();document.getElementById("fltBody").scrollTop=0; applyFilter();
@@ -7807,7 +8121,7 @@ function finishTableDuplicate(){
   toast(getFilteredItems().some(item=>item.id===id)?"已複製為新物件":"已複製，新物件不符合目前篩選");
 }
 function tableDuplicateViewKey(){
-  return JSON.stringify([currentCat,currentSort,searchEl.value,linkFilterState,[...dueFilter],noteKeyword,
+  return JSON.stringify([currentCat,currentSort,searchEl.value,linkFilterState,[...dueFilter],dueRange,noteKeyword,
     Object.fromEntries(Object.entries(colFilter).map(([key,value])=>[key,value?[...value]:null])),fltP,fltF]);
 }
 function duplicateTableItem(sourceId){
@@ -8930,7 +9244,7 @@ window.addEventListener("keydown", e => {
 }, true);
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
-  if(e.target.closest("#fieldOrder,#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],.link-settings-dialog[open],#imageExportPreview[open],#bulkMenu,#bulkFillPicker[open]"))return;
+  if(e.target.closest("#dueCalendar,#fieldOrder,#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],.link-settings-dialog[open],#imageExportPreview[open],#bulkMenu,#bulkFillPicker[open]"))return;
   linkInkChoice.close(true);
   catInkChoice.close(true);
   if (needOrderBusy && e.target.closest(".need-order-menu")) return;
@@ -13593,7 +13907,7 @@ function collectSettings(){
   const fs = serializeColFilterState();
   return { density: density, sort: currentSort, theme: theme, colw: colW, fltorder: ensureFltOrder(), expfocus: expFocus, colFilter: fs.colFilter, fltP: fs.fltP, fltF:fs.fltF, ...PropertyCore.clone(linkPreferences) };
 }
-function applySettings(s,missingSort=currentSort,renderList=true){
+function applySettings(s,missingSort=currentSort,renderList=true,filterTs=0){
   if (!s || typeof s !== "object") return;
   s=PropertyCore.settings(s);
   window.applyColumnTextMap?.(s.columnText);
@@ -13614,11 +13928,15 @@ function applySettings(s,missingSort=currentSort,renderList=true){
   if (s.colw && typeof s.colw === "object"){ colW = {...DEFAULT_COLW, ...s.colw}; saveColW(); }
   if (s.fltorder && typeof s.fltorder === "object"){ filterOrder = cleanSavedOrders(s.fltorder); saveFltOrder(); }
   if (typeof s.expfocus === "boolean"){ expFocus = s.expfocus; saveExpFocus(); if (typeof applyExpFocus === "function") applyExpFocus(); }
-  if (s.colFilter || s.fltP || s.fltF){ applyColFilterState(s); saveColFilterState(); }
+  const incoming=filterRevision(s,filterTs);
+  if (s.colFilter || s.fltP || s.fltF){
+    if(!incoming || filterSource!==incoming)applyColFilterState(s);
+    filterSource=incoming;saveColFilterState();
+  }else filterSource=null;
   if(renderList)applyFilter();
 }
 // Older installs may only have the separate local sort preference.
-applySettings(PropertyCore.local().current.settings,currentSort,false);
+{const saved=PropertyCore.local().current;applySettings(saved.settings,currentSort,false,saved.settingsTs);}
 visiblePreferences=PropertyCore.clone(collectSettings());
 // 開機還原上次畫面:上次在列表 → 直接回到該分類的列表(分類已被刪除則回「全部」);上次在封面 → 維持預設
 function restoreStartupList(){
@@ -14334,6 +14652,12 @@ function horizontalBackSwipe(dx,dy,elapsed){
   },{passive:false});
   document.getElementById("categorySheet").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("calBg").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
+  // Claim only horizontal dismissal, so a quick tap after closing is not
+  // swallowed as a fling stop. Leave vertical scrolling and text input native.
+  dueCalendar.addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
+  fltBg.addEventListener("touchmove",e=>{
+    if(gestureLayer===fltBg&&fltField==="due")claimHorizontalDismiss(e);
+  },{passive:false});
   claimCategoryDialogSwipe=claimHorizontalDismiss;
   catSelMenu.addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
@@ -15289,7 +15613,7 @@ function paintPropertyState(state,reason){
  PropertyCore.local().acknowledge(state);
  items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
  window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
- applySettings(state.settings,currentSort,false);visiblePreferences=PropertyCore.clone(collectSettings());
+ applySettings(state.settings,currentSort,false,state.settingsTs);visiblePreferences=PropertyCore.clone(collectSettings());
  renderCover();renderTabs();renderCatOptions();renderSortOptions();applyFilter(reason);
  window.acknowledgePropertyPaint?.(state);
 }
@@ -15436,7 +15760,17 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
   // other data or settings that the transaction may have merged.
   if(sortPainted?.settings?.sort===currentSort){
    const next=PropertyCore.mainFrom(sortPainted);
-   if(withoutSort(next)===withoutSort(JSON.parse(lastPaint)))lastPaint=JSON.stringify(next);
+   const painted=JSON.parse(lastPaint),shown=serializeColFilterState();
+   // Sorting can also persist filters that are already on screen. Only acknowledge
+   // those matching the current view. A merged change must still trigger readback.
+   let filtersMatch=true;
+   for(const key of Object.keys(shown)){
+    if(JSON.stringify(next.settings[key])===JSON.stringify(shown[key]))painted.settings[key]=shown[key];
+    else if(next.settings[key]!==undefined)filtersMatch=false;
+   }
+   if(filtersMatch)filterSource=filterRevision(next.settings,sortPainted.settingsTs);
+   painted.settings=PropertyCore.settings(painted.settings);
+   if(withoutSort(next)===withoutSort(painted))lastPaint=JSON.stringify(next);
   }
   pending=true;clearTimeout(timer);timer=setTimeout(runScheduled,2000);
  }
