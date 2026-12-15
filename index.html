@@ -3761,7 +3761,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15V";
+const APP_VERSION = "2026.12.15W";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7142,7 +7142,7 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
         else{
           selected=query;
           message=bulk?"儲存後會將 "+count+" 筆物件的類別改為「"+query+"」。":
-            (matches?"":"找不到符合的類別。")+"按「儲存」即可新增「"+query+"」。";
+            (matches?"":"找不到符合的類別。")+(card?"按「套用」將「"+query+"」帶入表單。":"按「儲存」即可新增「"+query+"」。");
         }
       }
     }else if(bulk&&selected==="")message="儲存後會清空 "+count+" 筆物件的類別。";
@@ -8687,7 +8687,7 @@ const catSel = document.getElementById("catSel");
 const catSelBtn = document.getElementById("catSelBtn");
 const catSelTxt = document.getElementById("catSelTxt");
 const catSelMenu = document.getElementById("catSelMenu");
-const categoryFooter='<div class="category-custom"><button type="button" data-close-category>關閉</button><button type="button" data-add-category data-card-save>儲存</button></div>';
+const categoryFooter='<div class="category-custom"><button type="button" data-close-category>關閉</button><button type="button" data-add-category data-card-save>套用</button></div>';
 const categorySheet=document.getElementById("categorySheet");
 let categoryMenuOrigin=null;
 function releaseCategorySheet(menu){
