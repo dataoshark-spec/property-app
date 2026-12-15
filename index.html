@@ -3980,7 +3980,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16G";
+const APP_VERSION = "2026.12.16H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5982,7 +5982,11 @@ function showFieldOrder(focus){
     cancelAnimationFrame(animation);animation=0;
     for(const node of d.nodes){node.style.transition="none";node.style.transform="";}
     d.line.classList.remove("dragging");
-    if(apply)move(d.line,d.to);
+    if(apply){
+      move(d.line,d.to);
+      // Re-inserting the focused row can send Esc to the page underneath.
+      if(!dialog.contains(document.activeElement))d.line.firstElementChild.focus({preventScroll:true});
+    }
     requestAnimationFrame(()=>d.nodes.forEach(node=>node.style.transition=""));
   }
   // Touch can leave :hover behind. Preview only during contact, with the grip reserved for dragging.
@@ -6045,6 +6049,12 @@ function showFieldOrder(focus){
       dismiss();return;
     }
   };
+  // Only the list scrolls. Do not let a grip drag or header swipe start a native fling.
+  dialog.addEventListener("touchmove",e=>{
+    if(!e.cancelable||e.touches.length!==1)return;
+    if(drag||!list.contains(e.target))e.preventDefault();
+    else claimDialogSwipe(e);
+  },{passive:false});
   document.body.append(dialog);dialog.showModal();
   window.OptionScrollHints.watch(list);
   const current=rows.get(key);
@@ -7715,7 +7725,7 @@ function commitCategoryChange(snapshot,oldKey,newKey,removing=false){
   window.scheduleSync?.();
 }
 // The layout is shared. Only the caller decides whether an action stages a form edit or changes the catalogue.
-let claimCategoryDialogSwipe;
+let claimDialogSwipe;
 function categoryActionDialog(number,oldKey,count,opener){
   const draft=number===1||number===3,rename=number<=2,used=number===5;
   const titleId=draft?"draftCategoryTitle":rename?"categoryRenameHeading":"categoryDeleteTitle";
@@ -7781,7 +7791,7 @@ function categoryActionDialog(number,oldKey,count,opener){
     }
   }
   dialog.querySelector(".x").onclick=cancel.onclick=()=>dialog.close();
-  dialog.addEventListener("touchmove",claimCategoryDialogSwipe,{passive:false});
+  dialog.addEventListener("touchmove",claimDialogSwipe,{passive:false});
   dialog.addEventListener("click",e=>e.stopPropagation());
   return dialog;
 }
@@ -14710,7 +14720,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
   fltBg.addEventListener("touchmove",e=>{
     if(gestureLayer===fltBg&&fltField==="due")claimHorizontalDismiss(e);
   },{passive:false});
-  claimCategoryDialogSwipe=claimHorizontalDismiss;
+  claimDialogSwipe=claimHorizontalDismiss;
   catSelMenu.addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   function overlayOpen(){
@@ -14788,6 +14798,12 @@ function horizontalBackSwipe(dx,dy,elapsed){
     const t = e.changedTouches[0];
     const dx = (gestureLayer?t.screenX:t.clientX)-sx, dy = (gestureLayer?t.screenY:t.clientY)-sy, dt = Date.now()-st;
     if (horizontalBackSwipe(dx,dy,dt)){
+      // The hold that opened ordering still belongs to the layer underneath.
+      const order=document.getElementById("fieldOrder");
+      if(order && order!==gestureLayer){
+        if(e.cancelable)e.preventDefault();
+        return;
+      }
       if(gestureLayer){
         if(e.cancelable)e.preventDefault();
         if(gestureLayer.matches("dialog[open]")){
