@@ -1887,6 +1887,9 @@ try{
   .category-replacement [role=option][aria-selected=true]:not([data-category-option=""])::before{border:4px solid var(--accent);}
   .category-replacement [role=option]:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-3px;}
   @media (hover:hover){.category-replacement [role=option]:hover{background:var(--surface-2);}}
+  .category-replacement [data-category-option=""][aria-selected=true]{background:var(--accent-tint);color:var(--accent-deep);
+    border-radius:9px;box-shadow:inset 0 0 0 2px var(--accent-deep);font-size:0;gap:0;}
+  .category-replacement [data-category-option=""][aria-selected=true]::after{content:"";width:14px;border-top:1px solid currentColor;}
   @media (max-width:360px){
     .category-change-dialog[data-category-case]{--case-gutter:13px;width:calc(100vw - 16px);}
     [data-category-case] .case-summary{column-gap:8px;}
@@ -3828,7 +3831,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AD";
+const APP_VERSION = "2026.12.15AE";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
