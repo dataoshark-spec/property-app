@@ -1087,8 +1087,10 @@ try{
   .link-panel-tabs:has([data-filter-title]){grid-auto-columns:auto;min-width:0}
   .link-panel-tabs [data-filter-title][aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #0002}
   @media(max-width:380px){.link-panel-tabs button{padding-inline:5px}}
+  #fltBody:has(> .fopt){row-gap:0}
   #fltBody .fopt{flex:none;padding:0;position:relative}
-  #fltBody .fopt:not([hidden])~.fopt:not([hidden])::before{content:"";position:absolute;top:-1px;left:8px;right:8px;height:1px;background:var(--line);pointer-events:none}
+  #fltBody .fopt:not([hidden])~.fopt:not([hidden])::before,
+  #fieldOrderList .field-order-row + .field-order-row::before{content:"";position:absolute;top:0;left:8px;right:8px;height:1px;background:var(--line);pointer-events:none}
   #fltBody .fopt-main:has(:focus-visible){outline:2px solid var(--accent-deep);outline-offset:-2px;border-radius:9px}
   #fltBody .fopt-main input{box-sizing:border-box;width:18px;height:18px}
   #fltBody .fopt-main mark{background:#ffeb9c;color:#392900;border-radius:2px}
@@ -1096,11 +1098,12 @@ try{
   [data-theme="dark"] #filterSummary [data-filter-hits]{color:#ffd65c}
   #filterSummary [data-filter-total]{color:var(--ink-soft)}
   #filterSummary>span{white-space:nowrap}
-  @media(max-width:350px){#filterSearch #filterMatches{padding-inline:3px}#filterSearch #filterSummary{font-size:12px}}
+  @media(max-width:350px){#filterSearch #filterSummary{font-size:12px}}
   #filterSearch:not([hidden])~#fltBody .fopt-empty .fopt-main>span{position:static;transform:none;text-align:left}
   /* Cover the subpixel boundary between the scrolling list and the two hints. */
-  #fltBody + .option-scroll-layer{overflow:visible}
-  #fltBody + .option-scroll-layer .bulk-scroll-hint{box-shadow:0 2px var(--card)}
+  :is(#fltBody,#fieldOrderList) + .option-scroll-layer{overflow:visible}
+  :is(#fltBody,#fieldOrderList) + .option-scroll-layer .bulk-scroll-hint{box-shadow:0 2px var(--card)}
+  #fieldOrderList:has(> .dragging) + .option-scroll-layer{visibility:hidden}
   #fltBody .fopt-main{box-sizing:border-box;position:relative;min-height:44px;line-height:1.5;gap:8px;padding:6px 9px}
   #fltBody .fopt-main input{margin:0}
   #fltBody .fopt-count{margin-left:auto}
@@ -1114,7 +1117,7 @@ try{
   #fieldOrder .fpanel-foot>button{min-height:44px}
   #fieldOrder [role=alert]{color:var(--danger);font-size:.88rem}
   #fieldOrderList{overflow-y:auto;min-height:0;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-y pinch-zoom}
-  .field-order-row{display:flex;align-items:center;gap:6px;padding:0 6px;height:46px;font-size:.94rem;border-radius:10px;user-select:none;-webkit-user-select:none;position:relative;transition:transform .15s ease}
+  .field-order-row{display:flex;align-items:center;gap:6px;padding:0 6px;height:44px;line-height:1.5;font-size:.94rem;border-radius:10px;user-select:none;-webkit-user-select:none;position:relative;transition:transform .15s ease}
   /* Let touch hit testing distinguish short names from the adjacent grip. */
   .field-order-row .order-text:active{color:inherit}
   .field-order-row:has(>button:focus-visible){background:var(--surface-2)}
@@ -1140,7 +1143,7 @@ try{
   #filterQuery:focus{border-color:var(--accent-deep);outline:2px solid var(--accent-tint)}
   #filterReset,#filterMatches{cursor:pointer;border:none;background:none;color:var(--ink-soft);font:inherit}
   #filterReset{position:absolute;right:1px;inset-block:1px;width:40px;font-size:20px}
-  #filterSummary{color:var(--ink-soft);font-size:.8rem}
+  #filterSummary{color:var(--ink-soft);font-size:.8rem;padding-inline-start:8px}
   #filterMatches{min-height:32px;padding:0 8px;font-size:.85rem;color:var(--accent-deep);font-weight:600}
   #filterMatches:disabled{color:var(--text-faint);cursor:default}
   #fltBg .fpanel:has(#filterSearch:not([hidden])){width:min(390px,100%);height:var(--initial-filter-height,auto);max-height:85dvh}
@@ -2961,7 +2964,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
       <div id="dueRangeFields" hidden><button type="button" data-range-open="start" aria-haspopup="dialog"><span>起日</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button><span aria-hidden="true">–</span><button type="button" data-range-open="end" aria-haspopup="dialog"><span>迄日</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button></div>
       <div class="fpanel-body" id="fltBody"></div>
-      <button type="button" class="s-btn" id="fltGen" hidden>生成／複製</button>
+      <button type="button" class="s-btn" id="fltGen" hidden>生成檔名／複製物件</button>
       <div class="fpanel-foot">
         <button type="button" class="cal-fbtn cal-clear" id="fltClear">清除此欄篩選</button>
         <button type="button" class="cal-fbtn cal-today" id="fltDone">完成</button>
@@ -3978,7 +3981,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16D";
+const APP_VERSION = "2026.12.16E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5666,7 +5669,7 @@ function renderFloorFilter(body){
  const legacy=!!colFilter.floor?.size;
  body.innerHTML=`<fieldset class="floor-range-group"><legend>物件樓層<span>樓</span></legend><div class="fbud"><input id="fltFloorLo" inputmode="text" aria-label="物件樓層下限" placeholder="下限" value="${fltF.lo??""}"><span class="bsep" aria-hidden="true">–</span><input id="fltFloorHi" inputmode="text" aria-label="物件樓層上限" placeholder="上限" value="${fltF.hi??""}"></div></fieldset>
  <fieldset class="floor-range-group"><legend>總樓高<span>樓</span></legend><div class="fbud"><input id="fltTotalLo" inputmode="numeric" aria-label="總樓高下限" placeholder="下限" value="${fltF.totalLo??""}"><span class="bsep" aria-hidden="true">–</span><input id="fltTotalHi" inputmode="numeric" aria-label="總樓高上限" placeholder="上限" value="${fltF.totalHi??""}"></div></fieldset>
- <div class="floor-filter-summary"><span id="fltFloorHint">留白不限；地下樓層可填 B1</span><span id="fltFloorCount" aria-live="polite"></span></div>
+ <div class="floor-filter-summary"><span id="fltFloorHint"></span><span id="fltFloorCount" aria-live="polite"></span></div>
  <div class="floor-filter-legacy"${legacy?"":" hidden"}>目前保留原本的樓層勾選；輸入範圍後取代。</div>`;
  const fields=[["lo","fltFloorLo"],["hi","fltFloorHi"],["totalLo","fltTotalLo"],["totalHi","fltTotalHi"]].map(([key,id])=>[key,document.getElementById(id)]);
  const hint=document.getElementById("fltFloorHint"),done=document.getElementById("fltDone"),count=document.getElementById("fltFloorCount");
@@ -5678,7 +5681,7 @@ function renderFloorFilter(body){
   for(const [lo,hi] of [["lo","hi"],["totalLo","totalHi"]])if(!invalid.has(lo)&&!invalid.has(hi)&&next[lo]!=null&&next[hi]!=null&&next[lo]>next[hi])reversed.push(lo,hi);
   fields.forEach(([key,input])=>{const bad=invalid.has(key)||reversed.includes(key);input.toggleAttribute("aria-invalid",bad);if(bad)input.setAttribute("aria-invalid","true");});
   const bad=invalid.size||reversed.length;done.disabled=!!bad;
-  hint.textContent=invalid.size?"請輸入整數；地下樓層可填 B1，總樓高須大於零。":reversed.length?"下限不可大於上限；保留上次有效範圍。":"留白不限；地下樓層可填 B1";
+  hint.textContent=invalid.size?"請輸入整數；地下樓層可填 B1，總樓高須大於零。":reversed.length?"下限不可大於上限；保留上次有效範圍。":"";
   hint.classList.toggle("invalid",!!bad);
   if(bad)return;
   Object.assign(fltF,next);colFilter.floor=null;
@@ -6011,7 +6014,7 @@ function showFieldOrder(focus){
   };
   list.onpointercancel=list.onlostpointercapture=e=>{if(drag?.id===e.pointerId)stop(false);};
   function dismiss(){
-    stop(false);dialog.close();dialog.remove();
+    stop(false);window.OptionScrollHints.forget(list);dialog.close();dialog.remove();
     const trigger=row.matches("button")?row:row.querySelector("input,button");
     if(trigger?.isConnected)trigger.focus({preventScroll:true});
     else if(fltField===f)document.querySelector("#fltBg .fpanel").focus({preventScroll:true});
@@ -6044,6 +6047,7 @@ function showFieldOrder(focus){
     }
   };
   document.body.append(dialog);dialog.showModal();
+  window.OptionScrollHints.watch(list);
   const current=rows.get(key);
   current.firstElementChild.focus({preventScroll:true});
   current.scrollIntoView({block:"nearest"});
