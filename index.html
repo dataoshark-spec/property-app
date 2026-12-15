@@ -3761,7 +3761,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15U";
+const APP_VERSION = "2026.12.15V";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7067,8 +7067,8 @@ function positionTableCategoryMenu(){
   catmenu.style.top=Math.max(top+8,Math.min(up?rect.top-5-catmenu.offsetHeight:rect.bottom+5,bottom-catmenu.offsetHeight-8))+"px";
 }
 const categoryClearControl='<button type="button" class="fo-name-clear" data-clear-category-input aria-label="清空輸入" title="清空輸入" hidden><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m2 2 12 12m0-12L2 14"/></svg></button>';
-// Keep the draft separate from the search term. Opening or picking a value
-// displays its name without hiding the other categories.
+// Opening or clearing the search shows the original selection without staging a change.
+// Only an explicit pick copies its name into the search field.
 // A filtered pick restores the full list. A second tap can now land on a
 // different row (including Clear). Do not treat that rebound as another choice.
 const categoryTaps=new WeakMap();
@@ -7131,7 +7131,7 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
     if(!exact&&!duplicates)exact=similar;
     let message="",offer=false;
     if(searching){
-      selected=exact;
+      selected=query?exact:initial;
       if(query.length>80){selected=null;message="類別名稱最多 80 字";}
       else if(query&&!exact&&cats.length>=200&&(!bulk||!items.some(item=>item.cat===query))){
         message="類別數量已達 200 個，請選擇既有類別。";
@@ -7161,7 +7161,7 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
       hint.replaceChildren(useNew);
     }else hint.textContent=message;
     if(bulk)list.parentElement.hidden=!!query&&!matches;
-    save.disabled=composing||selected===null;
+    save.disabled=composing||selected===null||(searching&&!query);
     if(searching){categoryTaps.delete(list);list.scrollTop=0;}
   }
   function pick(value){
@@ -7186,9 +7186,8 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
       e.preventDefault();e.stopPropagation();
     }
   };
-  pick(initial);
-  list.scrollTop=0;
-  if(initial==="")save.disabled=true;
+  input.value="";
+  update(true);
   return pick;
 }
 
