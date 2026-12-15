@@ -3981,7 +3981,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16E";
+const APP_VERSION = "2026.12.16F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5701,7 +5701,7 @@ function renderFltBody(){
   document.getElementById("fltDone").disabled=false;
   if(fltField==="floor"){renderFloorFilter(body);return;}
   if (fltField === "price"){
-    body.innerHTML = `<div class="fbud-hint">顯示售價落在此範圍內的物件(單位：萬)</div>
+    body.innerHTML = `<div class="fbud-hint">顯示售價落在此範圍內的物件</div>
       <div class="fbud"><input id="fltLo" inputmode="numeric" placeholder="下限" value="${fltP.lo != null ? fltP.lo : ""}"><span class="bsep">–</span><input id="fltHi" inputmode="numeric" placeholder="上限" value="${fltP.hi != null ? fltP.hi : ""}"></div>`;
     const lo = document.getElementById("fltLo"), hi = document.getElementById("fltHi");
     const hint = body.querySelector(".fbud-hint"), defaultHint = hint.textContent;
@@ -17272,7 +17272,8 @@ const mountPropertyColorPicker = (() => {
 #tableWrap .tbody-wrap::before{content:"";grid-area:1/1;position:sticky;left:0;top:0;align-self:start;
   width:var(--mark-width);height:var(--table-head-height,32px);z-index:6;pointer-events:none;background:var(--paper)}
 #mark-outside{grid-column:1;grid-row:1;position:sticky;left:0;align-self:stretch;overflow:clip;z-index:4;background:var(--paper);touch-action:pan-x pan-y pinch-zoom}
-#tableWrap .tbody-wrap:has(>#mark-outside[hidden])::after{content:"";grid-area:1/1;position:sticky;left:0;z-index:4;background:var(--paper);pointer-events:none;}
+/* A filter can rebuild the scroller before the marker rail is reattached. */
+#tableWrap .tbody-wrap:not(:has(> #mark-outside:not([hidden])))::after{content:"";grid-area:1/1;position:sticky;left:0;z-index:4;background:var(--paper);pointer-events:none;}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action[aria-pressed=false]:hover{opacity:.35}}
 #mark-outside .mark-action.mark-press{opacity:.65}
