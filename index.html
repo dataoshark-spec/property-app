@@ -1922,6 +1922,11 @@ try{
     padding:0;border:0;border-radius:8px;color:var(--ink-soft);background:transparent;cursor:pointer;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-hint{margin:0;padding:6px 3px;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere;}
+  @media(forced-colors:none){[data-draft-dialog] input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}}
+  #catSelMenu [data-card-hint]{color:var(--accent-deep);}
+  #catSelMenu [data-card-hint] b{font-weight:inherit;white-space:nowrap;}
+  #catSelMenu [data-card-new-value]{color:#936500;white-space:pre-wrap;overflow-wrap:anywhere;}
+  [data-theme=dark] #catSelMenu [data-card-new-value]{color:#ffd65c;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) [data-use-new]{display:block;width:100%;min-height:40px;padding:6px 9px;border:1px solid var(--line);
     border-radius:8px;cursor:pointer;background:var(--surface-2);font:inherit;font-weight:600;color:var(--accent-deep);overflow-wrap:anywhere;}
   #bulkFillPicker.bulk-category .category-hint{max-height:20dvh;overflow:auto;padding:0 1px;flex:none;}
@@ -3761,7 +3766,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15X";
+const APP_VERSION = "2026.12.15Y";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7085,12 +7090,20 @@ function guardCategoryTap(e){
   }
   categoryTaps.set(list,{row,time:e.timeStamp,x:e.clientX,y:e.clientY});
 }
+const categorySearchKey=s=>s.normalize("NFKC").toLowerCase();
+function showCardCategoryHint(hint,query){
+  const choose=document.createElement("b"),save=document.createElement("b"),value=document.createElement("span");
+  choose.textContent="選擇";save.textContent="儲存";
+  value.dataset.cardNewValue="";
+  value.textContent=query;
+  hint.replaceChildren("按 ",choose," 將 ",value," 帶入類別，",save,"整頁後才會生效。");
+}
 function categorySearch({entry,list,hint,save,count=0,initial=""}){
   categoryTaps.delete(list);
   list.addEventListener("click",guardCategoryTap,true);
   const input=entry.querySelector("input"),clear=entry.querySelector("button");
   const bulk=count>0;
-  const fold=s=>s.normalize("NFKC").toLowerCase();
+  const fold=categorySearchKey;
   const card=list.hasAttribute("data-card-picker");
   const rowSelector=bulk?".bulk-value,.bulk-clear":card?".category-option-row,.category-clear":".fo-line,.fo-clear";
   const rows=Array.from(list.querySelectorAll(rowSelector),row=>{
@@ -7129,7 +7142,7 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
       label.replaceChildren(name.slice(0,at),mark,name.slice(at+query.length));
     }
     if(!exact&&!duplicates)exact=similar;
-    let message="",offer=false;
+    let message="",offer=false,cardNew=false;
     if(searching){
       selected=query?exact:initial;
       if(query.length>80){selected=null;message="類別名稱最多 80 字";}
@@ -7141,8 +7154,9 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
         if(matches&&!confirmed)offer=true;
         else{
           selected=query;
-          message=bulk?"儲存後會將 "+count+" 筆物件的類別改為「"+query+"」。":
-            (matches?"":"找不到符合的類別。")+(card?"按「選擇」將「"+query+"」帶入表單。":"按「儲存」即可新增「"+query+"」。");
+          if(card)cardNew=true;
+          else message=bulk?"儲存後會將 "+count+" 筆物件的類別改為「"+query+"」。":
+            (matches?"":"找不到符合的類別。")+"按「儲存」即可新增「"+query+"」。";
         }
       }
     }else if(bulk&&selected==="")message="儲存後會清空 "+count+" 筆物件的類別。";
@@ -7155,8 +7169,9 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
       else if(control.getAttribute("aria-pressed")!==String(name===selected))control.setAttribute("aria-pressed",String(name===selected));
     }
     clear.hidden=!input.value;
-    hint.hidden=composing||(!message&&!offer);
-    if(offer){
+    hint.hidden=composing||(!message&&!offer&&!cardNew);
+    if(cardNew)showCardCategoryHint(hint,query);
+    else if(offer){
       useNew.textContent="選用新值「"+query+"」";
       hint.replaceChildren(useNew);
     }else hint.textContent=message;
@@ -8723,9 +8738,65 @@ categorySheet.addEventListener("click",e=>{
 installCategoryAdd(catSelMenu,true);
 installCategoryAdd(catmenu,false);
 let formCat = "";
-function renderCatOptions(){
+// This dialog only edits the open picker. "選擇" applies its choice to the
+// form draft. Only the outer Save can create a category in the catalogue.
+function editDraftCategory(button,onConfirm){
+  if(document.querySelector("[data-draft-dialog][open]"))return;
+  const removing=button.hasAttribute("data-draft-delete");
+  const oldKey=removing?button.dataset.draftDelete:button.dataset.draftRename;
+  const dialog=document.createElement("dialog");
+  dialog.className="category-change-dialog";
+  dialog.dataset.draftDialog=removing?"delete":"rename";
+  dialog.setAttribute("aria-labelledby","draftCategoryTitle");
+  dialog.innerHTML='<form><header class="modal-head"><div><h3 id="draftCategoryTitle"></h3><p class="category-original"></p></div><button type="button" class="x" aria-label="關閉">×</button></header>'
+    +'<div class="category-change-body">'
+    +(removing?"":'<label for="draftCategoryName">新名稱</label><input id="draftCategoryName" maxlength="80" autocomplete="off" aria-describedby="draftCategoryError">')
+    +'<p class="category-error" role="status" id="draftCategoryError"></p><p class="category-impact"></p>'
+    +'<footer><button class="btn-ghost" type="button" data-draft-cancel>取消</button><button type="submit" class="btn-primary" data-draft-confirm></button></footer></div></form>';
+  const input=dialog.querySelector("input"),confirm=dialog.querySelector("[data-draft-confirm]"),error=dialog.querySelector(".category-error");
+  dialog.querySelector("h3").textContent=removing?"刪除暫存類別？":"重新命名暫存類別";
+  dialog.querySelector(".category-original").textContent=oldKey;
+  dialog.querySelector(".category-impact").textContent="只影響這張表單。確認後請按「選擇」帶回表單。";
+  confirm.textContent=removing?"確認刪除":"確認改名";
+  let composing=false;
+  function validate(){
+    if(removing)return;
+    const key=input.value.trim();
+    const message=!key||key.length>80?"請輸入 1 至 80 字的類別名稱":
+      cats.some(c=>categorySearchKey(c.key)===categorySearchKey(key))?"這個名稱已存在":"";
+    error.textContent=composing?"":message;
+    input.setAttribute("aria-invalid",String(!!error.textContent));
+    confirm.disabled=composing||key===oldKey||!!message;
+  }
+  if(input){
+    input.value=oldKey;
+    input.oninput=validate;
+    input.addEventListener("compositionstart",()=>{composing=true;validate();});
+    input.addEventListener("compositionend",()=>{composing=false;validate();});
+    validate();
+  }
+  dialog.onclick=e=>{
+    e.stopPropagation();
+    if(e.target.closest('button[type="button"]'))dialog.close();
+  };
+  dialog.onkeydown=e=>{
+    e.stopPropagation();
+    if((e.key==="Enter"||e.key==="Escape")&&(e.repeat||composing||e.isComposing||e.keyCode===229))e.preventDefault();
+  };
+  dialog.querySelector("form").onsubmit=e=>{
+    e.preventDefault();validate();
+    if(!dialog.open||confirm.disabled||composing)return;
+    dialog.close();
+    if(catSel.classList.contains("open")&&catSelMenu.contains(button))onConfirm(removing?"":input.value.trim());
+  };
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  if(input&&matchMedia("(pointer:fine)").matches){input.focus();input.select();}
+}
+function renderCatOptions(stage){
   if(!catSel.classList.contains("open"))return;
-  const initial=formCat;
+  const initial=stage?stage.choice:formCat;
   const query='<div class="fo-head"><span class="category-query"><input class="fo-input" data-new-category data-card-query placeholder="輸入或搜尋類別" aria-label="輸入或搜尋類別" autocomplete="off" maxlength="80">'+categoryClearControl+'</span></div>';
   const clear='<button type="button" class="cselect-opt category-clear" data-key="" data-card-value="" role="option" aria-label="清空這筆物件的類別">—</button>';
   function option(c){
@@ -8734,20 +8805,45 @@ function renderCatOptions(){
       +'<span class="dot'+categorySwatchClass(c)+'" style="--dot:'+safeColor(c.color)+'"></span>'
       +'<span class="nm">'+key+'</span><span class="chk" aria-hidden="true">✓</span></button>';
   }
-  // A pending custom name can be picked again, but isn't a managed category yet.
-  const pending=initial&&!cats.some(c=>c.key===initial)?
-    '<div class="category-option-row">'+option(newCategory(initial))+'</div>':"";
-  catSelMenu.innerHTML=query+'<div class="category-hint" role="status" hidden></div>'
-    +'<div role="listbox" aria-label="類別">'+clear+cats.map(c=>categoryOptionRow(option(c),c.key)).join("")+pending+'</div>'+categoryFooter;
+  // Only an unsaved form value gets draft controls, never a stored item
+  // whose old category is missing from the current catalogue.
+  const pendingKey=stage?stage.key:formCat;
+  const pending=pendingKey&&!cats.some(c=>c.key===pendingKey);
+  catSelMenu.innerHTML=query+'<div class="category-hint" data-card-hint role="status" hidden></div>'
+    +'<div role="listbox" aria-label="類別">'+clear+cats.map(c=>categoryOptionRow(option(c),c.key)).join("")
+    +(pending?'<div class="category-option-row">'+option(newCategory(pendingKey))+'</div>':"")+'</div>'+categoryFooter;
+  if(pending && pendingKey!==formBaseRec?.cat){
+    const row=catSelMenu.querySelector("[role=listbox]").lastElementChild;
+    function action(attribute,style,label){
+      const button=document.createElement("button");
+      button.type="button";button.className=style;button.dataset[attribute]=pendingKey;
+      button.textContent=label;
+      button.setAttribute("aria-label",label+"暫存類別「"+pendingKey+"」");
+      button.onclick=()=>editDraftCategory(button,key=>{
+        const current=catSelMenu.querySelector('.cselect-opt[aria-selected="true"]')?.dataset.key;
+        const choice=current!=null&&current!==pendingKey?current:key;
+        renderCatOptions({key,choice});
+      });
+      row.append(button);
+    }
+    action("draftRename","category-rename","重新命名");
+    action("draftDelete","fo-delete","刪除");
+  }
   const entry=catSelMenu.querySelector(".category-query"),save=catSelMenu.querySelector("[data-card-save]");
   entry.querySelector("button").setAttribute("data-card-clear","");
   const pick=categorySearch({entry,list:catSelMenu,hint:catSelMenu.querySelector(".category-hint"),save,initial});
+  if(stage){
+    pick(stage.choice);
+    positionFormCategoryMenu();
+    catSelMenu.scrollTop=stage.key&&stage.choice===stage.key?catSelMenu.scrollHeight:0;
+    save.focus({preventScroll:true});
+  }
   catSelMenu.querySelector("[role=listbox]").onclick=e=>{
     const button=e.target.closest(".cselect-opt");
     if(!button||button.closest("[hidden]"))return;
     const key=button.dataset.key;
     pick(key);
-    if(!initial && key && !save.disabled)return applyFormCatChoice(key);
+    if(!formCat && key && !save.disabled)return applyFormCatChoice(key);
     if(matchMedia("(pointer:fine)").matches)focusFormCatQuery();
   };
 }
