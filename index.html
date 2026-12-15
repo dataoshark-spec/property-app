@@ -3817,7 +3817,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AA";
+const APP_VERSION = "2026.12.15AB";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6984,11 +6984,20 @@ function commitCategoryChange(snapshot,oldKey,newKey,removing=false){
     if(remap && JSON.stringify(latest.settings)!==originalSettings)
       throw new Error("篩選設定已在其他視窗更新，請取消並重新開啟。");
   }});
+  const unfiltered=!currentCat && !remap;
   if(currentCat===oldKey){
     currentCat=newKey;
     if(listView.classList.contains("active"))saveNav("list",newKey);
   }
-  paintPropertyState(saved,"categoryCatalog");
+  // Reuse the same verified cell update as an individual category choice. Fall back for
+  // filters, reordering, merged edits, and any change beyond this catalogue operation.
+  const affected=unfiltered && editMode && viewMode==="table"
+    ? items.filter(item=>item.cat===oldKey).map(item=>item.id) : null;
+  if(affected?.length===snapshot.count && window.applyCategoryCells?.(saved,affected,{oldKey,newKey,catalogue:next.cats})){
+    store.acknowledge(saved);
+    window.__catsTs=saved.catsTs;
+    renderCover();renderTabs();
+  }else paintPropertyState(saved,"categoryCatalog");
   if(modalBg.classList.contains("open")){
     if(formBaseRec?.cat===oldKey)formBaseRec.cat=newKey;
     if(formCat===oldKey)setFormCat(newKey);
@@ -6999,7 +7008,7 @@ function commitCategoryChange(snapshot,oldKey,newKey,removing=false){
 }
 // The layout is shared. Only the caller decides whether an action stages a form edit or changes the catalogue.
 let claimCategoryDialogSwipe;
-function categoryActionDialog(number,oldKey,count=0){
+function categoryActionDialog(number,oldKey,count,opener){
   const draft=number===1||number===3,rename=number<=2,used=number===5;
   const titleId=draft?"draftCategoryTitle":rename?"categoryRenameHeading":"categoryDeleteTitle";
   const tipId=draft?"draftTip":rename?"categoryRenameCount":"categoryDeleteCount";
@@ -7008,6 +7017,20 @@ function categoryActionDialog(number,oldKey,count=0){
   const dialog=document.createElement("dialog");
   dialog.className="category-change-dialog"+(draft?"":rename?" category-rename-dialog":" category-delete-dialog");
   dialog.dataset.categoryCase=number;
+  // A second tap at the original coordinates can otherwise press the new dialog's confirm button.
+  if(opener?.detail){
+    const {clientX:x,clientY:y,timeStamp:start}=opener;
+    const radius=opener.pointerType==="touch"?12:6;
+    function guardRepeat(e){
+      if(e.detail && e.timeStamp-start<350 && Math.hypot(e.clientX-x,e.clientY-y)<=radius){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      dialog.removeEventListener("click",guardRepeat,true);
+    }
+    dialog.addEventListener("click",guardRepeat,true);
+  }
   if(draft)dialog.dataset.draftDialog=rename?"rename":"delete";
   dialog.setAttribute("aria-labelledby",titleId);
   dialog.setAttribute("aria-describedby",(draft?"draftCurrent":used?"usedCategory":"categoryCurrent")+" "+tipId);
@@ -7017,7 +7040,7 @@ function categoryActionDialog(number,oldKey,count=0){
     +' <span data-category-kind>'+(draft?"暫存類別":"類別")+'</span>'+(rename?"":" ?")+'</h3>'
     +'<button type="button" class="x" aria-label="關閉">×</button></header>'
     +'<div class="category-change-body"><p class="draft-caption">'+(rename?"目前名稱":used?"目前類別":"要刪除的名稱")+'</p>'
-    +(used?'<div class="case-summary" id="usedCategory">'+current+' <p class="case-impact"><b>共有'+count+'筆物件</b> 使用此類別。</p></div>'
+    +(used?'<div class="case-summary" id="usedCategory">'+current+' <p class="case-impact"><b>'+(count?'共有'+count+'筆物件':'目前表單')+'</b> 使用此類別。</p></div>'
       +'<p class="draft-caption" id="categoryReplacementLabel">原有內容改為</p><div class="category-replacement">'
       +'<div id="categoryReplacementOptions" role="listbox" aria-labelledby="categoryReplacementLabel"></div></div>':current)
     +(rename?'<label for="'+inputId+'">變更名稱</label><input id="'+inputId+'" maxlength="80" autocomplete="off" aria-describedby="'+errorId+' '+tipId+'">':"")
@@ -7029,7 +7052,7 @@ function categoryActionDialog(number,oldKey,count=0){
   const cancel=dialog.querySelector("[data-category-cancel]"),confirm=dialog.querySelector("[data-category-confirm]");
   name.textContent=oldKey;
   if(used){
-    tip.textContent="選「—」只清空類別，物件都會保留。";
+    tip.textContent=count?"選「—」只清空類別，物件都會保留。":"請選擇要清空或替換的表單內容。";
     confirm.disabled=true;
   }else{
     const phrase=document.createElement("span"),action=document.createElement("span");
@@ -7082,17 +7105,25 @@ function bindCategoryAction(dialog,validateName,submit){
     validate();
     if(!confirm.disabled)submit(input?input.value.trim():"",error);
   };
-  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  // A catalogue write rebuilds table rows. A temporary editor also retires its button on cancel.
+  const rowId=document.activeElement.closest(".tcat-trigger")?.closest("tr[data-id]")?.dataset.id;
+  dialog.addEventListener("close",()=>{
+    dialog.remove();
+    if(rowId && document.activeElement===document.body && !tableWrap.hidden){
+      const trigger=tableWrap.querySelector('tr[data-id="'+CSS.escape(rowId)+'"] .tcat-trigger');
+      (trigger||tableWrap).focus({preventScroll:true});
+    }
+  },{once:true});
   document.body.append(dialog);
   dialog.showModal();
   if(input&&matchMedia("(pointer:fine)").matches)input.focus({preventScroll:true});
   if(!input)dialog.querySelector("[data-category-cancel]").focus({preventScroll:true});
 }
 
-function openCategoryRename(oldKey,onRenamed){
+function openCategoryRename(oldKey,opener,onRenamed){
   const snapshot=readCategoryChange(oldKey);
   if(!snapshot)return;
-  const dialog=categoryActionDialog(2,oldKey,snapshot.count);
+  const dialog=categoryActionDialog(2,oldKey,snapshot.count,opener);
   dialog.addEventListener("close",()=>applyPendingMergeIfAny(),{once:true});
   bindCategoryAction(dialog,key=>key===oldKey?"請輸入不同的名稱":renameCategoryError(snapshot,oldKey,key),(newKey,hint)=>{
     try{commitCategoryChange(snapshot,oldKey,newKey);}
@@ -7106,7 +7137,7 @@ function installCategoryAdd(menu,form){
     const button=e.target.closest("[data-rename-category]");if(!button)return;
     e.preventDefault();e.stopPropagation();
     if(form)closeCatSel();else if(!closeCatMenuAndFocus())return;
-    openCategoryRename(button.dataset.renameCategory);
+    openCategoryRename(button.dataset.renameCategory,e);
   });
   const footerClass="category-custom";
   menu.addEventListener("keydown",e=>{
@@ -7391,7 +7422,7 @@ catmenu.addEventListener("click", e=>{
   if(button.matches(".fo-close"))closeCatMenuAndFocus();
   else if(button.matches("[data-delete-category]")){
     const trigger=catTrigger;
-    if(closeCatMenuAndFocus())openCategoryDelete(button.dataset.deleteCategory,trigger);
+    if(closeCatMenuAndFocus())openCategoryDelete(button.dataset.deleteCategory,trigger,e);
   }else if(button.matches("[data-table-category-color]")){
     const key=button.dataset.tableCategoryColor;
     if(closeCatMenuAndFocus())openCategoryPalette(key,document.activeElement);
@@ -8863,11 +8894,11 @@ installCategoryAdd(catmenu,false);
 let formCat = "";
 // This dialog only edits the open picker. "選擇" applies its choice to the
 // form draft. Only the outer Save can create a category in the catalogue.
-function editDraftCategory(button,onConfirm){
+function editDraftCategory(button,opener,onConfirm){
   if(document.querySelector("[data-draft-dialog][open]"))return;
   const removing=button.hasAttribute("data-draft-delete");
   const oldKey=removing?button.dataset.draftDelete:button.dataset.draftRename;
-  const dialog=categoryActionDialog(removing?3:1,oldKey);
+  const dialog=categoryActionDialog(removing?3:1,oldKey,0,opener);
   bindCategoryAction(dialog,key=>key.length>80?"請輸入 1 至 80 字的類別名稱":
     categorySearchKey(key)===categorySearchKey(oldKey)?"請輸入不同的名稱":
     cats.some(c=>categorySearchKey(c.key)===categorySearchKey(key))?"這個名稱已存在":"",value=>{
@@ -8900,7 +8931,7 @@ function renderCatOptions(stage){
       button.type="button";button.className=style;button.dataset[attribute]=pendingKey;
       button.textContent=label;
       button.setAttribute("aria-label",label+"暫存類別「"+pendingKey+"」");
-      button.onclick=()=>editDraftCategory(button,key=>{
+      button.onclick=e=>editDraftCategory(button,e,key=>{
         const current=catSelMenu.querySelector('.cselect-opt[aria-selected="true"]')?.dataset.key;
         const choice=current!=null&&current!==pendingKey?current:key;
         renderCatOptions({key,choice});
@@ -9002,7 +9033,7 @@ catSelMenu.addEventListener("click",e=>{
   if(!button)return;
   e.preventDefault();e.stopPropagation();
   closeCatSel();
-  openCategoryDelete(button.dataset.deleteCategory,catSelBtn);
+  openCategoryDelete(button.dataset.deleteCategory,catSelBtn,e);
 });
 document.addEventListener("click", e => { if (!e.composedPath().includes(catSel)) closeCatSel(); });
 let editingId = null;
@@ -13375,12 +13406,16 @@ function closeCatManager(){
   window.refreshLed?.();
 }
 
-function openCategoryDelete(oldKey,anchor){
+function openCategoryDelete(oldKey,anchor,opener){
   const snapshot=readCategoryChange(oldKey);
   if(!snapshot)return;
-  const count=snapshot.count,dialog=categoryActionDialog(count?5:4,oldKey,count);
+  // A saved option can be in use only by the open form. Never count a draft as a saved property.
+  const count=snapshot.count;
+  const inForm=()=>modalBg.classList.contains("open") && formCat===oldKey;
+  const needsTarget=count>0 || inForm();
+  const dialog=categoryActionDialog(needsTarget?5:4,oldKey,count,opener);
   let replacement=null;
-  if(count){
+  if(needsTarget){
     const list=dialog.querySelector("[role=listbox]"),confirm=dialog.querySelector("[data-category-confirm]");
     const tip=dialog.querySelector("[data-category-tip]");
     const byName=new Map(cats.map(cat=>[cat.key,cat]));
@@ -13407,8 +13442,9 @@ function openCategoryDelete(oldKey,anchor){
           other.tabIndex=other===option?0:-1;
           other.setAttribute("aria-selected",String(other===option));
         }
-        tip.textContent=key?"刪除「"+oldKey+"」，"+count+" 筆物件改為「"+key+"」。"
-          :"清空 "+count+" 筆物件的類別，保留全部物件。";
+        const target=count?count+" 筆物件":"目前表單";
+        tip.textContent=key?"刪除「"+oldKey+"」，"+target+"改為「"+key+"」。"
+          :"清空 "+target+"的類別，保留全部物件。";
         tip.className=key?"is-filled":"is-cleared";
         confirm.disabled=false;
       };
@@ -13427,15 +13463,23 @@ function openCategoryDelete(oldKey,anchor){
     dialog.addEventListener("close",()=>window.OptionScrollHints.forget(list),{once:true});
   }
   dialog.addEventListener("close",()=>{
-    (anchor.isConnected?anchor:catNewEl).focus({preventScroll:true});
+    if(anchor.isConnected && document.activeElement===document.body)anchor.focus({preventScroll:true});
     applyPendingMergeIfAny();
   },{once:true});
   bindCategoryAction(dialog,null,(_,hint)=>{
-    if(count && replacement===null)return;
+    if(needsTarget && replacement===null)return;
+    if(!count && inForm()!==needsTarget){
+      hint.textContent="表單類別已變更，請取消並重新開啟後再確認。";return;
+    }
     try{commitCategoryChange(snapshot,oldKey,replacement??"",true);}
     catch(error){hint.textContent="尚未刪除。"+error.message;return;}
     dialog.close();
-    renderCatList();
+    if(catBg.classList.contains("open")){
+      const position=Array.prototype.indexOf.call(catListEl.children,anchor.closest(".cat-item"));
+      renderCatList();
+      const row=catListEl.children[position]||catListEl.lastElementChild;
+      (row?.querySelector(".cat-color")||document.getElementById("catCloseX")).focus({preventScroll:true});
+    }
     toast("已刪除類別"+(count?"，已更新 "+count+" 筆物件":""));
   });
 }
@@ -13766,7 +13810,7 @@ catListEl.addEventListener("click", e => {
   }
   const rename = e.target.closest("[data-rename-category]");
   if (rename){
-    openCategoryRename(rename.dataset.renameCategory,newKey=>{
+    openCategoryRename(rename.dataset.renameCategory,e,newKey=>{
       if(draftCatOrder)draftCatOrder=draftCatOrder.map(key=>key===rename.dataset.renameCategory?newKey:key);
       renderCatList();
       catListEl.querySelector('[data-rename-category="'+CSS.escape(newKey)+'"]')?.focus({preventScroll:true});
@@ -13774,7 +13818,7 @@ catListEl.addEventListener("click", e => {
     return;
   }
   const del = e.target.closest(".cat-del");
-  if (del)openCategoryDelete(del.closest(".cat-item").dataset.key,del);
+  if (del)openCategoryDelete(del.closest(".cat-item").dataset.key,del,e);
 });
 
 // ---- 類別拖曳排序 ----
@@ -14944,10 +14988,16 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
  };
  // Patch an existing category only if the durable snapshot, visible rows
  // and their order still agree. Never hide a merged edit or filter change.
- window.applyCategoryCells=(state,ids)=>{
+ window.applyCategoryCells=(state,ids,catalogueChange)=>{
    if(!editMode||viewMode!=="table"||tableWrap.hidden||currentCat||searchEl.value.trim()||anyColFilter()||
       openNeedId||tselMode||duplicateHighlightId||visibleInlineEdits.size||visibleInlineAdditions.size)return false;
    const expected=JSON.parse(lastPaint),changed=new Set(ids);
+   if(catalogueChange){
+     if(selectMode || !listView.classList.contains("active") || tableWrap.querySelector("[data-quick-edit]") ||
+        JSON.stringify(expected.cats.list)!==JSON.stringify(cats) ||
+        JSON.stringify(catalogueChange.catalogue)!==JSON.stringify(state.cats))return false;
+     expected.cats={list:state.cats,_updatedAt:state.catsTs};
+   }
    const before=new Map(expected.data.properties.map(row=>[row.id,row]));
    const targets=[];
    const rows=tableWrap.querySelector(".tbody-wrap tbody")?.children;
@@ -14960,6 +15010,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
      const old=before.get(row.id),button=tr.querySelector(".tcat > .tcat-trigger");
      const label=button?.querySelector(".tcat-label");
      if(!label||!old?._fieldUpdatedAt||!row._fieldUpdatedAt||![old.cat,row.cat].includes(label.textContent))return false;
+     if(catalogueChange && (old.cat!==catalogueChange.oldKey||row.cat!==catalogueChange.newKey))return false;
      old.cat=row.cat;old.updatedAt=row.updatedAt;old._metaAt=row._metaAt;
      old._fieldUpdatedAt.cat=row._fieldUpdatedAt.cat;
      targets.push({button,label,value:row.cat});
@@ -14969,6 +15020,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    expected.settings=PropertyCore.settings(expected.settings);
    const next=signature(state);
    if(JSON.stringify(expected)!==next)return false;
+   if(catalogueChange)cats=state.cats;
    for(const {button,label,value} of targets){
      label.textContent=value;
      button.classList.toggle("tcat-empty",!value);
