@@ -1823,22 +1823,72 @@ try{
   .category-change-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
   .category-change-dialog footer button{min-height:44px;}
   .category-change-dialog footer button:disabled{opacity:.48;cursor:default;}
-  .category-delete-dialog{width:min(360px,calc(100vw - 28px));padding:18px;}
-  .category-delete-dialog .category-impact{margin:6px 0 0;font-weight:400;color:var(--ink-soft);}
-  .category-delete-dialog footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px;}
-  .category-delete-dialog footer button{min-width:0;padding-inline:8px;}
-  .category-replacement{margin-top:12px;font-size:.88rem;color:var(--ink-soft);}
-  .category-replacement .cselect-btn{margin-top:5px;min-height:44px;}
-  .category-replacement .cselect-chev{width:0;height:0;border-inline:5px solid transparent;border-top:5px solid currentColor;}
-  .category-replacement .cselect-btn[aria-expanded=true]{border-color:var(--accent);}
-  .category-replacement .cselect-btn[aria-expanded=true] .cselect-chev{transform:rotate(180deg);}
-  .category-replacement [role=listbox]:not([hidden]){display:grid;gap:3px;max-height:min(30dvh,248px);
-    margin-top:5px;padding:5px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);
-    border-radius:12px;background:var(--card);}
-  .category-replacement .cselect-opt{min-height:44px;overflow-wrap:anywhere;}
-  .category-replacement .cselect-opt::before{content:"";box-sizing:border-box;width:16px;height:16px;
-    flex:none;border:1px solid var(--ink-soft);border-radius:50%;}
-  .category-replacement .cselect-opt[aria-selected=true]::before{border:5px solid var(--accent);}
+/* The five category actions share these metrics. The color editor keeps its own dialog. */
+  .category-change-dialog[data-category-case]{
+    --case-gutter:16px;--case-alert:#a54e12;
+    max-width:none;width:min(380px,calc(100vw - 24px));padding:0;border-radius:18px;line-height:1.5;
+    max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-x:hidden;
+  }
+  [data-theme=dark] [data-category-case]{--case-alert:#ffb879;}
+  [data-category-case] .modal-head{align-items:center;gap:5px;padding:11px var(--case-gutter);}
+  [data-category-case] [data-category-title]{font-size:18px;line-height:1.5;font-weight:700;color:var(--ink);}
+  [data-category-kind]{color:var(--ink-soft);}
+  [data-category-case] .category-change-body{padding:14px var(--case-gutter) 0;}
+  [data-category-case] :is(.draft-caption,label){font-size:14px;line-height:1.5;font-weight:600;color:var(--ink-soft);}
+  [data-category-case] label{margin:12px 0 5px;}
+  [data-category-case] input{display:block;height:44px;font-size:16px;border-radius:10px;padding:8px 10px;}
+  [data-category-case] input:focus{border-color:var(--accent);outline:2px solid var(--accent-faint, #0c775e24);}
+  [data-category-name]{display:block;min-width:0;max-width:100%;font-size:20px;font-weight:700;line-height:1.4;
+    color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;}
+  [data-category-case]:not([data-category-case="5"]) [data-category-name]{
+    background:var(--surface-2);border-radius:10px;padding:8px 11px;margin-top:5px;
+  }
+  [data-category-tip]{margin-top:12px;font-size:14px;line-height:1.55;font-weight:400;
+    color:var(--ink);text-align:center;overflow-wrap:anywhere;}
+  [data-category-tip] .case-action{color:var(--accent-deep);white-space:nowrap;}
+  [data-category-tip] .case-phrase{display:inline-block;max-width:100%;}
+  [data-category-case] footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:15px var(--case-gutter);}
+  [data-category-case] footer button{display:flex;align-items:center;justify-content:center;height:46px;min-height:46px;
+    padding:0 7px;border:1px solid var(--line);border-radius:10px;min-width:0;font-size:15px;font-weight:600;}
+  [data-category-case] [data-category-confirm]{background:var(--accent);border-color:transparent;color:#fff;}
+  [data-category-case] [data-category-confirm].btn-danger{background:var(--danger);}
+  [data-category-case] footer button:disabled{opacity:.46;cursor:default;}
+  [data-category-case] .case-summary{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;margin:4px 0 12px;}
+  .case-summary .case-impact{font-size:14px;overflow-wrap:anywhere;}
+  .case-summary .case-impact b{color:var(--case-alert);}
+  [data-category-case="5"] [data-category-tip]{font-size:13px;line-height:1.6;margin-top:10px;color:var(--ink-soft);}
+  [data-category-case="5"] [data-category-tip].is-filled{font-weight:600;color:var(--accent-deep);}
+  [data-category-case="5"] [data-category-tip].is-cleared{font-weight:600;color:var(--case-alert);}
+  .category-replacement{position:relative;margin-top:6px;}
+  .category-replacement [role=listbox]{border:1px solid var(--line);border-radius:11px;overflow:auto;
+    max-height:270px;max-height:clamp(90px,calc(100dvh - 312px),270px);}
+  .category-replacement .option-scroll-layer .bulk-scroll-hint{height:min(28px,30%);}
+  .category-replacement [role=option]{display:flex;align-items:center;gap:10px;text-align:left;
+    font:inherit;font-size:15px;color:var(--ink);background:var(--card);cursor:pointer;
+    min-height:44px;width:100%;padding:5px 12px;border:0;border-radius:0;white-space:pre-wrap;overflow-wrap:anywhere;}
+  .category-replacement [data-category-option=""]{justify-content:center;color:var(--ink-soft);background:var(--surface-2);}
+  .category-replacement [role=option]:not([data-category-option=""])::before{content:"";box-sizing:border-box;
+    width:14px;height:14px;flex:none;border:1px solid var(--ink-soft);border-radius:50%;}
+  .category-replacement [role=option] .case-color{margin-left:auto;width:10px;height:10px;flex:none;border-radius:50%;}
+  .category-replacement .case-color.white{border:1px solid var(--ink-soft);}
+  .category-replacement .case-color.no-swatch-color{border:1px solid var(--line);
+    background:linear-gradient(135deg,transparent 43%,var(--ink-soft) 44% 56%,transparent 57%);}
+  .category-replacement [role=option][aria-selected=true]{color:var(--accent-deep);background:var(--surface-2);font-weight:700;
+    box-shadow:inset 0 0 0 1px var(--accent);}
+  .category-replacement [role=option][aria-selected=true]:not([data-category-option=""])::before{border:4px solid var(--accent);}
+  .category-replacement [role=option]:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-3px;}
+  @media (hover:hover){.category-replacement [role=option]:hover{background:var(--surface-2);}}
+  @media (max-width:360px){
+    .category-change-dialog[data-category-case]{--case-gutter:13px;width:calc(100vw - 16px);}
+    [data-category-case] .case-summary{column-gap:8px;}
+  }
+  @media (max-height:430px){
+    [data-category-case] .modal-head{padding-block:4px;}
+    [data-category-case] .category-change-body{padding-top:6px;}
+    [data-category-case] footer{padding-block:6px;}
+    [data-category-case] .case-summary{margin:0 0 4px;}
+    [data-category-case="5"] [data-category-tip]{margin-top:5px;}
+  }
 
   .category-custom{position:sticky;bottom:0;z-index:1;display:grid;gap:6px;flex:none;padding:8px;border-top:1px solid var(--line);background:var(--card);}
   .category-custom input{width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--card);}
@@ -1923,13 +1973,9 @@ try{
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-hint{margin:0;padding:6px 3px;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere;}
   @media(forced-colors:none){[data-draft-dialog] input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}}
-  #catSelMenu [data-card-hint],[data-draft-dialog] [data-draft-tip]{color:var(--ink);font-size:14px;font-weight:400;}
+  #catSelMenu [data-card-hint]{color:var(--ink);font-size:14px;font-weight:400;}
   #catSelMenu [data-card-hint] b{font-weight:inherit;white-space:nowrap;}
-  #catSelMenu [data-choice-action],[data-draft-dialog] [data-choice-action]{color:var(--accent-deep);white-space:nowrap;}
-  [data-draft-dialog] .modal-head{align-items:center;}
-  [data-draft-dialog] .draft-caption,[data-draft-dialog] label{font-size:14px;font-weight:500;color:var(--ink-soft);}
-  [data-draft-dialog] [data-draft-current]{color:var(--ink);font-size:20px;font-weight:700;line-height:1.4;margin:4px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;}
-  [data-draft-dialog] [data-draft-tip]{margin-top:12px;line-height:1.55;}
+  #catSelMenu [data-choice-action]{color:var(--accent-deep);white-space:nowrap;}
   #catSelMenu [data-card-new-value]{color:#936500;white-space:pre-wrap;overflow-wrap:anywhere;}
   [data-theme=dark] #catSelMenu [data-card-new-value]{color:#ffd65c;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) [data-use-new]{display:block;width:100%;min-height:40px;padding:6px 9px;border:1px solid var(--line);
@@ -3771,7 +3817,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15Z";
+const APP_VERSION = "2026.12.15AA";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6951,38 +6997,109 @@ function commitCategoryChange(snapshot,oldKey,newKey,removing=false){
   window.propertyUndo?.refresh();
   window.scheduleSync?.();
 }
+// The layout is shared. Only the caller decides whether an action stages a form edit or changes the catalogue.
+let claimCategoryDialogSwipe;
+function categoryActionDialog(number,oldKey,count=0){
+  const draft=number===1||number===3,rename=number<=2,used=number===5;
+  const titleId=draft?"draftCategoryTitle":rename?"categoryRenameHeading":"categoryDeleteTitle";
+  const tipId=draft?"draftTip":rename?"categoryRenameCount":"categoryDeleteCount";
+  const errorId=draft?"draftCategoryError":rename?"categoryRenameError":"categoryDeleteError";
+  const inputId=draft?"draftCategoryName":"categoryRenameName";
+  const dialog=document.createElement("dialog");
+  dialog.className="category-change-dialog"+(draft?"":rename?" category-rename-dialog":" category-delete-dialog");
+  dialog.dataset.categoryCase=number;
+  if(draft)dialog.dataset.draftDialog=rename?"rename":"delete";
+  dialog.setAttribute("aria-labelledby",titleId);
+  dialog.setAttribute("aria-describedby",(draft?"draftCurrent":used?"usedCategory":"categoryCurrent")+" "+tipId);
+  const verb=rename?"重新命名":used?"刪除／變更":"刪除";
+  const current='<strong data-category-name '+(draft?'data-draft-current id="draftCurrent"':'id="categoryCurrent"')+'></strong>';
+  dialog.innerHTML='<form><header class="modal-head"><h3 data-category-title id="'+titleId+'">'+verb
+    +' <span data-category-kind>'+(draft?"暫存類別":"類別")+'</span>'+(rename?"":" ?")+'</h3>'
+    +'<button type="button" class="x" aria-label="關閉">×</button></header>'
+    +'<div class="category-change-body"><p class="draft-caption">'+(rename?"目前名稱":used?"目前類別":"要刪除的名稱")+'</p>'
+    +(used?'<div class="case-summary" id="usedCategory">'+current+' <p class="case-impact"><b>共有'+count+'筆物件</b> 使用此類別。</p></div>'
+      +'<p class="draft-caption" id="categoryReplacementLabel">原有內容改為</p><div class="category-replacement">'
+      +'<div id="categoryReplacementOptions" role="listbox" aria-labelledby="categoryReplacementLabel"></div></div>':current)
+    +(rename?'<label for="'+inputId+'">變更名稱</label><input id="'+inputId+'" maxlength="80" autocomplete="off" aria-describedby="'+errorId+' '+tipId+'">':"")
+    +'<p class="category-error" role="alert" id="'+errorId+'"></p><p data-category-tip aria-live="polite" id="'+tipId+'"></p></div>'
+    +'<footer><button type="button" class="btn-ghost" data-category-cancel data-cancel>取消</button>'
+    +'<button type="submit" data-category-confirm data-confirm class="'+(rename?"btn-primary":"btn-danger")+'">'
+    +(rename?"確認改名":"確認刪除")+'</button></footer></form>';
+  const name=dialog.querySelector("[data-category-name]"),tip=dialog.querySelector("[data-category-tip]");
+  const cancel=dialog.querySelector("[data-category-cancel]"),confirm=dialog.querySelector("[data-category-confirm]");
+  name.textContent=oldKey;
+  if(used){
+    tip.textContent="選「—」只清空類別，物件都會保留。";
+    confirm.disabled=true;
+  }else{
+    const phrase=document.createElement("span"),action=document.createElement("span");
+    phrase.className="case-phrase";
+    action.className="case-action";
+    if(draft){
+      cancel.dataset.draftCancel="";
+      confirm.dataset.draftConfirm="";
+      tip.dataset.draftTip="";
+      action.dataset.choiceAction="";
+      action.textContent="選擇";
+      phrase.append("按 ",action," 才會更新表單。");
+      tip.append(confirm.textContent+"後，回到下拉選單",phrase);
+    }else{
+      action.textContent="立即生效";
+      phrase.append("確認後 ",action," 。");
+      tip.append(count?"會更新 "+count+" 筆物件，":"目前沒有物件使用這個類別，",phrase);
+    }
+  }
+  dialog.querySelector(".x").onclick=cancel.onclick=()=>dialog.close();
+  dialog.addEventListener("touchmove",claimCategoryDialogSwipe,{passive:false});
+  dialog.addEventListener("click",e=>e.stopPropagation());
+  return dialog;
+}
+
+function bindCategoryAction(dialog,validateName,submit){
+  const input=dialog.querySelector("input"),confirm=dialog.querySelector("[data-category-confirm]");
+  const error=dialog.querySelector(".category-error");
+  let composing=false;
+  function validate(){
+    if(!input)return;
+    const name=input.value.trim(),message=name?validateName(name):"";
+    error.textContent=composing?"":message;
+    input.setAttribute("aria-invalid",String(!!error.textContent));
+    confirm.disabled=composing||!name||!!message;
+  }
+  if(input){
+    input.oninput=validate;
+    input.addEventListener("compositionstart",()=>{composing=true;validate();});
+    input.addEventListener("compositionend",()=>{composing=false;validate();});
+    validate();
+  }
+  dialog.onkeydown=e=>{
+    e.stopPropagation();
+    if((e.key==="Enter"||e.key==="Escape")&&(e.repeat||composing||e.isComposing||e.keyCode===229))e.preventDefault();
+  };
+  dialog.querySelector("form").onsubmit=e=>{
+    e.preventDefault();
+    if(!dialog.open||composing)return;
+    validate();
+    if(!confirm.disabled)submit(input?input.value.trim():"",error);
+  };
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+  if(input&&matchMedia("(pointer:fine)").matches)input.focus({preventScroll:true});
+  if(!input)dialog.querySelector("[data-category-cancel]").focus({preventScroll:true});
+}
+
 function openCategoryRename(oldKey,onRenamed){
   const snapshot=readCategoryChange(oldKey);
   if(!snapshot)return;
-  const dialog=document.createElement("dialog");
-  dialog.className="category-change-dialog category-rename-dialog";
-  dialog.setAttribute("aria-labelledby","categoryRenameHeading");
-  dialog.innerHTML='<form><header class="modal-head"><div><h3 id="categoryRenameHeading">重新命名類別</h3><p class="category-original"></p></div><button class="x" type="button" aria-label="關閉">×</button></header><div class="category-change-body"><label for="categoryRenameName">新名稱</label><input id="categoryRenameName" maxlength="80" autocomplete="off" aria-describedby="categoryRenameCount categoryRenameError"><p class="category-error" id="categoryRenameError" role="status"></p><p class="category-impact" id="categoryRenameCount"></p><footer><button class="btn-ghost" type="button">取消</button><button class="btn-primary" type="submit">確認改名</button></footer></div></form>';
-  document.body.append(dialog);
-  const input=dialog.querySelector("input"),save=dialog.querySelector("[type=submit]"),hint=dialog.querySelector(".category-error");
-  dialog.querySelector(".category-original").textContent="原名稱　"+oldKey;
-  dialog.querySelector(".category-impact").textContent="會更新 "+snapshot.count+" 筆物件";
-  input.value=oldKey;
-  function validate(){
-    const key=input.value.trim(),error=renameCategoryError(snapshot,oldKey,key);
-    save.disabled=key===oldKey||!!error;
-    input.setAttribute("aria-invalid",String(!!error));
-    hint.textContent=error;
-  }
-  input.oninput=validate;
-  dialog.querySelectorAll("button[type=button]").forEach(button=>button.onclick=()=>dialog.close());
-  dialog.querySelector("form").onsubmit=e=>{
-    e.preventDefault();validate();if(save.disabled)return;
-    const newKey=input.value.trim();
+  const dialog=categoryActionDialog(2,oldKey,snapshot.count);
+  dialog.addEventListener("close",()=>applyPendingMergeIfAny(),{once:true});
+  bindCategoryAction(dialog,key=>key===oldKey?"請輸入不同的名稱":renameCategoryError(snapshot,oldKey,key),(newKey,hint)=>{
     try{commitCategoryChange(snapshot,oldKey,newKey);}
     catch(error){hint.textContent="尚未儲存。"+error.message;return;}
     dialog.close();onRenamed?.(newKey);toast("已重新命名");
-  };
-  dialog.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter"&&(e.isComposing||e.keyCode===229))e.preventDefault();});
-  dialog.addEventListener("close",()=>{dialog.remove();applyPendingMergeIfAny();},{once:true});
-  validate();dialog.showModal();input.focus();input.select();
+  });
 }
-
 
 function installCategoryAdd(menu,form){
   menu.addEventListener("click",e=>{
@@ -8750,60 +8867,13 @@ function editDraftCategory(button,onConfirm){
   if(document.querySelector("[data-draft-dialog][open]"))return;
   const removing=button.hasAttribute("data-draft-delete");
   const oldKey=removing?button.dataset.draftDelete:button.dataset.draftRename;
-  const dialog=document.createElement("dialog");
-  dialog.className="category-change-dialog";
-  dialog.dataset.draftDialog=removing?"delete":"rename";
-  dialog.setAttribute("aria-labelledby","draftCategoryTitle");
-  dialog.setAttribute("aria-describedby","draftCurrent draftTip");
-  dialog.innerHTML='<form><header class="modal-head"><h3 id="draftCategoryTitle"></h3><button type="button" class="x" aria-label="關閉">×</button></header>'
-    +'<div class="category-change-body"><p class="draft-caption"></p><p data-draft-current id="draftCurrent"></p>'
-    +(removing?"":'<label for="draftCategoryName">變更名稱</label><input id="draftCategoryName" maxlength="80" autocomplete="off" aria-describedby="draftCategoryError">')
-    +'<p class="category-error" role="status" id="draftCategoryError"></p><p data-draft-tip id="draftTip"></p>'
-    +'<footer><button class="btn-ghost" type="button" data-draft-cancel>取消</button><button type="submit" class="btn-primary" data-draft-confirm></button></footer></div></form>';
-  const input=dialog.querySelector("input"),confirm=dialog.querySelector("[data-draft-confirm]"),error=dialog.querySelector(".category-error");
-  dialog.querySelector("h3").textContent=removing?"刪除 暫存類別？":"重新命名 暫存類別";
-  dialog.querySelector(".draft-caption").textContent=removing?"要刪除的名稱":"目前名稱";
-  dialog.querySelector("[data-draft-current]").textContent=oldKey;
-  confirm.textContent=removing?"確認刪除":"確認改名";
-  const choose=document.createElement("span");
-  choose.dataset.choiceAction="";
-  choose.textContent="選擇";
-  dialog.querySelector("[data-draft-tip]").replaceChildren(confirm.textContent+"後，回到下拉選單按 ",choose," 才會更新表單。");
-  let composing=false;
-  function validate(){
-    if(removing)return;
-    const key=input.value.trim();
-    const message=!key?"":key.length>80?"請輸入 1 至 80 字的類別名稱":
-      categorySearchKey(key)===categorySearchKey(oldKey)?"請輸入不同的名稱":
-      cats.some(c=>categorySearchKey(c.key)===categorySearchKey(key))?"這個名稱已存在":"";
-    error.textContent=composing?"":message;
-    input.setAttribute("aria-invalid",String(!!error.textContent));
-    confirm.disabled=composing||!key||!!message;
-  }
-  if(input){
-    input.oninput=validate;
-    input.addEventListener("compositionstart",()=>{composing=true;validate();});
-    input.addEventListener("compositionend",()=>{composing=false;validate();});
-    validate();
-  }
-  dialog.onclick=e=>{
-    e.stopPropagation();
-    if(e.target.closest('button[type="button"]'))dialog.close();
-  };
-  dialog.onkeydown=e=>{
-    e.stopPropagation();
-    if((e.key==="Enter"||e.key==="Escape")&&(e.repeat||composing||e.isComposing||e.keyCode===229))e.preventDefault();
-  };
-  dialog.querySelector("form").onsubmit=e=>{
-    e.preventDefault();validate();
-    if(!dialog.open||confirm.disabled||composing)return;
+  const dialog=categoryActionDialog(removing?3:1,oldKey);
+  bindCategoryAction(dialog,key=>key.length>80?"請輸入 1 至 80 字的類別名稱":
+    categorySearchKey(key)===categorySearchKey(oldKey)?"請輸入不同的名稱":
+    cats.some(c=>categorySearchKey(c.key)===categorySearchKey(key))?"這個名稱已存在":"",value=>{
     dialog.close();
-    if(catSel.classList.contains("open")&&catSelMenu.contains(button))onConfirm(removing?"":input.value.trim());
-  };
-  dialog.onclose=()=>dialog.remove();
-  document.body.append(dialog);
-  dialog.showModal();
-  if(input&&matchMedia("(pointer:fine)").matches)input.focus();
+    if(catSel.classList.contains("open")&&catSelMenu.contains(button))onConfirm(value);
+  });
 }
 function renderCatOptions(stage){
   if(!catSel.classList.contains("open"))return;
@@ -13308,79 +13378,66 @@ function closeCatManager(){
 function openCategoryDelete(oldKey,anchor){
   const snapshot=readCategoryChange(oldKey);
   if(!snapshot)return;
-  const dialog=document.createElement("dialog");
-  dialog.className="category-change-dialog category-delete-dialog";
-  dialog.setAttribute("aria-labelledby","categoryDeleteTitle");
-  dialog.setAttribute("aria-describedby","categoryDeleteCount");
-  dialog.innerHTML='<h3 id="categoryDeleteTitle"></h3><p id="categoryDeleteCount" class="category-impact"></p><div class="category-replacement"><span id="categoryReplacementLabel">原有內容改為</span><button type="button" class="cselect-btn" aria-haspopup="listbox" aria-controls="categoryReplacementOptions" aria-expanded="false" aria-labelledby="categoryReplacementLabel categoryReplacementText"><span id="categoryReplacementText" class="cselect-txt">請選擇清空或替換</span><span class="cselect-chev" aria-hidden="true"></span></button><div id="categoryReplacementOptions" role="listbox" aria-labelledby="categoryReplacementLabel" hidden></div></div><p class="category-error" role="alert"></p><footer><button type="button" class="btn-ghost" data-cancel>取消</button><button type="button" class="btn-danger" data-confirm>確認刪除</button></footer>';
-  dialog.querySelector("h3").textContent="刪除類別「"+oldKey+"」？";
-  dialog.querySelector(".category-impact").textContent=snapshot.count
-    ?"有 "+snapshot.count+" 筆物件使用這個類別。"
-    :"目前沒有物件使用這個類別。";
-  const field=dialog.querySelector(".category-replacement"),trigger=field.querySelector("button");
-  const list=field.querySelector("[role=listbox]"),confirm=dialog.querySelector("[data-confirm]");
-  const cancel=dialog.querySelector("[data-cancel]");
+  const count=snapshot.count,dialog=categoryActionDialog(count?5:4,oldKey,count);
   let replacement=null;
-  field.hidden=!snapshot.count;
-  confirm.disabled=!!snapshot.count;
-  window.OptionScrollHints.watch(list);
-  dialog.addEventListener("close",()=>window.OptionScrollHints.forget(list),{once:true});
-  function toggleOptions(open,focus=true){
-    list.hidden=!open;
-    trigger.setAttribute("aria-expanded",String(open));
-    if(focus)(open?(list.querySelector('[aria-selected="true"]')||list.firstElementChild):trigger).focus({preventScroll:!open});
-  }
-  for(const key of ["",...snapshot.names.filter(name=>name && name!==oldKey)]){
-    const option=document.createElement("button");
-    option.type="button";
-    option.className="cselect-opt";
-    option.tabIndex=-1;
-    option.setAttribute("role","option");
-    option.setAttribute("aria-selected","false");
-    option.textContent=key||"清空這個類別";
-    option.onclick=()=>{
-      replacement=key;
-      trigger.querySelector(".cselect-txt").textContent=option.textContent;
-      for(const other of list.children){
-        other.classList.toggle("sel",other===option);
-        other.setAttribute("aria-selected",String(other===option));
+  if(count){
+    const list=dialog.querySelector("[role=listbox]"),confirm=dialog.querySelector("[data-category-confirm]");
+    const tip=dialog.querySelector("[data-category-tip]");
+    const byName=new Map(cats.map(cat=>[cat.key,cat]));
+    for(const key of ["",...snapshot.names.filter(name=>name && name!==oldKey)]){
+      const option=document.createElement("button");
+      option.type="button";
+      option.dataset.categoryOption=key;
+      option.tabIndex=key?-1:0;
+      option.setAttribute("role","option");
+      option.setAttribute("aria-selected","false");
+      if(key){
+        const cat=byName.get(key),dot=document.createElement("span");
+        dot.className="case-color"+categorySwatchClass(cat);
+        dot.setAttribute("aria-hidden","true");
+        if(categorySwatchColor(cat))dot.style.backgroundColor=safeColor(cat.color);
+        option.append(key,dot);
+      }else{
+        option.setAttribute("aria-label","清空類別");
+        option.textContent="—";
       }
-      confirm.disabled=false;
-      toggleOptions(false);
+      option.onclick=()=>{
+        replacement=key;
+        for(const other of list.children){
+          other.tabIndex=other===option?0:-1;
+          other.setAttribute("aria-selected",String(other===option));
+        }
+        tip.textContent=key?"刪除「"+oldKey+"」，"+count+" 筆物件改為「"+key+"」。"
+          :"清空 "+count+" 筆物件的類別，保留全部物件。";
+        tip.className=key?"is-filled":"is-cleared";
+        confirm.disabled=false;
+      };
+      list.append(option);
+    }
+    list.onkeydown=e=>{
+      if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
+      e.preventDefault();
+      const options=Array.from(list.children),index=options.indexOf(document.activeElement);
+      const next=e.key==="Home"?0:e.key==="End"?options.length-1:Math.max(0,Math.min(options.length-1,index+(e.key==="ArrowDown"?1:-1)));
+      options.forEach((o,i)=>o.tabIndex=i===next?0:-1);
+      options[next].focus();
+      options[next].scrollIntoView({block:"nearest"});
     };
-    list.append(option);
+    window.OptionScrollHints.watch(list);
+    dialog.addEventListener("close",()=>window.OptionScrollHints.forget(list),{once:true});
   }
-  trigger.onclick=()=>toggleOptions(list.hidden);
-  field.onkeydown=e=>{
-    if(e.key==="Escape" && !list.hidden){e.preventDefault();toggleOptions(false);return;}
-    if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
-    e.preventDefault();
-    if(list.hidden){toggleOptions(true);return;}
-    const options=Array.from(list.children),index=options.indexOf(document.activeElement);
-    const next=e.key==="Home"?0:e.key==="End"?options.length-1:Math.max(0,Math.min(options.length-1,index+(e.key==="ArrowDown"?1:-1)));
-    options[next].focus();
-  };
-  field.addEventListener("focusout",e=>{
-    if(e.relatedTarget && !field.contains(e.relatedTarget))toggleOptions(false,false);
-  });
-  dialog.addEventListener("keydown",e=>e.stopPropagation());
   dialog.addEventListener("close",()=>{
-    dialog.remove();
     (anchor.isConnected?anchor:catNewEl).focus({preventScroll:true});
     applyPendingMergeIfAny();
   },{once:true});
-  cancel.onclick=()=>dialog.close();
-  confirm.onclick=()=>{
-    if(!dialog.open || confirm.disabled || (snapshot.count && replacement===null))return;
+  bindCategoryAction(dialog,null,(_,hint)=>{
+    if(count && replacement===null)return;
     try{commitCategoryChange(snapshot,oldKey,replacement??"",true);}
-    catch(error){dialog.querySelector(".category-error").textContent="尚未刪除。"+error.message;return;}
+    catch(error){hint.textContent="尚未刪除。"+error.message;return;}
     dialog.close();
     renderCatList();
-    toast("已刪除類別"+(snapshot.count?"，已更新 "+snapshot.count+" 筆物件":""));
-  };
-  document.body.append(dialog);
-  dialog.showModal();
-  cancel.focus({preventScroll:true});
+    toast("已刪除類別"+(count?"，已更新 "+count+" 筆物件":""));
+  });
 }
 
 // ---- 類別調色:進階調色盤(色域拖曳 + 色相/深淺滑桿 + 顏色編號 + 快選色票) ----
@@ -13852,6 +13909,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
   },{passive:false});
   document.getElementById("categorySheet").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("calBg").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
+  claimCategoryDialogSwipe=claimHorizontalDismiss;
   catSelMenu.addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   document.getElementById("catmenu").addEventListener("touchmove",claimHorizontalDismiss,{passive:false});
   function overlayOpen(){
