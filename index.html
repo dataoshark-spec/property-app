@@ -1988,7 +1988,8 @@ try{
   #catSelMenu [data-card-new-value]{color:#936500;white-space:pre-wrap;overflow-wrap:anywhere;}
   [data-theme=dark] #catSelMenu [data-card-new-value]{color:#ffd65c;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) [data-use-new]{display:block;width:100%;min-height:40px;padding:6px 9px;border:1px solid var(--line);
-    border-radius:8px;cursor:pointer;background:var(--surface-2);font:inherit;font-weight:600;color:var(--accent-deep);overflow-wrap:anywhere;}
+    border-radius:8px;cursor:pointer;background:var(--surface-2);font:inherit;font-weight:600;color:var(--ink);overflow-wrap:anywhere;}
+  :is(#catmenu,#bulkFillPicker,#catSelMenu) [data-picker-new-value]{color:var(--accent-deep);}
   #bulkFillPicker.bulk-category .category-hint{max-height:20dvh;overflow:auto;padding:0 1px;flex:none;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) mark{background:#fff0b8;color:#302600;}
   [data-theme=dark] :is(#catmenu,#bulkFillPicker,#catSelMenu) mark{background:#856517;color:inherit;}
@@ -3827,7 +3828,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15AC";
+const APP_VERSION = "2026.12.15AD";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7306,7 +7307,7 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
       label.replaceChildren(name.slice(0,at),mark,name.slice(at+query.length));
     }
     if(!exact&&!duplicates)exact=similar;
-    let message="",offer=false,cardNew=false;
+    let message="",offer=false,newChoice=false;
     if(searching){
       selected=query?exact:initial;
       if(query.length>80){selected=null;message="類別名稱最多 80 字";}
@@ -7318,9 +7319,7 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
         if(matches&&!confirmed)offer=true;
         else{
           selected=query;
-          if(card)cardNew=true;
-          else message=bulk?"儲存後會將 "+count+" 筆物件的類別改為「"+query+"」。":
-            (matches?"":"找不到符合的類別。")+"按「儲存」即可新增「"+query+"」。";
+          newChoice=true;
         }
       }
     }else if(bulk&&selected==="")message="儲存後會清空 "+count+" 筆物件的類別。";
@@ -7333,11 +7332,17 @@ function categorySearch({entry,list,hint,save,count=0,initial=""}){
       else if(control.getAttribute("aria-pressed")!==String(name===selected))control.setAttribute("aria-pressed",String(name===selected));
     }
     clear.hidden=!input.value;
-    hint.hidden=composing||(!message&&!offer&&!cardNew);
-    if(cardNew)showCardCategoryHint(hint,query);
-    else if(offer){
-      useNew.textContent="選用新值「"+query+"」";
-      hint.replaceChildren(useNew);
+    hint.hidden=composing||(!message&&!offer&&!newChoice);
+    if(newChoice&&card)showCardCategoryHint(hint,query);
+    else if(offer||newChoice){
+      const value=document.createElement("span");
+      value.dataset.pickerNewValue="";
+      value.textContent=query;
+      if(offer){
+        useNew.replaceChildren("選用新值 ",value);
+        hint.replaceChildren(useNew);
+      }else if(bulk)hint.replaceChildren("儲存後會將 "+count+" 筆物件的類別改為 ",value," 。");
+      else hint.replaceChildren("儲存後新增 ",value," 並填入。");
     }else hint.textContent=message;
     if(bulk)list.parentElement.hidden=!!query&&!matches;
     save.disabled=composing||selected===null||(searching&&!query);
