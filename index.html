@@ -3756,7 +3756,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.15S";
+const APP_VERSION = "2026.12.15T";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7228,10 +7228,10 @@ function openCatMenu(trigger,keyboard=false){
     }
     if(matchMedia("(pointer:fine)").matches)focusAtEnd();
   };
-  catmenu.scrollTop=0;
   catmenu.classList.add("show");
   if (window.refreshLed) window.refreshLed();
   positionTableCategoryMenu();
+  catmenu.scrollTop=0;
   if(categorySheet.contains(catmenu))categorySheet.style.setProperty("--category-top",(-categorySheet.getBoundingClientRect().height/2)+"px");
   if(matchMedia("(pointer:fine)").matches)focusAtEnd();
   else (keyboard?catmenu.querySelector(".fo-close"):catmenu).focus({preventScroll:true});
@@ -17454,12 +17454,11 @@ const coverChevron=document.querySelector('#catsMore svg');
 for(const hint of [scrollUpHint,scrollDownHint])hint.append(coverChevron.cloneNode(true));
 function updateFillScrollHints(){
  if(!picker.open)return;
- const top=choices.scrollTop,limit=choices.scrollHeight-choices.clientHeight;
- scrollUpHint.hidden=top<=1;
- scrollDownHint.hidden=limit-top<=1;
+ window.OptionScrollHints.updateEdges(choices,scrollUpHint,scrollDownHint);
 }
 choices.addEventListener('scroll',updateFillScrollHints,{passive:true});
 new ResizeObserver(updateFillScrollHints).observe(choices);
+new MutationObserver(updateFillScrollHints).observe(choices,{subtree:true,attributeFilter:['hidden'],childList:true});
 function placePicker(){
  if(!picker.open||!window.visualViewport)return;
  const v=window.visualViewport;
@@ -18147,8 +18146,14 @@ paint();
 <style>
 .option-scroll-layer{position:fixed;top:0;left:0;pointer-events:none;overflow:hidden}
 .option-scroll-layer [hidden]{display:none!important}
-#catSelMenu + .option-scroll-layer .bulk-scroll-hint{height:min(36px,35%);background:linear-gradient(transparent,var(--card));}
-#catSelMenu.compact + .option-scroll-layer .bulk-scroll-hint{height:13px;padding:0;background:none;}
+/* Stop the scroll area's elastic stretch without restricting normal touch or wheel scrolling. */
+.option-scroll-list,#bulkFillPicker,#bulkFillPicker .bulk-values,#bulkFillPicker .category-hint{overscroll-behavior-y:none!important}
+#catSelMenu + .option-scroll-layer .bulk-scroll-hint{height:min(36px,35%);background:linear-gradient(transparent,var(--card) 72%); }
+/* Cover fractional paint seams only behind a visible hint. Keep the sticky divider and hit area. */
+#bulkFillPicker .bulk-scroll-hint::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:3px;background:var(--card)}
+:is(#catSelMenu,#catmenu):has(+ .option-scroll-layer .bulk-scroll-up:not([hidden])) > .fo-head{box-shadow:0 2px 0 1px var(--card)}
+:is(#catSelMenu,#catmenu):has(+ .option-scroll-layer .bulk-scroll-down:not([hidden])) > .category-custom{box-shadow:0 -2px 0 1px var(--card)}
+#catSelMenu.compact + .option-scroll-layer .bulk-scroll-hint{height:13px;padding:0;}
 #catSelMenu.compact + .option-scroll-layer .bulk-scroll-hint svg{height:14px;animation:none;}
 #sortMenu{box-sizing:border-box;max-height:min(50dvh,340px,var(--sort-room,100dvh));overflow-y:auto;overscroll-behavior:contain}
 #sortMenu.opens-up{top:auto;bottom:calc(100% + 6px)}
@@ -18167,6 +18172,33 @@ window.OptionScrollHints=(()=>{
      pending.clear();
    });
  }
+ // Compare the first and last visible content with the space between sticky controls.
+ // Padding and footer margins alone should never keep an arrow on screen.
+ const tolerance=4;
+ function updateEdges(list,up,down,top,bottom,head,foot){
+   const y=list.scrollTop,remaining=list.scrollHeight-list.clientHeight-y;
+   let showUp=y>tolerance,showDown=remaining>tolerance;
+   if(showUp||showDown){
+     if(top==null){
+       top=list.getBoundingClientRect().top+list.clientTop;
+       bottom=top+list.clientHeight;
+     }
+     function edge(first){
+       let el=first?list.firstElementChild:list.lastElementChild;
+       while(el){
+         if(el!==head && el!==foot && !el.hidden){
+           const box=el.getBoundingClientRect();
+           if(box.height)return first?box.top:box.bottom;
+         }
+         el=first?el.nextElementSibling:el.previousElementSibling;
+       }
+     }
+     showUp=showUp && edge(true)<top-.5;
+     showDown=showDown && edge(false)>bottom+.5;
+   }
+   up.hidden=!showUp;
+   down.hidden=!showDown;
+ }
  function watch(list){
    if(!list||tracked.has(list))return;
    list.classList.add('option-scroll-list');
@@ -18181,18 +18213,18 @@ window.OptionScrollHints=(()=>{
    let x=0,y=0;
    function paint(){
      const limit=list.scrollHeight-list.clientHeight;
-     if(limit<=1||!list.clientHeight||!list.isConnected||getComputedStyle(list).visibility==='hidden'){
+     if(limit<=tolerance||!list.clientHeight||!list.isConnected||getComputedStyle(list).visibility==='hidden'){
        layer.remove();return;
      }
      if(layer.parentNode!==list.parentNode)list.after(layer);
-     hints[0].hidden=list.scrollTop<=1;hints[1].hidden=limit-list.scrollTop<=1;
      // The manager overlay shares the scrolling viewport throughout the dialog animation.
-     if(list.parentElement.classList.contains('cat-scroll-frame'))return;
+     if(list.parentElement.classList.contains('cat-scroll-frame'))return updateEdges(list,...hints);
      const rect=list.getBoundingClientRect(),edge=rect.top+list.clientTop;
      const head=list.querySelector(':scope > .fo-head'),foot=list.querySelector(':scope > .category-custom');
      const top=Math.max(edge,head?.getBoundingClientRect().bottom??edge);
      const bottom=Math.min(edge+list.clientHeight,foot?.getBoundingClientRect().top??Infinity);
      const origin=layer.getBoundingClientRect();
+     updateEdges(list,...hints,top,bottom,head,foot);
      x+=rect.left+list.clientLeft-origin.left;y+=top-origin.top;
      layer.style.transform='translate('+x+'px,'+y+'px)';
      layer.style.width=list.clientWidth+'px';layer.style.height=Math.max(0,bottom-top)+'px';
@@ -18216,7 +18248,7 @@ window.OptionScrollHints=(()=>{
  window.addEventListener('resize',refreshVisible);window.visualViewport?.addEventListener('resize',refreshVisible);
  window.visualViewport?.addEventListener('scroll',refreshVisible);
  document.addEventListener('transitionend',e=>{for(const list of tracked.keys())if(e.target.contains(list))queue(list);});
- return {watch,forget};
+ return {watch,forget,updateEdges};
 })();
 </script>
 
