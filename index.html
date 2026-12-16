@@ -4010,7 +4010,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16O";
+const APP_VERSION = "2026.12.16P";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6019,11 +6019,11 @@ function saveFieldOrder(f,source,keys){
   window.queuePropertyRefresh?.();
 }
 
-// The dialog disappears on Done. A second press here would otherwise reach
-// the filter backdrop, a picker choice or even the form's Cancel button.
+// Closing the order, form or detail view exposes controls at the same point.
+// A quick second press must not activate a control in the layer below.
 // Register before the outside-press handlers. Match the new press, not the
 // preceding drag release, and keep its release/click together across 350ms.
-const rememberOrderDone=(()=>{
+const rememberClosingPress=(()=>{
   let last=null,repeat=null;
   function consume(e){
     if(e.cancelable)e.preventDefault();
@@ -6179,7 +6179,7 @@ function showFieldOrder(focus){
           renderFltBody();body.scrollTop=top;
         }
       }
-      rememberOrderDone(e);
+      rememberClosingPress(e);
       dismiss();return;
     }
   };
@@ -7071,7 +7071,7 @@ function tCellExitEdit(cell, opts){
   if (opts.defer) requestAnimationFrame(run);
   else run();
 }
-function tCellSelect(cell, skipExit){
+function tCellSelect(cell, skipExit, navigating = false){
   if (!cell || !cell.classList.contains("tcell") || !cell.dataset.field || !editMode) return;
   const active = document.activeElement;
   if (!skipExit && active && active !== cell && tCellIsEditing(active)) tCellExitEdit(active, {flash: false, defer: true});
@@ -7079,7 +7079,7 @@ function tCellSelect(cell, skipExit){
   if (!cell.hasAttribute("tabindex")) cell.tabIndex = 0;
   cell.focus({ preventScroll: true });
   try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch(e){}
-  tScrollFieldIntoView(cell);
+  tScrollFieldIntoView(cell, navigating);
 }
 function tableCaretRange(x,y){
   if(document.caretRangeFromPoint)return document.caretRangeFromPoint(x,y);
@@ -7183,22 +7183,34 @@ function tDataRowSibling(tr, dir){
 function tCommitIfCell(el){
   if (tCellIsEditing(el)) tCellExitEdit(el);
 }
-function tScrollFieldIntoView(el){
+function tScrollFieldIntoView(el, navigating = false){
   const bw = tableWrap.querySelector(".tbody-wrap");
   if (!bw || !el || !el.getBoundingClientRect) return;
   const er = el.getBoundingClientRect(), br = bw.getBoundingClientRect();
+  if (navigating){
+    // Keyboard navigation must account for both the sticky header and the marker rail.
+    const left = br.left + (parseFloat(getComputedStyle(bw).getPropertyValue("--mark-width")) || 0);
+    const right = br.left + bw.clientWidth;
+    const top = bw.querySelector(".thead-wrap")?.getBoundingClientRect().bottom ?? br.top;
+    const bottom = br.top + bw.clientHeight;
+    if (er.left < left || er.width > right - left) bw.scrollLeft += er.left - left;
+    else if (er.right > right) bw.scrollLeft += er.right - right;
+    if (er.top < top) bw.scrollTop += er.top - top;
+    else if (er.bottom > bottom) bw.scrollTop += er.bottom - bottom;
+    return;
+  }
   if (er.top < br.top + 4) bw.scrollTop -= (br.top - er.top) + 8;
   else if (er.bottom > br.bottom - 4) bw.scrollTop += (er.bottom - br.bottom) + 8;
 }
 function tFocusFieldEl(el){
   if (!el) return false;
   if (el.classList.contains("tcell") && el.dataset.field){
-    tCellSelect(el);
+    tCellSelect(el, false, true);
     return true;
   }
   if ((el.classList.contains("tchip") || el.classList.contains("tneed")) && !el.hasAttribute("tabindex")) el.tabIndex = 0;
-  el.focus();
-  tScrollFieldIntoView(el);
+  el.focus({preventScroll:true});
+  tScrollFieldIntoView(el, true);
   return true;
 }
 function tNavGrid(fromEl, dRow, dCol){
@@ -8720,8 +8732,8 @@ document.getElementById("viewBtn").addEventListener("click", () => {
   setViewMode(vm);
 });
 // Chrome can stop an inertial scroll on the first tap without sending click.
-// Claim only a short, stationary touch on this switch, and use its normal handler.
-(function setupViewTap(button){
+// Reuse the normal click handlers for short stationary taps during a list fling.
+(function setupListSwitchTaps(buttons){
   let lastScroll=-Infinity, press=null;
   const cancel=()=>{press=null;};
   document.addEventListener("scroll",e=>{
@@ -8729,27 +8741,31 @@ document.getElementById("viewBtn").addEventListener("click", () => {
   },{capture:true,passive:true});
   document.addEventListener("touchstart",e=>{
     cancel();
-    if(e.touches.length!==1 || !button.contains(e.target))return;
+    if(e.touches.length!==1)return;
+    const button=e.target.closest("button");
+    if(!buttons.includes(button)||button.disabled)return;
     const t=e.touches[0],now=performance.now();
-    if(now-lastScroll<140)press={id:t.identifier,x:t.clientX,y:t.clientY,time:now};
+    if(now-lastScroll<140)press={button,id:t.identifier,x:t.clientX,y:t.clientY,time:now};
   },{capture:true,passive:true});
-  button.addEventListener("touchcancel",cancel,{passive:true});
-  button.addEventListener("pointercancel",cancel);
-  button.addEventListener("touchmove",e=>{
-    const t=e.touches[0];
-    if(press && (e.touches.length!==1 || Math.hypot(t.clientX-press.x,t.clientY-press.y)>9))cancel();
-  },{passive:true});
-  button.addEventListener("touchend",e=>{
-    const start=press,t=e.changedTouches[0];
-    cancel();
-    if(!start || !e.cancelable || e.defaultPrevented || e.touches.length || !t || t.identifier!==start.id ||
-       performance.now()-start.time>450 || Math.hypot(t.clientX-start.x,t.clientY-start.y)>9 ||
-       !button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
-    e.preventDefault();
-    button.click();
-  },{passive:false});
-})(document.getElementById("viewBtn"));
-// Show the intended pencil colour on contact. Only the native click commits
+  for(const button of buttons){
+    button.addEventListener("touchcancel",cancel,{passive:true});
+    button.addEventListener("pointercancel",cancel);
+    button.addEventListener("touchmove",e=>{
+      const t=e.touches[0];
+      if(press && (e.touches.length!==1 || Math.hypot(t.clientX-press.x,t.clientY-press.y)>9))cancel();
+    },{passive:true});
+    button.addEventListener("touchend",e=>{
+      const start=press,t=e.changedTouches[0];
+      cancel();
+      if(!start || start.button!==button || !e.cancelable || e.defaultPrevented || e.touches.length || !t || t.identifier!==start.id ||
+         performance.now()-start.time>450 || Math.hypot(t.clientX-start.x,t.clientY-start.y)>9 ||
+         !button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
+      e.preventDefault();
+      button.click();
+    },{passive:false});
+  }
+})(["viewBtn","modeBtn","expFocusBtn"].map(id=>document.getElementById(id)));
+// Show the intended pencil colour on contact. Only the click handler commits
 // a mode change, so panning, cancelling and keyboard activation stay native.
 (function setupModeButton(button){
   let contact=null, releaseTimer;
@@ -10075,7 +10091,8 @@ function applyPendingMergeIfAny(){
     window.__applyMerged(merged);
   }
 }
-function closeForm(){
+function closeForm(event){
+  if(event)rememberClosingPress(event);
   closeCatSel();
   closeNeedOrderUI();
   if(formConflict)saveFormDraft();else clearFormDraft();
@@ -10213,7 +10230,8 @@ function openDetail(id){
   lockOverlay();
   layoutDetail();
 }
-function closeDetail(){
+function closeDetail(event){
+  if(event)rememberClosingPress(event);
   stopDetailSections?.();stopDetailSections=null;
   closeNeedOrderUI();
   detailBg.classList.remove("open");
@@ -10460,7 +10478,7 @@ function applyFormDraft(d){
   });
 })();
 function commitFormIfOpen(){ saveFormDraft(); }
-function saveForm(){
+function saveForm(event){
   if(!modalBg.classList.contains("open"))return;
   settlePendingNewDraft();
   let rec;
@@ -10498,6 +10516,7 @@ function saveForm(){
     if(!isEdit) { try{formPendingNewAliasRaw=sessionStorage.getItem(FORM_DRAFT_KEY+":new")}catch(e){} editingId=items[items.length-1].id;formPendingNewId=editingId;formPendingNewBase=PropertyCore.draftValues(readDraftRec());formPendingNewSaved=false;document.getElementById("modalTitle").textContent="編輯物件"; }
     saveFormDraft(); return;
   }
+  if(event)rememberClosingPress(event);
   if(!isEdit || formPendingNewId)revealNewItemCategory(rec.cat);
   if(addCategory){renderCover();renderTabs();}
   // Closing can apply a queued local or remote read. Let it update the model,
@@ -11201,8 +11220,16 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  }
  function reveal(){
   if(!scope.isConnected)return;
-  const target=clamp(y-grabY+7,top,bottom-88);
-  pane.scrollTop+=rect(source).top-target;
+  const box=rect(source);
+  let target=clamp(y-grabY+7,top,bottom-88);
+  if(table){
+    // A wrapped toolbar can leave only a sliver of the first line after drop.
+    // When two lines won't fit, start below the pinned row, clear of the previous toolbar.
+    const style=getComputedStyle(ed);
+    const lines=2*parseFloat(style.lineHeight)+parseFloat(style.paddingTop)+2;
+    if(target+rect(ed).top-box.top+lines>bottom)target=top;
+  }
+  pane.scrollTop+=box.top-target;
   pane.scrollLeft=xScroll;
  }
  window.addEventListener("blur",cancel);window.addEventListener("resize",onResize);
