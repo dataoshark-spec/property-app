@@ -1094,6 +1094,7 @@ try{
   #fltBody .fopt-main:has(:focus-visible){outline:2px solid var(--accent-deep);outline-offset:-2px;border-radius:9px}
   #fltBody .fopt-main input{box-sizing:border-box;width:18px;height:18px}
   #fltBody .fopt-main mark{background:#ffeb9c;color:#392900;border-radius:2px}
+  [data-theme=dark] #fltBody .fopt-main mark{background:#856517;color:#fff}
   #filterSummary [data-filter-hits]{color:#936500}
   [data-theme="dark"] #filterSummary [data-filter-hits]{color:#ffd65c}
   #filterSummary [data-filter-total]{color:var(--ink-soft)}
@@ -3980,7 +3981,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16H";
+const APP_VERSION = "2026.12.16I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
