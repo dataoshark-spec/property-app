@@ -872,7 +872,7 @@ try{
   .cselect-opt{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;
     font-family:inherit;font-size:.95rem;color:var(--ink);background:none;border:none;
     border-radius:8px;padding:9px 10px;cursor:pointer;text-align:left;transition:background .12s ease;}
-  .cselect-opt:hover{background:var(--surface-2);}
+  .cselect-opt:where(:not([data-card-value])):hover{background:var(--surface-2);}
   .cselect-opt.sel{background:var(--accent-tint);}
   .cselect-opt .dot{flex:none;width:10px;height:10px;border-radius:50%;}
   .cselect-opt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
@@ -1967,7 +1967,7 @@ try{
   #catSelBtn:focus-visible{outline:2px solid var(--accent-deep);outline-offset:1px;}
   #catmenu button:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px;box-shadow:none;}
   @media(hover:hover){
-    #catmenu :is(.fo-close,.fo-color):hover{background:var(--surface-2);color:var(--ink);}
+    #catmenu :is(.fo-close,.fo-color).choice-mouse:hover{background:var(--surface-2);color:var(--ink);}
   }
   #tableCategoryPalette{width:min(320px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:0;border-radius:18px;}
   #tableCategoryPalette[open]{display:flex;flex-direction:column;overflow:hidden;}
@@ -2102,8 +2102,8 @@ try{
     #catSelMenu{--category-base:248px;width:min(var(--category-base),calc(100vw - 30px));min-width:0;max-width:100vw;right:0;padding:0 6px;scroll-padding-block:64px;touch-action:pan-y pinch-zoom;}
     #catSelMenu .category-option-row{flex:none;gap:5px;min-height:48px;}
     #catSelMenu .category-option-row button{min-height:44px;}
-    #catSelMenu .category-option-row .sel:not(:active){background:transparent;}
-    #catSelMenu .category-option-row button:active{background:var(--surface-2);}
+    #catSelMenu .category-option-row .sel{background:transparent;}
+    #catSelMenu .category-option-row button.choice-press:enabled{background:var(--surface-2);}
 
   }
   #categorySheet .category-custom{grid-template-columns:1fr 1fr;margin:4px -8px 0;}
@@ -2223,7 +2223,7 @@ try{
   #bulkFillPicker.bulk-category footer button{padding-inline:6px;}
   #bulkFillPicker.bulk-category footer{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-top:9px;}
 
-  @media(hover:hover){#bulkFillPicker.bulk-category .bulk-value:hover{background:var(--surface-2);}}
+  @media(hover:hover){#bulkFillPicker.bulk-category .bulk-value.choice-mouse:hover{background:var(--surface-2);}}
   @media(max-height:420px){
     #bulkFillPicker.bulk-category{max-height:calc(var(--fill-height,100dvh) - 12px);}
     #bulkFillPicker.bulk-category form{padding-block:5px;gap:4px;}
@@ -2233,7 +2233,11 @@ try{
   .catmenu.show{display:block;}
   .catmenu-opt{display:flex;align-items:center;gap:9px;width:100%;font-family:inherit;font-size:.9rem;font-weight:600;
     color:var(--ink);background:none;border:none;border-radius:7px;padding:9px 10px;cursor:pointer;text-align:left;transition:background .12s;}
-  .catmenu-opt:hover{background:var(--surface-2);}
+  /* A touchscreen may retain both :hover and :active after the finger leaves a choice. */
+  #catmenu .fo-option:not(.choice-mouse),
+  #catSelMenu .category-option-row .cselect-opt:not(.choice-mouse){transition:none;}
+  #catmenu .fo-option:is(.choice-press,.choice-mouse:hover),
+  #catSelMenu .category-option-row .cselect-opt:not(.sel):is(.choice-press,.choice-mouse:hover){background:var(--surface-2);}
   #catmenu .fo-clear,#catSelMenu .category-clear{transition:none}
   #catmenu .fo-clear:is(.choice-press,.choice-mouse:hover),
   #catSelMenu .category-clear:is(.choice-press,.choice-mouse:hover),
@@ -4069,7 +4073,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17E";
+const APP_VERSION = "2026.12.17F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6003,15 +6007,18 @@ function splitFieldHeading(node,main,detail){
   suffix.className="filter-kind";suffix.textContent=detail;
   node.replaceChildren(main+" ",suffix);
 }
-// Touch feedback ends with the contact, even if a scroll cancels the click.
-(()=>{
-  const targets='#catSelMenu .fo-color,#fltBody .fopt-main,#linkFilterRows .link-filter-option,#linkSettingsRows :is(.link-setting-rename,.link-setting-delete),#catmenu .fo-clear,#catSelMenu .category-clear,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
+// A short drag out of a choice can still generate a click at the original touch position.
+const cancelledPickerPress=(()=>{
+  let cancelled=null;
+  const choices='#catmenu :is(.fo-option,.fo-clear,.fo-close),#catSelMenu .cselect-opt,:is(#catmenu,#catSelMenu) :is(.fo-color,.category-rename,.fo-delete),#bulkFillPicker.bulk-category :is(.bulk-clear,.bulk-value)';
+  const targets=choices+',#fltBody .fopt-main,#linkFilterRows .link-filter-option,#linkSettingsRows :is(.link-setting-rename,.link-setting-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
   const watch={capture:true,passive:true};
   // A touchscreen laptop may still match (hover:hover) after a tap.
   window.addEventListener("pointerover",e=>{
     if(e.isPrimary)e.target.closest(targets)?.classList.toggle("choice-mouse",e.pointerType==="mouse");
   },watch);
   window.addEventListener("pointerdown",e=>{
+    if(e.isPrimary)cancelled=null;
     if(!e.isPrimary || e.pointerType==="mouse")return;
     const row=e.target.closest(targets);
     if(!row)return;
@@ -6019,9 +6026,33 @@ function splitFieldHeading(node,main,detail){
     row.classList.add("choice-press");
     const press=new AbortController();
     const clear=()=>{row.classList.remove("choice-press");press.abort();};
+    if(row.matches(choices)){
+      // Touch has implicit pointer capture. Clear feedback even on a short list that never scrolls.
+      const {clientX:x,clientY:y,pointerId}=e;
+      const active={...watch,signal:press.signal};
+      const track=move=>{
+        if(move.pointerId!==pointerId)return;
+        const r=row.getBoundingClientRect();
+        if(Math.hypot(move.clientX-x,move.clientY-y)>9 ||
+           move.clientX<r.left||move.clientX>=r.right||move.clientY<r.top||move.clientY>=r.bottom){
+          cancelled={row,id:pointerId};
+          clear();
+        }
+      };
+      window.addEventListener("pointermove",track,active);
+      window.addEventListener("pointerup",track,active);
+      window.addEventListener("pointerdown",clear,active);
+      window.addEventListener("pagehide",clear,active);
+    }
     for(const type of ["pointerup","pointercancel","scroll"])window.addEventListener(type,clear,{...watch,signal:press.signal});
     window.addEventListener("blur",clear,{signal:press.signal});
   },watch);
+  window.addEventListener("click",e=>{
+    if(!cancelled || !e.detail || !cancelled.row.contains(e.target))return;
+    cancelled=null;
+    e.preventDefault();e.stopImmediatePropagation();
+  },true);
+  return (row,id)=>cancelled?.row===row && cancelled.id===id;
 })();
 function setFilterCount(el,count){
   el.dataset.countText=el.textContent=count+" 筆";
@@ -6336,7 +6367,8 @@ function showFieldOrder(focus,align="nearest"){
     if(!source)return;
     const timer=setTimeout(()=>{
       abort();
-      if(!source.row.isConnected||!source.row.getClientRects().length||document.getElementById("fieldOrder"))return;
+      if(cancelledPickerPress(source.row,e.pointerId) || !source.row.isConnected ||
+         !source.row.getClientRects().length || document.getElementById("fieldOrder"))return;
       suppress=true;showFieldOrder(source);
     },420);
     pending={...source,timer,x:e.clientX,y:e.clientY,id:e.pointerId};
