@@ -4010,7 +4010,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16N";
+const APP_VERSION = "2026.12.16O";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4983,6 +4983,7 @@ const fixedSearchFields=new Set(["name","addr","tel"]);
 const autoSearchFields=new Set(["cat","layout","agent","store"]);
 const filterSearchThreshold=15;
 const filterSearch=document.getElementById("filterSearch"),filterBox=document.getElementById("filterQuery");
+const filterQueryRow=filterBox.closest("label");
 const filterReset=document.getElementById("filterReset"),filterMatches=document.getElementById("filterMatches"),filterSummary=document.getElementById("filterSummary");
 let composingFilter=false,noteKeyword="";
 function filterWord(text){return String(text||"").trim().normalize("NFKC").toLowerCase();}
@@ -5001,7 +5002,7 @@ function filterItemKey(item,f){
   if(f==="note")return filterNeedText(item)?"has":"empty";
   return filterValueKey(String(item[f]??"").trim())||"__EMPTY__";
 }
-function choiceSearchOpen(){
+function choiceSummaryOpen(){
   return !!fltField && fltField!=="note" && !filterSearch.hidden;
 }
 function resetFilterSearch(f){
@@ -5138,7 +5139,7 @@ function commitCheckedFilter(){
       if(!colFilter.note||colFilter.note.has(row.dataset.val))total+=parseInt(row.querySelector("small").textContent,10);
     }
     filterSummary.textContent="符合 "+total+" 筆";
-  }else if(choiceSearchOpen()){
+  }else if(choiceSummaryOpen()){
     const all=!body.querySelector(".fopt:not([hidden]) input:not(:checked)");
     const label=all?"取消全選":"全選符合";
     if(filterMatches.textContent!==label)filterMatches.textContent=label;
@@ -5153,7 +5154,7 @@ function commitCheckedFilter(){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)flushCheckedFilter();});
 window.addEventListener("pagehide",flushCheckedFilter);
 filterMatches.onclick=()=>{
-  if(!choiceSearchOpen()||composingFilter)return;
+  if(!choiceSummaryOpen()||composingFilter)return;
   const controls=Array.from(document.querySelectorAll("#fltBody .fopt:not([hidden]) input"));
   const add=controls.some(input=>!input.checked);
   const checked=new Set(colFilter[fltField]);
@@ -5726,9 +5727,9 @@ function openColFlt(f,trigger){
   document.getElementById("fltBody").scrollTop=0;
   const panel=fltBg.querySelector(".fpanel");
   panel.style.removeProperty("--initial-filter-height");
-  if(choiceSearchOpen())panel.style.setProperty("--initial-filter-height",panel.getBoundingClientRect().height+"px");
+  if(choiceSummaryOpen()&&!filterQueryRow.hidden)panel.style.setProperty("--initial-filter-height",panel.getBoundingClientRect().height+"px");
   lockOverlay(trigger);
-  if(!filterSearch.hidden&&matchMedia("(pointer:fine)").matches)filterBox.focus({preventScroll:true});
+  if(!filterSearch.hidden&&!filterQueryRow.hidden&&matchMedia("(pointer:fine)").matches)filterBox.focus({preventScroll:true});
   else fltBg.querySelector(".fpanel").focus({preventScroll:true});
 }
 function closeColFlt(){
@@ -5774,7 +5775,11 @@ function renderFloorFilter(body){
 }
 
 function renderFltBody({opening=false}={}){
-  if(opening)filterSearch.hidden=fltField!=="note"&&!fixedSearchFields.has(fltField);
+  if(opening){
+    // Keep totals and the selection toggle available even on short option lists.
+    filterSearch.hidden=fltField!=="note"&&!fixedSearchFields.has(fltField)&&!autoSearchFields.has(fltField);
+    filterQueryRow.hidden=false;
+  }
   renderDueFields();
   const body = document.getElementById("fltBody");
   document.getElementById("fltDone").disabled=false;
@@ -5830,7 +5835,7 @@ function renderFltBody({opening=false}={}){
       if(name)names.add(name);
       if(names.size>=filterSearchThreshold)break;
     }
-    filterSearch.hidden=names.size<filterSearchThreshold;
+    filterQueryRow.hidden=names.size<filterSearchThreshold;
   }
   choices.push({key:blank,blank:true});
   renderCheckOptions(body,f,choices,counts,st,(key,checked)=>{
