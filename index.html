@@ -1117,8 +1117,8 @@ try{
   #fieldOrder .fpanel-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:none}
   #fieldOrder .fpanel-foot>button{min-height:44px}
   #fieldOrder [role=alert]{color:var(--danger);font-size:.88rem}
-  #fieldOrderList{overflow-y:auto;min-height:0;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-y pinch-zoom}
-  .field-order-row{display:flex;align-items:center;gap:6px;padding:0 6px;height:44px;line-height:1.5rem;font-size:.94rem;border-radius:10px;user-select:none;-webkit-user-select:none;position:relative;transition:transform .15s ease}
+  #fieldOrderList{scroll-padding-block:min(44px,22%);overflow-y:auto;min-height:0;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-y pinch-zoom}
+  .field-order-row{cursor:grab;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;gap:6px;padding:0 6px;height:44px;line-height:1.5rem;font-size:.94rem;border-radius:10px;user-select:none;-webkit-user-select:none;position:relative}
   /* Let touch hit testing distinguish short names from the adjacent grip. */
   .field-order-row .order-text:active{color:inherit}
   .field-order-row:has(>button:focus-visible){background:var(--surface-2)}
@@ -1133,9 +1133,9 @@ try{
   .field-order-row.zero,.field-order-row.zero .fopt-count{color:var(--text-faint)}
   .field-order-row .fopt-drag{display:grid;place-items:center;height:42px;padding:0;cursor:grab;touch-action:none;border-radius:9px}
   .field-order-row .fopt-drag svg{pointer-events:none}
-  .field-order-row .fopt-drag:active{cursor:grabbing}
+  .field-order-row.dragging,.field-order-row.dragging .fopt-drag{cursor:grabbing}
   .cat-tab,#fltBody .fopt-draggable,#catmenu .fo-option,#catSelMenu .category-option-row .cselect-opt,#bulkFillPicker.bulk-category .bulk-value{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-  @media(prefers-reduced-motion:reduce){.field-order-row{transition:none}}
+  @media(prefers-reduced-motion:no-preference){#fieldOrderList:has(> .dragging) > .field-order-row:not(.dragging){transition:transform .15s ease}}
   #fltBg .fpanel-foot>button{min-width:0;padding-inline:4px;font-size:.9rem}
 #filterSearch[hidden],#filterSearch [hidden],#fltBody .fopt[hidden]{display:none}
   #filterSearch{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;min-width:0;padding-bottom:5px;margin-bottom:4px;border-bottom:1px solid var(--line)}
@@ -4011,7 +4011,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16Q";
+const APP_VERSION = "2026.12.16R";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6057,7 +6057,7 @@ const rememberClosingPress=(()=>{
   };
 })();
 
-function showFieldOrder(focus){
+function showFieldOrder(focus,align="nearest"){
   const {row,f,key}=focus,snapshot=orderSnapshot(f);
   if(!snapshot.names.includes(key))return;
   if(f==="cat"){cancelCatDrag?.();tableActionTouch=null;}
@@ -6114,44 +6114,70 @@ function showFieldOrder(focus){
     if(!drag)return;
     const d=drag;drag=null;
     cancelAnimationFrame(animation);animation=0;
-    for(const node of d.nodes){node.style.transition="none";node.style.transform="";}
+    for(const node of d.nodes)node.style.transform="";
     d.line.classList.remove("dragging");
     if(apply){
       move(d.line,d.to);
       // Re-inserting the focused row can send Esc to the page underneath.
       if(!dialog.contains(document.activeElement))d.line.firstElementChild.focus({preventScroll:true});
     }
-    requestAnimationFrame(()=>d.nodes.forEach(node=>node.style.transition=""));
   }
-  // Touch can leave :hover behind. Preview only during contact, with the grip reserved for dragging.
+  // The handle always owns the drag. Elsewhere, leave quick flicks on a
+  // scrolling list to the browser and horizontal gestures to the dialog.
+  let press=null,dragTouch=false;
+  function releasePress(){
+    press?.line.classList.remove("order-press");
+    press=null;
+  }
+  function beginDrag(p){
+    releasePress();
+    const {line,id,start,top}=p,nodes=Array.from(list.children),from=nodes.indexOf(line);
+    drag={id,line,nodes,start,y:start,top,h:line.getBoundingClientRect().height,from,to:from};
+    line.classList.add("dragging");
+    line.firstElementChild.focus({preventScroll:true});
+  }
+  function checkDirection(point,time){
+    if(!press)return;
+    const dx=Math.abs(point.clientX-press.x),dy=Math.abs(point.clientY-press.start);
+    if(Math.max(dx,dy)<7)return;
+    if(dx>=dy || (press.scrollable && time-press.time<180))return releasePress();
+    dragTouch=true;
+    beginDrag(press);
+  }
   list.addEventListener("pointerover",e=>{
     if(e.isPrimary)list.classList.toggle("order-mouse",e.pointerType==="mouse");
   });
-  function previewPress(e){
-    if(!e.isPrimary||e.pointerType==="mouse"||e.target.closest(".fopt-drag"))return;
-    e.target.closest(".field-order-row")?.classList.toggle("order-press",e.type==="pointerdown");
-  }
-  for(const type of ["pointerdown","pointerup","pointercancel","lostpointercapture"])list.addEventListener(type,previewPress);
   list.onpointerdown=e=>{
+    const line=e.target.closest(".field-order-row");
+    if(!line||!e.isPrimary||e.button!==0||drag)return;
     const grip=e.target.closest(".fopt-drag");
-    if(!grip||!e.isPrimary||e.button!==0||drag)return;
-    e.preventDefault();grip.setPointerCapture(e.pointerId);
-    const line=grip.parentElement,nodes=Array.from(list.children),from=nodes.indexOf(line);
-    drag={id:e.pointerId,line,nodes,start:e.clientY,y:e.clientY,top:list.scrollTop,h:line.getBoundingClientRect().height,from,to:from};
-    line.classList.add("dragging");
+    const p={id:e.pointerId,line,x:e.clientX,start:e.clientY,top:list.scrollTop};
+    if(e.pointerType==="touch"&&!grip){
+      press={...p,time:e.timeStamp,scrollable:list.scrollHeight>list.clientHeight};
+      line.classList.add("order-press");
+      return;
+    }
+    e.preventDefault();
+    (grip||line).setPointerCapture(e.pointerId);
+    beginDrag(p);
   };
   list.onpointermove=e=>{
+    if(press?.id===e.pointerId)checkDirection(e,e.timeStamp);
     if(drag?.id!==e.pointerId)return;
     drag.y=e.clientY;position();
     if(!animation)animation=requestAnimationFrame(edge);
   };
   list.onpointerup=e=>{
+    if(press?.id===e.pointerId)releasePress();
     if(drag?.id!==e.pointerId)return;
     drag.y=e.clientY;position();stop(true);
   };
-  list.onpointercancel=list.onlostpointercapture=e=>{if(drag?.id===e.pointerId)stop(false);};
+  list.onpointercancel=list.onlostpointercapture=e=>{
+    if(press?.id===e.pointerId)releasePress();
+    if(drag?.id===e.pointerId)stop(false);
+  };
   function dismiss(){
-    stop(false);window.OptionScrollHints.forget(list);dialog.close();dialog.remove();
+    releasePress();stop(false);window.OptionScrollHints.forget(list);dialog.close();dialog.remove();
     const trigger=row.matches("button")?row:row.querySelector("input,button");
     if(trigger?.isConnected)trigger.focus({preventScroll:true});
     else if(fltField===f)document.querySelector("#fltBg .fpanel").focus({preventScroll:true});
@@ -6184,17 +6210,26 @@ function showFieldOrder(focus){
       dismiss();return;
     }
   };
-  // Only the list scrolls. Do not let a grip drag or header swipe start a native fling.
+  dialog.addEventListener("touchstart",e=>{
+    dragTouch=false;
+    if(e.touches.length>1){releasePress();stop(false);}
+  },{passive:true});
   dialog.addEventListener("touchmove",e=>{
     if(!e.cancelable||e.touches.length!==1)return;
+    // A cancellable touchmove can precede the corresponding pointermove.
+    checkDirection(e.touches[0],e.timeStamp);
     if(drag||!list.contains(e.target))e.preventDefault();
     else claimDialogSwipe(e);
   },{passive:false});
+  // A small vertical start followed by a wide arc is still one drag.
+  dialog.addEventListener("touchend",e=>{
+    if(dragTouch)e.stopPropagation();
+  },{passive:true});
   document.body.append(dialog);dialog.showModal();
   window.OptionScrollHints.watch(list);
   const current=rows.get(key);
   current.firstElementChild.focus({preventScroll:true});
-  current.scrollIntoView({block:"nearest"});
+  current.scrollIntoView({block:align});
 }
 // A hold only opens the editor. Scrolling or releasing early is still a normal list interaction.
 (()=>{
@@ -6220,7 +6255,16 @@ function showFieldOrder(focus){
     if(suppress&&e.detail){suppress=false;e.preventDefault();e.stopImmediatePropagation();}
   },true);
   window.addEventListener("contextmenu",e=>{
-    if(pending||suppress||e.target.closest("#fieldOrder")){e.preventDefault();e.stopImmediatePropagation();}
+    if(pending||suppress||e.target.closest("#fieldOrder")){e.preventDefault();e.stopImmediatePropagation();return;}
+    if(e.button!==2||(e.pointerType&&e.pointerType!=="mouse")||e.sourceCapabilities?.firesTouchEvents)return;
+    const source=orderSource(e.target);
+    if(!source||e.target.closest(".dot,.bulk-swatch")||e.target.matches("#catList .cat-color"))return;
+    // The bulk swatch passes pointer events to the option label.
+    const swatch=source.row.querySelector(".bulk-swatch")?.getBoundingClientRect();
+    if(swatch&&e.clientX>=swatch.left&&e.clientX<swatch.right&&e.clientY>=swatch.top&&e.clientY<swatch.bottom)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    // Keep the requested option clear of the scroll hint at the bottom.
+    showFieldOrder(source,"center");
   },true);
   window.addEventListener("keydown",e=>{
     suppress=false;
