@@ -1944,12 +1944,12 @@ try{
   #catmenu .fo-option span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   #catmenu .fo-option::before{content:"";box-sizing:border-box;width:12px;height:12px;flex:none;border:1px solid var(--ink-soft);border-radius:50%;}
   #catmenu .fo-option[aria-pressed="true"]::before{border:4px solid var(--accent-deep);}
-  #catmenu .fo-color{display:grid;place-items:center;flex:none;min-width:32px;min-height:34px;padding:4px;
+  :is(#catmenu,#catSelMenu) .fo-color{display:grid;place-items:center;flex:none;min-width:32px;min-height:34px;padding:4px;
     border:0;border-radius:7px;background:transparent;color:var(--ink-soft);cursor:pointer;}
   :is(#catmenu,#catSelMenu) .fo-delete{flex:none;min-height:30px;white-space:nowrap;padding:5px 6px;border:1px solid var(--line);
     border-radius:7px;background:var(--card);font:inherit;font-size:12px;color:var(--ink-soft);cursor:pointer;}
-  #catmenu .fo-dot{width:18px;height:18px;border-radius:50%;background:var(--dot);border:2px solid var(--card);outline:1px solid var(--dot);}
-  #catmenu .fo-dot.white{outline-color:#8a939c;}
+  :is(#catmenu,#catSelMenu) .fo-dot{width:18px;height:18px;border-radius:50%;background:var(--dot);border:2px solid var(--card);outline:1px solid var(--dot);}
+  :is(#catmenu,#catSelMenu) .fo-dot.white{outline-color:#8a939c;}
   #catmenu .category-custom{grid-template-columns:1fr 1fr;margin:6px 0 0;padding:9px 0 3px;}
   #catmenu .category-custom input{grid-column:1/-1;}
   #catmenu .category-custom [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
@@ -2112,7 +2112,10 @@ try{
   #catSelMenu .category-option-row .cselect-opt{padding-inline:9px;gap:7px;}
   #catSelMenu .category-option-row .cselect-opt::before{content:"";width:12px;height:12px;border-radius:50%;border:1px solid var(--ink-soft);flex:none;box-sizing:border-box;}
   #catSelMenu .category-option-row .cselect-opt.sel::before{border:4px solid var(--accent-deep);}
-  #catSelMenu .category-option-row .dot{order:1;margin-inline-start:auto;flex:none;}
+  #catSelMenu .fo-color{touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;}
+  #catSelMenu .fo-color .fo-dot{pointer-events:none;}
+  #catSelMenu .fo-color:is(.choice-press,.choice-mouse:hover){background:var(--surface-2);}
+  @media(pointer:coarse){#catSelMenu .fo-color{min-width:clamp(36px,10vw,44px);min-height:44px;}}
   #catSelMenu .chk{display:none;}
   #catSelMenu{padding-inline:12px;}
   #catSelMenu .fo-head,#catSelMenu .category-custom{padding-inline:0;}
@@ -4038,7 +4041,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16X";
+const APP_VERSION = "2026.12.16Y";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4498,7 +4501,7 @@ const DEFAULT_CATS = [
   {key:"店面", label:"店面／透天", color:"#C2790B"},
   {key:"電梯別墅", label:"電梯別墅", color:"#7A4F9E"},
 ];
-const newCategory = key => ({key,label:"",color:"#FFFFFF",colorUnset:true});
+const newCategory = (key,color) => color ? {key,label:"",color} : {key,label:"",color:"#FFFFFF",colorUnset:true};
 function categorySwatchColor(cat){
   if(!cat || cat.colorUnset || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(cat.color))return "";
   return cat.color;
@@ -5973,7 +5976,7 @@ function splitFieldHeading(node,main,detail){
 }
 // Touch feedback ends with the contact, even if a scroll cancels the click.
 (()=>{
-  const targets='#fltBody .fopt-main,#linkFilterRows .link-filter-option,#catmenu .fo-clear,#catSelMenu .category-clear,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
+  const targets='#catSelMenu .fo-color,#fltBody .fopt-main,#linkFilterRows .link-filter-option,#catmenu .fo-clear,#catSelMenu .category-clear,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
   const watch={capture:true,passive:true};
   // A touchscreen laptop may still match (hover:hover) after a tap.
   window.addEventListener("pointerover",e=>{
@@ -7913,6 +7916,12 @@ function categoryDeleteButton(key){
   const label=esc(key);
   return '<button type="button" class="fo-delete" data-delete-category="'+label+'" aria-label="刪除類別「'+label+'」">刪除</button>';
 }
+function categoryColorButton(cat,card=false){
+  const key=esc(cat.key),color=safeColor(cat.color);
+  const attr=card?"data-card-category-color":"data-table-category-color";
+  return '<button type="button" class="fo-color" '+attr+'="'+key+'" data-color="'+color+'" aria-haspopup="dialog" aria-label="調整類別「'+key+'」顏色">'
+    +'<span aria-hidden="true" class="fo-dot'+categorySwatchClass(cat)+'" style="--dot:'+color+'"></span></button>';
+}
 function categoryOptionRow(option,key){
   return '<div class="category-option-row">'+option+categoryRenameButton(key)+categoryDeleteButton(key)+'</div>';
 }
@@ -8372,10 +8381,10 @@ function openCatMenu(trigger,keyboard=false){
     +'<div class="category-hint" role="status" hidden></div>'
     +'<button type="button" class="fo-clear catmenu-opt" data-key="" aria-label="清空這筆的類別" aria-pressed="'+String(initial==="")+'">—</button>'
     +cats.map(cat => {
-      const key=esc(cat.key),color=safeColor(cat.color);
+      const key=esc(cat.key);
       return '<div class="fo-line">'
         +'<button type="button" class="catmenu-opt fo-option" title="'+key+'" data-key="'+key+'" aria-pressed="'+String(cat.key===it.cat)+'"><span>'+key+'</span></button>'
-        +'<button type="button" class="fo-color" data-table-category-color="'+key+'" data-color="'+color+'" aria-label="調整類別「'+key+'」顏色"><span aria-hidden="true" class="fo-dot'+categorySwatchClass(cat)+'" style="--dot:'+color+'"></span></button>'
+        +categoryColorButton(cat)
         +categoryRenameButton(cat.key)
         +categoryDeleteButton(cat.key)+'</div>';
     }).join("")
@@ -9584,7 +9593,7 @@ window.addEventListener("keydown", e => {
   if (e.key === "Escape") e.preventDefault();
 }, true);
 document.addEventListener("keydown", e => {
-  if (e.key !== "Tab") return;
+  if (e.key !== "Tab" || document.getElementById("tableCategoryPalette")?.open) return;
   if(e.target.closest("#dueCalendar,#fieldOrder,#columnTextDialog[open],#categorySheet[open],.category-change-dialog[open],.link-settings-dialog[open],#imageExportPreview[open],#bulkMenu,#bulkFillPicker[open]"))return;
   linkInkChoice.close(true);
   catInkChoice.close(true);
@@ -9602,7 +9611,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && confirmBg.classList.contains("open")){ e.preventDefault(); document.getElementById("confirmOk").click(); return; }
   if (e.key === "Tab") return;   // Tab 已由 capture 階段 trapFocusKey 處理
-  if (e.key !== "Escape" || document.getElementById("mark-color-dialog")?.open) return;
+  if (e.key !== "Escape" || document.getElementById("mark-color-dialog")?.open || document.getElementById("tableCategoryPalette")?.open) return;
   if (document.getElementById("dataSafetyPanel")){ e.preventDefault(); return; }
   if(linkInkChoice.close(true) || catInkChoice.close(true)){e.preventDefault();return;}
   const ib = document.getElementById("installBar");
@@ -9922,6 +9931,9 @@ categorySheet.addEventListener("click",e=>{
 installCategoryAdd(catSelMenu,true);
 installCategoryAdd(catmenu,false);
 let formCat = "",formCatBlank=false;
+// Only a new category in this form owns a draft color. A staged rename
+// stays in the picker until “選擇”, independently of the active form value.
+let formCatColor="",pickerDraftCategory=null;
 // This dialog only edits the open picker. "選擇" applies its choice to the
 // form draft. Only the outer Save can create a category in the catalogue.
 function editDraftCategory(button,opener,onConfirm){
@@ -9941,20 +9953,21 @@ function renderCatOptions(stage){
   const initial=stage?stage.choice:formCat||(formCatBlank?"":null);
   const query='<div class="fo-head"><span class="category-query"><input class="fo-input" data-new-category data-card-query placeholder="輸入或搜尋類別" aria-label="輸入或搜尋類別" autocomplete="off" maxlength="80">'+categoryClearControl+'</span></div>';
   const clear='<button type="button" class="cselect-opt category-clear" data-key="" data-card-value="" role="option" aria-label="清空這筆物件的類別">—</button>';
-  function option(c){
+  function option(c,canColor=true){
     const key=esc(c.key);
     return '<button type="button" class="cselect-opt" title="'+key+'" data-key="'+key+'" data-card-value="'+key+'" role="option">'
-      +'<span class="dot'+categorySwatchClass(c)+'" style="--dot:'+safeColor(c.color)+'"></span>'
-      +'<span class="nm">'+key+'</span><span class="chk" aria-hidden="true">✓</span></button>';
+      +'<span class="nm">'+key+'</span><span class="chk" aria-hidden="true">✓</span></button>'
+      +(canColor?categoryColorButton(c,true):"");
   }
   // Only an unsaved form value gets draft controls, never a stored item
   // whose old category is missing from the current catalogue.
   const pendingKey=stage?stage.key:formCat;
   const pending=pendingKey&&!cats.some(c=>c.key===pendingKey);
+  pickerDraftCategory=pending&&pendingKey!==formBaseRec?.cat ? newCategory(pendingKey,stage?stage.color:formCatColor) : null;
   catSelMenu.innerHTML=query+'<div class="category-hint" data-card-hint role="status" hidden></div>'
     +'<div role="listbox" aria-label="類別">'+clear+cats.map(c=>categoryOptionRow(option(c),c.key)).join("")
-    +(pending?'<div class="category-option-row">'+option(newCategory(pendingKey))+'</div>':"")+'</div>'+categoryFooter;
-  if(pending && pendingKey!==formBaseRec?.cat){
+    +(pending?'<div class="category-option-row">'+option(pickerDraftCategory||newCategory(pendingKey),!!pickerDraftCategory)+'</div>':"")+'</div>'+categoryFooter;
+  if(pickerDraftCategory){
     const row=catSelMenu.querySelector("[role=listbox]").lastElementChild;
     function action(attribute,style,label){
       const button=document.createElement("button");
@@ -9964,7 +9977,7 @@ function renderCatOptions(stage){
       button.onclick=e=>editDraftCategory(button,e,key=>{
         const current=catSelMenu.querySelector('.cselect-opt[aria-selected="true"]')?.dataset.key;
         const choice=current!=null&&current!==pendingKey?current:key;
-        renderCatOptions({key,choice});
+        renderCatOptions({key,choice,color:pickerDraftCategory.colorUnset?"":pickerDraftCategory.color});
       });
       row.append(button);
     }
@@ -9995,13 +10008,15 @@ function focusFormCatQuery(){
   input.setSelectionRange(input.value.length,input.value.length);
 }
 function applyFormCatChoice(key){
-  const changed=formCat!==key;
-  setFormCat(key,true);
+  const color=pickerDraftCategory?.key===key&&!pickerDraftCategory.colorUnset?pickerDraftCategory.color:"";
+  const changed=formCat!==key||formCatColor!==color;
+  setFormCat(key,true,color);
   closeCatSel();
   if(changed)saveFormDraft();
 }
-function setFormCat(key,explicit=false){
+function setFormCat(key,explicit=false,color=""){
   formCat=key||"";
+  formCatColor=color;
   formCatBlank=explicit&&!formCat;
   previewFormCategory(null);
 }
@@ -10087,6 +10102,7 @@ function openCatSel(){
   else catSelMenu.focus({preventScroll:true});
 }
 function closeCatSel(){
+  pickerDraftCategory=null;
   if(catSel.classList.contains("open"))previewFormCategory(null);
   const returnFocus=catSelMenu.contains(document.activeElement);
   catSel.classList.remove("open");
@@ -10095,6 +10111,14 @@ function closeCatSel(){
 }
 catSelBtn.addEventListener("click", e => { e.stopPropagation(); catSel.classList.contains("open") ? closeCatSel() : openCatSel(); });
 catSelMenu.addEventListener("click",e=>{
+  const color=e.target.closest("[data-card-category-color]");
+  if(color){
+    e.preventDefault();e.stopPropagation();
+    if(!catSel.classList.contains("open")||color.closest("[hidden]")||catSelMenu.querySelector("[data-composing]"))return;
+    rememberClosingPress(e);
+    openCategoryPalette(color.dataset.cardCategoryColor,color);
+    return;
+  }
   const button=e.target.closest("[data-delete-category]");
   if(!button)return;
   e.preventDefault();e.stopPropagation();
@@ -10214,7 +10238,7 @@ function openForm(id){
   modalBg.classList.add("open");
   lockOverlay(document.activeElement,true);
   const draft=loadFormDraft();
-  if(draft){applyFormDraft(PropertyCore.mergeDraft(draft.base,draft.values,formBaseRec));toast("已還原上次修改的欄位，按儲存才會套用");}
+  if(draft){applyFormDraft(PropertyCore.mergeDraft(draft.base,draft.values,formBaseRec),draft);toast("已還原上次修改的欄位，按儲存才會套用");}
   showLegacyDraftNotice();
   modalBg.querySelector(".modal-body").scrollTop=0;
   if(d)stopEditSections=watchCardSections(modalBg.querySelector(".modal-body"),modalBg.querySelector(".f-need3"),F.name);
@@ -10527,6 +10551,7 @@ function saveFormDraft(){
  try{
   const key=draftKey(),pendingNew=formPendingNewId&&!formPendingNewSaved;
   const payload={version:3,id:pendingNew?null:(editingId||null),resetAt:formBaseResetAt,base:PropertyCore.draftValues(formBaseRec),values:PropertyCore.draftValues(readDraftRec())};
+  if(formCatColor)payload.categoryColor=formCatColor;
   if(pendingNew)payload.pendingNewId=formPendingNewId;
   sessionStorage.setItem(key,JSON.stringify(payload));
   if(formConflict)sessionStorage.setItem(key+":retained",JSON.stringify(payload));
@@ -10558,7 +10583,8 @@ function loadFormDraft(){
    if(latest.items.some(item=>item.id===r.pendingNewId)){sessionStorage.removeItem(draftKey());return null;}
    if(latest.deleted[r.pendingNewId]){sessionStorage.setItem(draftKey()+":retained",raw);sessionStorage.removeItem(draftKey());return null;}
   }
-  return {base,values};
+  const categoryColor=typeof r.categoryColor==="string" && /^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(r.categoryColor)?r.categoryColor:"";
+  return {base,values,categoryColor};
  }catch(e){return null}
 }
 function clearFormDraft(){try{sessionStorage.removeItem(draftKey());clearPendingNewAlias()}catch(e){}}
@@ -10586,10 +10612,11 @@ function showLegacyDraftNotice(){
  notice.append(download,discard);notice.hidden=false;
 }
 
-function applyFormDraft(d){
+function applyFormDraft(d,draft){
   if (!d) return;
   F.name.value = d.name || "";
-  setFormCat(d.cat || "");
+  const restoreColor=d.cat&&d.cat===draft.values.cat&&d.cat!==formBaseRec.cat&&!cats.some(c=>c.key===d.cat);
+  setFormCat(d.cat || "",false,restoreColor?draft.categoryColor:"");
   F.layout.value = d.layout || "";
   F.floor.value = d.floor || "";
   F.price.value = d.price === "" || d.price == null ? "" : String(d.price);
@@ -10649,7 +10676,7 @@ function saveForm(event){
     items.push({...rec,id:uid(),updatedAt:Date.now()});
   }
   // Commit a new category and its item together, including after draft recovery.
-  if(addCategory)cats=[...cats,newCategory(rec.cat)];
+  if(addCategory)cats=[...cats,newCategory(rec.cat,formCatColor)];
   if(!saveItems()) {
     if(!isEdit) { try{formPendingNewAliasRaw=sessionStorage.getItem(FORM_DRAFT_KEY+":new")}catch(e){} editingId=items[items.length-1].id;formPendingNewId=editingId;formPendingNewBase=PropertyCore.draftValues(readDraftRec());formPendingNewSaved=false;document.getElementById("modalTitle").textContent="編輯物件"; }
     saveFormDraft(); return;
@@ -14431,7 +14458,7 @@ function paintCategoryPreview(button,cat){
   button.dataset.color=cat.color;
   button.style.cssText=categoryButtonStyle(cat);
 }
-function saveCategoryAppearance(key,change){
+function saveCategoryAppearance(key,change,fromCard=false){
   try{
     if(window._saveBlocked)throw new Error("請先處理本機儲存失敗提示");
     const store=PropertyCore.local(),next=store.current;
@@ -14448,7 +14475,12 @@ function saveCategoryAppearance(key,change){
       if(latest.resetAt!==epoch || latest.catsTs!==timestamp || JSON.stringify(latest.cats)!==priorCategories)
         throw new Error("類別已在其他視窗更新，請重新開啟清單");
     }});
-    paintPropertyState(saved);
+    if(fromCard){
+      // As with sorting, leave the open picker and unsaved form intact.
+      // Deferred readback repaints other views when the form closes.
+      cats=saved.cats;window.__catsTs=saved.catsTs;
+      renderTabs();renderCover();window.queuePropertyRefresh?.();
+    }else paintPropertyState(saved);
     window.propertyUndo?.refresh();
     window.scheduleSync?.();
     return saved.cats.find(c=>c.key===key);
@@ -14607,7 +14639,9 @@ palettePop.innerHTML =
   `<div class="cpk-presets">${PALETTE.map(c=>`<button type="button" data-c="${c}" style="--pc:${c}" aria-label="快選 ${c}"></button>`).join("")}</div>`;
 document.body.appendChild(palettePop);
 function openCategoryPalette(key,trigger){
-  const category=cats.find(cat=>cat.key===key);
+  const fromCard=trigger?.hasAttribute("data-card-category-color");
+  const pending=fromCard&&pickerDraftCategory?.key===key;
+  const category=pending?pickerDraftCategory:cats.find(cat=>cat.key===key);
   if(!category||document.getElementById("tableCategoryPalette"))return;
   const raw=category.color.slice(1).toUpperCase();
   const original='#'+(raw.length<=4?Array.from(raw,c=>c+c).join(''):raw);
@@ -14621,6 +14655,25 @@ function openCategoryPalette(key,trigger){
     <div class="category-palette-body"></div>
     <footer><button type="button" data-cancel>取消</button><button type="button" data-apply>套用顏色</button></footer>`;
   dialog.querySelector("h2").prepend(key+" ");
+  if(fromCard){
+    if(pending)dialog.querySelector(".palette-kind").textContent="暫存類別顏色";
+    // The backdrop is part of the top layer. A drag out of the picker
+    // must not count as a press on it.
+    let backdrop=false;
+    function outside(e){
+      if(e.target!==dialog)return false;
+      const r=dialog.getBoundingClientRect();
+      return e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom;
+    }
+    dialog.addEventListener("pointerdown",e=>{backdrop=e.isPrimary&&e.button===0&&outside(e);});
+    dialog.addEventListener("pointercancel",()=>{backdrop=false;});
+    dialog.addEventListener("click",e=>{
+      e.stopPropagation();
+      if(backdrop&&outside(e))close(e);
+      backdrop=false;
+    });
+    dialog.addEventListener("touchmove",claimDialogSwipe,{passive:false});
+  }
   document.body.append(dialog);
   const host=dialog.querySelector(".category-palette-body");
   const picker=mountPropertyColorPicker(host,{color:original,originalHex:original,resetTo:original,allowAlpha:true,
@@ -14643,24 +14696,38 @@ function openCategoryPalette(key,trigger){
     }catch(e){if(e.name!=="AbortError")error.textContent="目前無法從螢幕取色，請使用下方色盤。";}
     finally{sample.disabled=false;}
   };
-  function close(){
+  function close(event){
+    if(fromCard&&event)rememberClosingPress(event);
     abort.abort();picker.destroy();dialog.close();dialog.remove();
     if(trigger?.isConnected)trigger.focus({preventScroll:true});
   }
   dialog.querySelector(".fo-palette-close").onclick=close;
   dialog.querySelector("[data-cancel]").onclick=close;
-  dialog.querySelector("[data-apply]").onclick=()=>{
+  dialog.querySelector("[data-apply]").onclick=event=>{
     if(!picker.validate())return;
+    if(fromCard&&(!catSel.classList.contains("open")||!catSelMenu.contains(trigger)))return close(event);
     if(draft!==original||(category.colorUnset&&!keepUnset)){
       const current=cats.find(cat=>cat.key===key);
-      if(!current||current.color!==category.color||current.colorUnset!==category.colorUnset||(window._resetAt||0)!==epoch){
+      if((window._resetAt||0)!==epoch || (pending ? current||pickerDraftCategory!==category :
+          !current||current.color!==category.color||current.colorUnset!==category.colorUnset)){
         error.textContent="類別顏色已更新，請重新開啟色盤。";return;
       }
-      const saved=saveCategoryAppearance(key,{color:draft});
-      if(!saved){error.textContent="顏色尚未儲存，請重新開啟色盤後再試。";return;}
-      if(trigger?.matches(".cat-color"))paintCategoryPreview(trigger,saved);
+      let saved;
+      if(pending){
+        saved=pickerDraftCategory=newCategory(key,draft);
+        if(key===formCat){formCatColor=draft;saveFormDraft();}
+      }else{
+        saved=saveCategoryAppearance(key,{color:draft},fromCard);
+        if(!saved){error.textContent="顏色尚未儲存，請重新開啟色盤後再試。";return;}
+      }
+      if(fromCard){
+        trigger.dataset.color=saved.color;
+        const dot=trigger.querySelector(".fo-dot");
+        dot.className="fo-dot"+categorySwatchClass(saved);
+        dot.style.setProperty("--dot",saved.color);
+      }else if(trigger?.matches(".cat-color"))paintCategoryPreview(trigger,saved);
     }
-    close();
+    close(event);
   };
   dialog.addEventListener("cancel",event=>{event.preventDefault();close();});
   dialog.addEventListener("keydown",event=>event.stopPropagation());
@@ -18179,7 +18246,7 @@ gutter.addEventListener('click',e=>{
 #bulkFillPicker .bulk-swatch{box-sizing:border-box;width:14px;height:14px;border-radius:50%;background:var(--dot,transparent);pointer-events:none}
 #bulkFillPicker .bulk-swatch.white,.cat-dot.white,.cselect-opt .dot.white{border:1px solid var(--ink-soft)}
 .cat-btn .cat-dot,.cselect-opt .dot{background:var(--dot)}
-#catmenu .fo-dot.no-swatch-color,#bulkFillPicker .bulk-swatch.no-swatch-color,.cat-btn .cat-dot.no-swatch-color,.cselect-opt .dot.no-swatch-color{
+:is(#catmenu,#catSelMenu) .fo-dot.no-swatch-color,#bulkFillPicker .bulk-swatch.no-swatch-color,.cat-btn .cat-dot.no-swatch-color,.cselect-opt .dot.no-swatch-color{
  box-sizing:border-box;outline:0;border:1px solid var(--line);border-radius:50%;
  background:linear-gradient(135deg,transparent 43%,var(--text-faint) 44% 55%,transparent 56%) center / 74% 74% no-repeat;
 }
