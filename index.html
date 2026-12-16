@@ -1950,7 +1950,6 @@ try{
     border-radius:7px;background:var(--card);font:inherit;font-size:12px;color:var(--ink-soft);cursor:pointer;}
   #catmenu .fo-dot{width:18px;height:18px;border-radius:50%;background:var(--dot);border:2px solid var(--card);outline:1px solid var(--dot);}
   #catmenu .fo-dot.white{outline-color:#8a939c;}
-  #catmenu .category-rename{color:var(--accent-deep);}
   #catmenu .category-custom{grid-template-columns:1fr 1fr;margin:6px 0 0;padding:9px 0 3px;}
   #catmenu .category-custom input{grid-column:1/-1;}
   #catmenu .category-custom [data-close-category]{display:block;background:var(--card);color:var(--ink-soft);border:1px solid var(--line);}
@@ -1958,7 +1957,7 @@ try{
   #catSelBtn:focus-visible{outline:2px solid var(--accent-deep);outline-offset:1px;}
   #catmenu button:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px;box-shadow:none;}
   @media(hover:hover){
-    #catmenu :is(.fo-close,.fo-color,.fo-delete,.category-rename):hover{background:var(--surface-2);color:var(--ink);}
+    #catmenu :is(.fo-close,.fo-color):hover{background:var(--surface-2);color:var(--ink);}
   }
   #tableCategoryPalette{width:min(320px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:0;border-radius:18px;}
   #tableCategoryPalette[open]{display:flex;flex-direction:column;overflow:hidden;}
@@ -2124,6 +2123,11 @@ try{
   :is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete){
     display:flex;align-items:center;justify-content:center;padding-block:0;white-space:nowrap;font-size:12px;
     height:var(--manage-height);min-height:var(--manage-height);
+    font-weight:400;color:var(--ink-soft);background:var(--card);border-color:var(--line);
+  }
+  @media(hover:hover){
+    :is(#catmenu,#catSelMenu) .category-rename.choice-mouse:enabled:hover{color:var(--accent-deep);background:var(--accent-tint);}
+    :is(#catmenu,#catSelMenu) .fo-delete.choice-mouse:enabled:hover{color:var(--danger);background:var(--danger-tint);}
   }
   :is(#catmenu,#catSelMenu) .category-custom{gap:8px;}
   #categorySheet #catmenu .category-custom button,:is(#catmenu,#catSelMenu) .category-custom button,
@@ -4025,7 +4029,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16T";
+const APP_VERSION = "2026.12.16V";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5948,7 +5952,7 @@ function splitFieldHeading(node,main,detail){
 }
 // Touch feedback ends with the contact, even if a scroll cancels the click.
 (()=>{
-  const targets='#fltBody .fopt-main,#linkFilterRows .link-filter-option,#catmenu .fo-clear,#catSelMenu .category-clear,#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
+  const targets='#fltBody .fopt-main,#linkFilterRows .link-filter-option,#catmenu .fo-clear,#catSelMenu .category-clear,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
   const watch={capture:true,passive:true};
   // A touchscreen laptop may still match (hover:hover) after a tap.
   window.addEventListener("pointerover",e=>{
