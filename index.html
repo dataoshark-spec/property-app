@@ -1977,7 +1977,7 @@ try{
   #tableCategoryPalette h2{font:inherit;font-weight:650;font-size:1rem;overflow-wrap:anywhere;}
   #tableCategoryPalette h2 .palette-kind{color:var(--ink-soft);white-space:nowrap;}
   #tableCategoryPalette .category-palette-body{padding:12px 16px;min-height:0;overflow:auto;overscroll-behavior:contain;}
-  #tableCategoryPalette .clcp-inline-head{justify-content:space-between;}
+  #tableCategoryPalette .clcp-inline-head{justify-content:flex-end;}
   #tableCategoryPalette .clcp-sv{height:116px;border-radius:13px;overflow:hidden;}
   #tableCategoryPalette .clcp-range-row,#tableCategoryPalette .clcp-value-row{margin:6px 0 0;}
   #tableCategoryPalette .clcp-value-row{display:flex;}
@@ -4068,7 +4068,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17B";
+const APP_VERSION = "2026.12.17C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8443,7 +8443,7 @@ function openCatMenu(trigger,keyboard=false){
   document.addEventListener("click",catMenuOutside,true);
 }
 function catMenuOutside(e){
-  if(categorySheet.contains(catmenu) || e.target.closest("#fieldOrder,#catmenu,.tcat-trigger"))return;
+  if(categorySheet.contains(catmenu) || e.target.closest("#fieldOrder,#tableCategoryPalette,#catmenu,.tcat-trigger"))return;
   closeCatMenu();
 }
 function closeCatMenu(){ previewTableCategory(null);document.removeEventListener("click",catMenuOutside,true); releaseCategorySheet(catmenu);catmenu.classList.remove("show"); catTrigger = null; if (window.refreshLed) window.refreshLed(); }
@@ -8457,7 +8457,7 @@ catmenu.addEventListener("click", e=>{
     if(closeCatMenuAndFocus())openCategoryDelete(button.dataset.deleteCategory,trigger,e);
   }else if(button.matches("[data-table-category-color]")){
     const key=button.dataset.tableCategoryColor;
-    if(closeCatMenuAndFocus())openCategoryPalette(key,document.activeElement);
+    openCategoryPalette(key,button);
   }
 });
 // 不依顯示順序或單筆別名判斷；清空設定中指定平台的固定欄位。
@@ -14698,8 +14698,8 @@ function openCategoryPalette(key,trigger){
       if(backdrop&&outside(e))close(e);
       backdrop=false;
     });
-    dialog.addEventListener("touchmove",claimDialogSwipe,{passive:false});
   }
+  bindColorSwipe(dialog,()=>close());
   document.body.append(dialog);
   const host=dialog.querySelector(".category-palette-body");
   const picker=mountPropertyColorPicker(host,{color:original,originalHex:original,resetTo:original,allowAlpha:true,
@@ -14710,21 +14710,10 @@ function openCategoryPalette(key,trigger){
   panel.removeAttribute("aria-labelledby");panel.setAttribute("aria-label","選色");
   head.querySelector("[data-clcp-reset]").textContent="回到開啟時顏色";
   host.querySelector(".clcp-hex").placeholder=original;
-  const sample=document.createElement("button"),abort=new AbortController();
-  sample.type="button";sample.className="clcp-reset";sample.textContent="螢幕取色";head.prepend(sample);
   const error=host.querySelector(".clcp-error");
-  sample.onclick=async()=>{
-    if(!window.EyeDropper){error.textContent="這個瀏覽器未提供螢幕取色，可使用下方色盤或輸入色碼。";return;}
-    sample.disabled=true;
-    try{
-      const result=await new EyeDropper().open({signal:abort.signal});
-      if(!abort.signal.aborted)picker.setColor(result.sRGBHex.toUpperCase());
-    }catch(e){if(e.name!=="AbortError")error.textContent="目前無法從螢幕取色，請使用下方色盤。";}
-    finally{sample.disabled=false;}
-  };
   function close(event){
     if(fromCard&&event)rememberClosingPress(event);
-    abort.abort();picker.destroy();dialog.close();dialog.remove();
+    picker.destroy();dialog.close();dialog.remove();
     if(trigger?.isConnected)trigger.focus({preventScroll:true});
   }
   dialog.querySelector(".fo-palette-close").onclick=close;
@@ -14754,6 +14743,7 @@ function openCategoryPalette(key,trigger){
       }else if(trigger?.matches(".cat-color"))paintCategoryPreview(trigger,saved);
     }
     close(event);
+    if(trigger?.hasAttribute("data-table-category-color") && catmenu.classList.contains("show"))closeCatMenuAndFocus();
   };
   dialog.addEventListener("cancel",event=>{event.preventDefault();close();});
   dialog.addEventListener("keydown",event=>event.stopPropagation());
@@ -14880,6 +14870,19 @@ function openPalette(btn){
   if(palettePop.classList.contains("open"))closePalette();
   paletteFor = btn; cpkDirty = false; linkHexDirty=false;
   const link=!!paletteLinkSlot();
+  // Presets and drags preview in the outer link draft. A swipe cancels only this opening.
+  const original=currentPaletteLinkColor();
+  bindColorSwipe(palettePop,()=>{
+    if(paletteFor!==btn)return;
+    cpkDirty=linkHexDirty=false;
+    const slot=paletteLinkSlot();
+    if(slot && currentPaletteLinkColor()!==original){
+      if(slot==="renamed")platformEdit.draft.renamedLinkColor=original;
+      else draftSlot(slot).color=original;
+      renderLinkSettings();
+    }
+    closePalette();
+  });
   palettePop.classList.toggle("link-palette",link);renderPalettePresets(link);
   cpkHexEl.removeAttribute("aria-invalid");
   if(link){
@@ -15109,18 +15112,24 @@ catListEl.addEventListener("keydown",e=>{
    滑動返回:在列表頁/設定頁，水平滑動(左或右)即返回上一頁(回到封面)。
    忽略:類別橫向捲動列、輸入框、下拉選單、以及任何彈窗開啟時。
    ========================================================================= */
+// Keep palette gestures separate from navigation. Only the same open instance can cancel.
+const colorSwipeBack=new WeakMap();
+function bindColorSwipe(layer,cancel){
+  colorSwipeBack.set(layer,cancel);
+  layer.addEventListener("touchmove",claimDialogSwipe,{passive:false});
+}
 function horizontalBackSwipe(dx,dy,elapsed){
   return Math.abs(dx)>=70 && Math.abs(dx)>1.5*Math.abs(dy) && elapsed<=800;
 }
 (function(){
-  let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureLayer = null;
+  let sx = 0, sy = 0, st = 0, track = false, skip = false, detailWasOpen = false, gestureLayer = null, colorBack = null;
 
   function selectingCategoryText(el){
     return el.selectionStart!==el.selectionEnd || el.closest("[data-composing]");
   }
   function claimHorizontalDismiss(e){
     if (!track || skip || !e.cancelable || e.touches.length !== 1) return;
-    const t=e.touches[0], dx=Math.abs(t.screenX-sx), dy=Math.abs(t.screenY-sy);
+    const t=e.touches[0], dx=Math.abs((colorBack?t.clientX:t.screenX)-sx), dy=Math.abs((colorBack?t.clientY:t.screenY)-sy);
     if (gestureLayer===catSel && e.target.matches("[data-card-query]") && selectingCategoryText(e.target)){
       skip=true;
       return;
@@ -15181,8 +15190,14 @@ function horizontalBackSwipe(dx,dy,elapsed){
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true;
     detailWasOpen = detailBg.classList.contains("open");
     const el = e.target;
-    gestureLayer=el.closest("dialog[open]") || el.closest("#bulkMenu:not([hidden]),#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
+    gestureLayer=el.closest("dialog[open],.palette-pop.open") || el.closest("#bulkMenu:not([hidden]),#calBg.open,#catBg.open,#linkFilterBg.open,#confirmBg.open,#searchHelpPop:not([hidden]),#sortSel.open,#fltBg.open,#tableMoreLinks:not([hidden]),#linkpop.show,#catmenu.show");
     if(!gestureLayer && catSel.classList.contains("open") && modalBg.contains(el))gestureLayer=catSel;
+    colorBack=colorSwipeBack.get(gestureLayer);
+    if(colorBack){
+      skip=!!el.closest('input,textarea,select,[contenteditable=true],[role=slider],.clcp-sv,.cpk-sv,.cpk-slider,.mark-shapes [data-shape]') ||
+           !!document.querySelector("#saveErrorRetry,#dataSafetyPanel");
+      return;
+    }
     if(gestureLayer){
       sx=t.screenX;sy=t.screenY;
       skip=!!el.closest('.need-order-mini .mini-row,input,textarea,select,[contenteditable=true],[role=slider],.clcp-inline,.cpk-sv,.cpk-slider,.cat-drag,#catBg .cat-color,.link-drag,.fopt-drag,.mark-shapes [data-shape]');
@@ -15204,7 +15219,13 @@ function horizontalBackSwipe(dx,dy,elapsed){
 
   document.addEventListener("touchmove",e=>{
     if(!track||!gestureLayer||e.touches.length!==1)return;
-    const t=e.touches[0],dy=Math.abs(t.screenY-sy);
+    const t=e.touches[0];
+    if(colorBack){
+      const dx=Math.abs(t.clientX-sx),dy=Math.abs(t.clientY-sy);
+      if(dy>12 && dx<=1.5*dy)track=false;
+      return;
+    }
+    const dy=Math.abs(t.screenY-sy);
     if(dy>16&&dy>Math.abs(t.screenX-sx))track=false;
   },{passive:true});
   document.addEventListener("touchcancel",()=>{track=false;},{passive:true});
@@ -15214,6 +15235,16 @@ function horizontalBackSwipe(dx,dy,elapsed){
     if (skip) return;
     if (e.changedTouches.length !== 1) return;
     const t = e.changedTouches[0];
+    if(colorBack){
+      const dx=Math.abs(t.clientX-sx),dy=Math.abs(t.clientY-sy);
+      if(!e.touches.length && dx>=40 && dx>1.5*dy &&
+         gestureLayer.matches("dialog[open],.palette-pop.open") && colorSwipeBack.get(gestureLayer)===colorBack &&
+         gestureLayer.contains(document.elementFromPoint(sx,sy))){
+        if(e.cancelable)e.preventDefault();
+        colorBack();
+      }
+      return;
+    }
     const dx = (gestureLayer?t.screenX:t.clientX)-sx, dy = (gestureLayer?t.screenY:t.clientY)-sy, dt = Date.now()-st;
     if (horizontalBackSwipe(dx,dy,dt)){
       // The hold that opened ordering still belongs to the layer underneath.
@@ -17281,6 +17312,8 @@ const mountPropertyColorPicker = (() => {
   const error = dialog.querySelector(".ct-error");
   let session = null, picker = null, picking = null;
   function closePicker(){
+    colorSwipeBack.delete(dialog);
+    dialog.removeEventListener("touchmove",claimDialogSwipe);
     picker?.destroy();picker=null;picking=null;
     dialog.querySelectorAll("[data-color]").forEach(b=>b.setAttribute("aria-expanded","false"));
   }
@@ -17397,6 +17430,13 @@ const mountPropertyColorPicker = (() => {
     closePicker();
     picking=part;
     const button=group(part).querySelector("[data-color]");
+    const before=session.draft[part].color;
+    bindColorSwipe(dialog,()=>{
+      if(before==null)delete session.draft[part].color;
+      else session.draft[part].color=before;
+      closePicker();syncHex(part);refreshPreview();
+      button.focus({preventScroll:true});
+    });
     button.setAttribute("aria-expanded","true");
     picker=mountPropertyColorPicker(palette,{
       textLabel:part==="head"?"表頭字色":"內容字色",
@@ -17886,6 +17926,7 @@ colorDialog.id='mark-color-dialog';
 colorDialog.setAttribute('aria-labelledby','mark-color-title');
 colorDialog.innerHTML='<form method="dialog"><header class="mark-dialog-head"><h3 id="mark-color-title">標記外觀</h3><button class="fo-close" type="submit" value="cancel" aria-label="關閉標記外觀" title="關閉">×</button></header><div class="mark-colormodes"><button type="button" data-mode="default">日常預設</button><button type="button" data-mode="custom">獨立自訂</button></div><div class="mark-palette"></div><p class="mark-error" role="alert"></p><footer><button value="cancel">取消</button><button type="button" data-apply></button></footer></form>';
 document.body.append(colorDialog);
+bindColorSwipe(colorDialog,()=>colorDialog.close("cancel"));
 const modesUI=[...colorDialog.querySelectorAll('[data-mode]')], host=colorDialog.querySelector('.mark-palette'),apply=colorDialog.querySelector('[data-apply]');
 
 const shapeKeys=Object.keys(markIcons).filter(k=>k!=='heart').map(k=>k==='outlineStar'?'heart':k);
