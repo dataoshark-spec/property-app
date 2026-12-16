@@ -746,7 +746,8 @@ try{
     border:2px solid var(--border-2);background:rgba(255,255,255,.92);
     display:none;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.14);
     transition:background .12s ease,border-color .12s ease;}
-  .cards.selecting .selbox{display:inline-flex;}
+  .cards.selecting .selbox{display:inline-flex;transition:none;}
+  .cards.selecting .selbox::after{transition:none;}
   .selbox::after{content:"✓";font-size:.82rem;font-weight:900;color:#fff;line-height:1;opacity:0;transition:opacity .12s ease;}
   .selbox.on{background:var(--accent);border-color:var(--accent);}
   .selbox.on::after{opacity:1;}
@@ -4010,7 +4011,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16P";
+const APP_VERSION = "2026.12.16Q";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10615,8 +10616,7 @@ function exitSelectMode(){
   fabEl.style.display = "";
   selbar.classList.remove("show");
 }
-function toggleSelect(id){
-  const card = cardsEl.querySelector(`[data-id="${id}"]`);
+function toggleSelect(id, card = cardsEl.querySelector(`[data-id="${id}"]`)){
   if (selected.has(id)){
     selected.delete(id);
     if (card){ card.classList.remove("selected"); const b = card.querySelector(".selbox"); if (b) b.classList.remove("on"); }
@@ -10680,7 +10680,7 @@ function _cselDragStart(seedCard){
   cselDrag = { cards: arr, anchor: i, cur: i, added: new Set(), x: 0, y: 0, raf: null };
   document.body.classList.add("dragsel");   // 拖曳中:覆蓋層穿透(見 CSS 註解)
 }
-function _cselSet(id, on){ if (on !== selected.has(id)) toggleSelect(id); }
+function _cselSet(card, on){ const id=card.dataset.id; if (on !== selected.has(id)) toggleSelect(id,card); }
 function _cselDragPaint(){
   const d = cselDrag; if (!d) return;
   d.raf = null;
@@ -10703,8 +10703,8 @@ function _cselDragPaint(){
   const lo = Math.min(d.anchor, d.cur), hi = Math.max(d.anchor, d.cur);
   for (let i = 0; i < d.cards.length; i++){
     const id = d.cards[i].dataset.id, inR = (i >= lo && i <= hi);
-    if (inR){ if (!selected.has(id)){ _cselSet(id, true); d.added.add(id); } }
-    else if (d.added.has(id)){ _cselSet(id, false); d.added.delete(id); }
+    if (inR){ if (!selected.has(id)){ _cselSet(d.cards[i], true); d.added.add(id); } }
+    else if (d.added.has(id)){ _cselSet(d.cards[i], false); d.added.delete(id); }
   }
   if (nearEdge) d.raf = requestAnimationFrame(_cselDragPaint);   // 靠邊時持續捲動+重算範圍
 }
@@ -13582,7 +13582,7 @@ cardsEl.addEventListener("click", e => {
   const id = card.dataset.id;
   if (selectMode){
     if (e.target.closest("a")) e.preventDefault();
-    toggleSelect(id);
+    toggleSelect(id,card);
     return;
   }
   const more=e.target.closest(".more-links");
@@ -14969,7 +14969,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
     /* search-help:end */
     if (modalBg.classList.contains("open")) skip = false;  // 編輯表單開啟時,允許滑動關閉
     if (detailWasOpen) skip = false;  // 詳情頁開啟時,允許滑動關閉(只回列表,不跳封面)
-    if (document.querySelector("#calBg.open,#linkFilterBg.open,dialog[open]")) skip = true;
+    if (!skip && document.querySelector("#calBg.open,#linkFilterBg.open,dialog[open]")) skip = true;
   }, { passive: true });
 
   document.addEventListener("touchmove",e=>{
@@ -17930,7 +17930,10 @@ schedule();
 for(const node of [listView,document.body,document.getElementById('app')])observe.observe(node,{attributes:true,attributeFilter:['class','inert']});
 const refreshMarkInput=()=>queueMicrotask(syncMarkInput);
 document.addEventListener('focusout',refreshMarkInput);
-window.addEventListener('pointerup',refreshMarkInput,true);
+window.addEventListener('pointerup',e=>{
+ // A field toggle cannot open an editor. Focus changes still refresh the marker rail.
+ if(!window.PropertyBulkSelection?.ownsRelease(e.pointerId))refreshMarkInput();
+},true);
 window.addEventListener('pointercancel',refreshMarkInput,true);
 window.addEventListener('pageshow',schedule);
 gutter.addEventListener('click',e=>{
@@ -17995,6 +17998,10 @@ gutter.addEventListener('click',e=>{
 @media (forced-colors:none){
  #tableWrap:focus-visible:not(.bulk-on){border-color:var(--line)}
 }
+/* Keep repaint of a cell in its own row. Expanded rows retain their sticky positioning. */
+#tableWrap .tbody-wrap tbody tr[data-id]:not(.exp-open){position:relative}
+/* Mobile Chrome may retain :active on a date button across a burst of taps. */
+#tableWrap.bulk-on .tbody-wrap .tdue-btn:active{background:transparent}
 #tableWrap .tbody-wrap td.bulk-cell{background:var(--bulk-selection-fill)!important;box-shadow:inset 0 0 0 1px var(--bulk-selection-line)}
 #tableWrap .tbody-wrap td.bulk-cell>.tcell{background:transparent;box-shadow:none}
 #tableWrap .tbody-wrap .bulk-slot,#tableMoreLinks.bulk-link-picker button[aria-pressed=true]{background:var(--bulk-selection-fill)!important;background-clip:padding-box!important;color:var(--ink)!important;border-color:var(--bulk-selection-line)!important}
@@ -18144,6 +18151,8 @@ badge.id='bulkCount';badge.type='button';badge.hidden=true;
 badge.setAttribute('aria-haspopup','menu');badge.setAttribute('aria-controls','bulkMenu');badge.setAttribute('aria-expanded','false');
 badge.title='選取操作';
 const selectedCount=document.createElement('span'), actionsLabel=document.createElement('span');
+const countTextNode=document.createTextNode('');
+selectedCount.append(countTextNode);
 actionsLabel.className='bulk-actions-label';actionsLabel.textContent='操作';badge.append(selectedCount,actionsLabel);
 counter.append(badge);
 const touch=document.createElement('button'),exitButton=document.createElement('button');
@@ -18219,6 +18228,7 @@ function clear(){
  hideMenu();paint();
 }
 window.PropertyBulkSelection={
+ ownsRelease(id){return touchCell?.id===id || (gesture?.id===id && !gesture.pending);},
  closeMenu(){hideMenu(true);},
  ownsContext(target){
   const note=noteContextKey(target);
@@ -18229,7 +18239,7 @@ window.PropertyBulkSelection={
   if(on()&&selection.size&&copiedRange&&note&&!selection.has(note)&&!window._saveBlocked)clear();
  }
 };
-function paint(){
+function paint(visibleRows){
  frame=0;
  if(!available()){
   selection.clear();copiedRange=false;anchor=null;lastSingle=null;
@@ -18237,7 +18247,7 @@ function paint(){
  }
  const next=new Map();
  if(selection.size||anchor||lastSingle){
-  const fields=tableFields(),live=new Map(rows().map(row=>[row.dataset.id,row]));
+  const fields=tableFields(),live=new Map((visibleRows||rows()).map(row=>[row.dataset.id,row]));
   const valid=key=>{
    if(!key)return false;
    const [id,field]=JSON.parse(key),slot=slotFor(field);
@@ -18269,7 +18279,7 @@ function paintControls(){
  badge.hidden=!selection.size;exitButton.hidden=!on();
  counter.classList.toggle('bulk-counting',!!selection.size);
  const countText='已選 '+selection.size+' 格';
- if(selection.size&&selectedCount.textContent!==countText)selectedCount.textContent=countText;
+ if(selection.size&&countTextNode.data!==countText)countTextNode.data=countText;
  touch.hidden=!available();touch.setAttribute('aria-label',touchSelecting?'結束多選':'多選');
  touch.setAttribute('aria-pressed',String(touchSelecting));
  if(linkPicking&&tableMoreAnchor&&table.contains(tableMoreAnchor)){
@@ -18280,14 +18290,14 @@ function paintControls(){
   }
  }else tableMorePanel.classList.remove('bulk-link-picker');
 }
-function redraw(){if(!frame)frame=requestAnimationFrame(paint);}
+function redraw(){if(!frame)frame=requestAnimationFrame(()=>paint());}
 function toggleVisibleCell(key,target){
  const chip=target.closest('.tchip[data-slot]'),el=chip||target.closest('td');
  const cls=chip?'bulk-slot':'bulk-cell';
  const previousSize=selection.size;
  if(selection.delete(key)){el.classList.remove(cls);painted.delete(el);}
  else{selection.add(key);el.classList.add(cls);painted.set(el,cls);}
- if(previousSize&&selection.size&&!linkPicking)selectedCount.textContent='已選 '+selection.size+' 格';
+ if(previousSize&&selection.size&&!linkPicking)countTextNode.data='已選 '+selection.size+' 格';
  else paintControls();
 }
 const observer=new MutationObserver(changes=>{
@@ -18312,7 +18322,7 @@ exitButton.onclick=()=>{clear();focusTable();};
 table.addEventListener('selectstart',e=>{if(on()&&cellAt(e.target))e.preventDefault();});
 
 function choose(first,last,base,toggle){
- const ids=rows().map(row=>row.dataset.id),fields=layoutFields();
+ const visibleRows=rows(),ids=visibleRows.map(row=>row.dataset.id),fields=layoutFields();
  const [a,b]=JSON.parse(first),[c,d]=JSON.parse(last);
  const y=ids.indexOf(a),z=ids.indexOf(c),x=fields.indexOf(b),w=fields.indexOf(d);
  if(Math.min(y,z,x,w)<0)return;
@@ -18321,7 +18331,7 @@ function choose(first,last,base,toggle){
   for(const f of fields.slice(Math.min(x,w),Math.max(x,w)+1))selection.add(token(id,f));
  }
  if(toggle&&base.has(last))selection.delete(last);
- paint();
+ paint(visibleRows);
 }
 function selectRows(){
  const {ids}=selectedMatrix();
@@ -18350,28 +18360,45 @@ function toggleLinkChoice(e,choice){
   anchor=key;lastSingle=key;paint();
  }
 }
-let touchCell=null;
+let touchCell=null,waitForCellClick=false,releasedCell=null;
+// On a fling Chrome sends pointerup for the stop gesture but omits click.
+// Wait for the first real cell tap after scrolling, without a timer.
+table.addEventListener('scroll',e=>{
+ if(touchSelecting&&e.target.classList.contains('tbody-wrap'))waitForCellClick=true;
+},true);
+function commitCellTap(tap){
+ if(!touchSelecting||!available()||cellAt(tap.el)!==tap.key)return;
+ waitForCellClick=false;anchor=tap.key;toggleVisibleCell(tap.key,tap.el);
+ if(document.activeElement!==table)focusTable();
+}
 function releaseTouchCell(){
  if(touchCell)touchCell.el.removeAttribute('data-bulk-press');
  touchCell=null;
 }
 window.addEventListener('pointerdown',e=>{
- releaseTouchCell();
+ releaseTouchCell();releasedCell=null;
  backgroundPress=e.isPrimary&&e.button===0&&on()&&selectionBackground(e)?e.target:null;
  if(picker.open||menu.contains(e.target)||badge.contains(e.target)||tableMorePanel.contains(e.target))return;
  if(!menu.hidden)hideMenu();
  swallowClick=false;gesture=null;
  if(!available()||e.button!==0||!e.isPrimary||e.target.closest('input,textarea,[contenteditable=true]'))return;
- const more=e.target.closest('.more-links');
+ // Touch adjustment can redirect the first row to an adjacent header button.
+ // Only override a target when the actual contact is a selectable table cell.
+ const hit=touchSelecting&&e.pointerType==='touch'&&table.contains(e.target)
+  ? document.elementFromPoint(e.clientX,e.clientY) : null;
+ const hitKey=cellAt(hit);
+ const more=!hitKey&&e.target.closest('.more-links');
  if(more&&table.contains(more)&&(on()||e.ctrlKey||e.metaKey||e.shiftKey)){e.stopImmediatePropagation();return;}
- const key=cellAt(e.target);
+ const key=hitKey||cellAt(e.target);
  if(!key)return;
  if(e.pointerType==='touch'){
   if(touchSelecting){
-   const el=e.target.closest('.tchip[data-slot],td');
+   const el=(hitKey?hit:e.target).closest('.tchip[data-slot],td');
    touchCell={el,key,id:e.pointerId,x:e.clientX,y:e.clientY};
    el.setAttribute('data-bulk-press','');
-   e.stopImmediatePropagation();
+   // Selection is decided on release. Prevent the follow-up mouse press
+   // from focusing the editable cell again. Native panning still cancels the tap.
+   halt(e);
   }
   return;
  }
@@ -18411,18 +18438,25 @@ window.addEventListener('pointermove',e=>{
 window.addEventListener('pointerup',e=>{
  if(touchCell?.id===e.pointerId){
   const tap=touchCell;releaseTouchCell();swallowClick=true;
-  if(touchSelecting&&available()&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=8&&cellAt(e.target)===tap.key){
-   anchor=tap.key;toggleVisibleCell(tap.key,e.target);
-   if(document.activeElement!==table)focusTable();
+  if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=8){
+   if(waitForCellClick)releasedCell=tap;
+   else commitCellTap(tap);
   }
  }
  if(gesture?.id===e.pointerId){swallowClick=!gesture.pending;gesture=null;}
 },true);
-window.addEventListener('pointercancel',()=>{releaseTouchCell();backgroundPress=null;gesture=null;swallowClick=false;},true);
-window.addEventListener('blur',()=>{releaseTouchCell();backgroundPress=null;gesture=null;swallowClick=false;if(!form.contains(document.activeElement))hideMenu();});
+window.addEventListener('pointercancel',e=>{
+ if(touchCell?.id===e.pointerId)waitForCellClick=true;
+ releaseTouchCell();backgroundPress=null;gesture=null;swallowClick=false;},true);
+window.addEventListener('blur',()=>{releasedCell=null;releaseTouchCell();backgroundPress=null;gesture=null;swallowClick=false;if(!form.contains(document.activeElement))hideMenu();});
 window.addEventListener('dragstart',e=>{if(gesture&&cellAt(e.target))e.preventDefault();},true);
 window.addEventListener('dblclick',e=>{if(on()&&cellAt(e.target))halt(e);},true);
 window.addEventListener('click',e=>{
+ if(swallowClick&&e.detail&&table.contains(e.target)){
+  const tap=releasedCell;releasedCell=null;swallowClick=false;halt(e);
+  if(tap)commitCellTap(tap);
+  return;
+ }
  const dismiss=backgroundPress===e.target&&e.button===0&&on()&&selectionBackground(e);
  backgroundPress=null;
  if(dismiss){clear();return;}
@@ -18432,7 +18466,6 @@ window.addEventListener('click',e=>{
  if(more&&table.contains(more)&&available()&&(on()||e.ctrlKey||e.metaKey||e.shiftKey)){
   halt(e);openLinkPicker(more);return;
  }
- if(swallowClick&&e.detail&&table.contains(e.target)){swallowClick=false;halt(e);return;}
  const key=cellAt(e.target);if(!key||!available()||!touchSelecting)return;
  halt(e);
  anchor=key;focusTable();toggleVisibleCell(key,e.target);
