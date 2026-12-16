@@ -1090,7 +1090,7 @@ try{
   #fltBody:has(> .fopt){row-gap:0}
   #fltBody .fopt{flex:none;padding:0;position:relative}
   #fltBody .fopt:not([hidden])~.fopt:not([hidden])::before,
-  #fieldOrderList .field-order-row + .field-order-row::before{content:"";position:absolute;top:0;left:8px;right:8px;height:1px;background:var(--line);pointer-events:none}
+  #fieldOrderList .field-order-row + .field-order-row::before{content:"";position:absolute;top:0;transform:translateY(-50%);left:8px;right:8px;height:1px;background:var(--line);pointer-events:none}
   #fltBody .fopt-main:has(:focus-visible){outline:2px solid var(--accent-deep);outline-offset:-2px;border-radius:9px}
   #fltBody .fopt-main input{box-sizing:border-box;width:18px;height:18px}
   #fltBody .fopt-main mark{background:#ffeb9c;color:#392900;border-radius:2px}
@@ -1104,7 +1104,7 @@ try{
   :is(#fltBody,#fieldOrderList) + .option-scroll-layer{overflow:visible}
   :is(#fltBody,#fieldOrderList) + .option-scroll-layer .bulk-scroll-hint{box-shadow:0 2px var(--card)}
   #fieldOrderList:has(> .dragging) + .option-scroll-layer{visibility:hidden}
-  #fltBody .fopt-main{box-sizing:border-box;position:relative;min-height:44px;line-height:1.5;gap:8px;padding:6px 9px}
+  #fltBody .fopt-main{box-sizing:border-box;position:relative;min-height:44px;line-height:1.5rem;gap:8px;padding:6px 9px}
   #fltBody .fopt-main input{margin:0}
   #fltBody .fopt-count{margin-left:auto}
   #fltBody .fopt-empty .fopt-main>span{position:absolute;left:50%;transform:translateX(-50%);text-align:center}
@@ -1117,7 +1117,7 @@ try{
   #fieldOrder .fpanel-foot>button{min-height:44px}
   #fieldOrder [role=alert]{color:var(--danger);font-size:.88rem}
   #fieldOrderList{overflow-y:auto;min-height:0;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-y pinch-zoom}
-  .field-order-row{display:flex;align-items:center;gap:6px;padding:0 6px;height:44px;line-height:1.5;font-size:.94rem;border-radius:10px;user-select:none;-webkit-user-select:none;position:relative;transition:transform .15s ease}
+  .field-order-row{display:flex;align-items:center;gap:6px;padding:0 6px;height:44px;line-height:1.5rem;font-size:.94rem;border-radius:10px;user-select:none;-webkit-user-select:none;position:relative;transition:transform .15s ease}
   /* Let touch hit testing distinguish short names from the adjacent grip. */
   .field-order-row .order-text:active{color:inherit}
   .field-order-row:has(>button:focus-visible){background:var(--surface-2)}
@@ -1157,6 +1157,19 @@ try{
     #filterSearch{padding-bottom:1px;margin-bottom:0;gap:0}
   }
 
+  /* Balance the space immediately above and below the option list. */
+  #fltBg .fpanel:has(#fltBody > .fopt){--option-gap:10px}
+  #fltBg .fpanel:has(#fltBody > .fopt):has(#filterSearch:not([hidden])){--option-gap:8px}
+  #fltBg .fpanel:has(#fltBody > .fopt) :is(#filterSearch,#dueRangeFields):not([hidden]),
+  #fltBg .fpanel:has(#fltBody > .fopt):has(#filterSearch[hidden]):has(#dueRangeFields[hidden]) .fpanel-head{margin-bottom:var(--option-gap)}
+  #fltBg .fpanel:has(#fltBody > .fopt):has(#fltGen[hidden]) .fpanel-foot{margin-top:var(--option-gap)}
+  #fieldOrder .fpanel-head{margin-bottom:10px}
+  #fieldOrder .fpanel-foot{margin-top:10px}
+  @media(max-height:460px){
+    #fltBg .fpanel:has(#fltBody > .fopt):has(#filterSearch[hidden]):has(#dueRangeFields[hidden]){--option-gap:5px}
+    #fltBg .fpanel:has(#fltBody > .fopt):has(#filterSearch:not([hidden])){--option-gap:3px}
+    #fltBg .fpanel:has(#dueRangeFields:not([hidden])):has(#fltGen[hidden]){--option-gap:7px}
+  }
   /* floor-filter-and-counts:start */
   .fopt-main:has(.fopt-count){line-height:1.5rem;}
   .fopt-count{line-height:inherit;flex:none;color:var(--ink-soft);font-size:.84em;font-variant-numeric:tabular-nums;white-space:nowrap;}
@@ -3981,7 +3994,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16J";
+const APP_VERSION = "2026.12.16K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
