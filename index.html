@@ -3981,7 +3981,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16I";
+const APP_VERSION = "2026.12.16J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5924,6 +5924,43 @@ function saveFieldOrder(f,source,keys){
   window.queuePropertyRefresh?.();
 }
 
+// The dialog disappears on Done. A second press here would otherwise reach
+// the filter backdrop, a picker choice or even the form's Cancel button.
+// Register before the outside-press handlers. Match the new press, not the
+// preceding drag release, and keep its release/click together across 350ms.
+const rememberOrderDone=(()=>{
+  let last=null,repeat=null;
+  function consume(e){
+    if(e.cancelable)e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener("pointerdown",e=>{
+    if(!e.isPrimary)return;
+    repeat=null;
+    if(!last)return;
+    const age=e.timeStamp-last.time;
+    if(e.button!==0||age<0||age>350||(last.type&&last.type!==e.pointerType)||
+       Math.hypot(e.clientX-last.x,e.clientY-last.y)>24){last=null;return;}
+    repeat={id:e.pointerId,touch:e.pointerType==="touch"};
+    consume(e);
+  },true);
+  window.addEventListener("pointerup",e=>{if(repeat?.id===e.pointerId)consume(e);},true);
+  window.addEventListener("pointercancel",e=>{if(repeat?.id===e.pointerId)repeat=null;},true);
+  for(const type of ["touchstart","touchend"]){
+    window.addEventListener(type,e=>{
+      if(repeat?.touch&&e.touches.length<2)e.stopImmediatePropagation();
+    },{capture:true,passive:true});
+  }
+  window.addEventListener("click",e=>{
+    if(!repeat||!e.detail||(e.pointerId!=null&&e.pointerId!==repeat.id))return;
+    repeat=null;consume(e);
+  },true);
+  window.addEventListener("keydown",()=>{last=null;},true);
+  return e=>{
+    last=e.isTrusted&&e.detail?{time:e.timeStamp,x:e.clientX,y:e.clientY,type:e.pointerType}:null;
+  };
+})();
+
 function showFieldOrder(focus){
   const {row,f,key}=focus,snapshot=orderSnapshot(f);
   if(!snapshot.names.includes(key))return;
@@ -6047,6 +6084,7 @@ function showFieldOrder(focus){
           renderFltBody();body.scrollTop=top;
         }
       }
+      rememberOrderDone(e);
       dismiss();return;
     }
   };
