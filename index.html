@@ -1974,8 +1974,9 @@ try{
   #tableCategoryPalette::backdrop{background:#16232c36;}
   #tableCategoryPalette header,#tableCategoryPalette footer{flex:none;display:flex;align-items:center;gap:8px;padding:12px 16px;}
   #tableCategoryPalette header{justify-content:space-between;border-bottom:1px solid var(--line);}
-  #tableCategoryPalette h2{font:inherit;font-weight:650;font-size:1rem;overflow-wrap:anywhere;}
-  #tableCategoryPalette h2 .palette-kind{color:var(--ink-soft);white-space:nowrap;}
+  #tableCategoryPalette h2{display:flex;align-items:baseline;gap:.25em;min-width:0;font:inherit;font-weight:650;font-size:1rem;white-space:nowrap;}
+  #tableCategoryPalette .palette-name{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+  #tableCategoryPalette .palette-kind{flex:none;color:var(--ink-soft);}
   #tableCategoryPalette .category-palette-body{padding:12px 16px;min-height:0;overflow:auto;overscroll-behavior:contain;}
   #tableCategoryPalette .clcp-inline-head{justify-content:flex-end;}
   #tableCategoryPalette .clcp-sv{height:116px;border-radius:13px;overflow:hidden;}
@@ -1983,8 +1984,8 @@ try{
   #tableCategoryPalette .clcp-value-row{display:flex;}
   #tableCategoryPalette .clcp-range{border:0;padding:0;background:transparent;}
   #tableCategoryPalette .clcp-presets button{border-radius:9px;}
-  #tableCategoryPalette footer{margin:0;border-top:1px solid var(--line);}
-  #tableCategoryPalette footer button{flex:1;min-height:36px;background:var(--card);border:1px solid var(--line);color:var(--ink-soft);border-radius:10px;font:inherit;font-weight:600;cursor:pointer;}
+  #tableCategoryPalette footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;margin:0;border-top:1px solid var(--line);}
+  #tableCategoryPalette footer button{min-width:0;padding-inline:2px;white-space:nowrap;min-height:36px;background:var(--card);border:1px solid var(--line);color:var(--ink-soft);border-radius:10px;font:inherit;font-weight:600;cursor:pointer;}
   #tableCategoryPalette [data-apply]{background:var(--ink);color:var(--card);border-color:var(--ink);}
   @media(pointer:coarse){#tableCategoryPalette footer button{min-height:42px;}}
   .category-option-row>:first-child{flex:1;min-width:0;overflow-wrap:anywhere;}
@@ -2928,7 +2929,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         </div>
         </div>
         <div class="row3">
-          <label>售價（萬）<input id="f_price" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>售價<input id="f_price" type="number" inputmode="decimal" min="0" step="any"></label>
           <label>格局<input id="f_layout"></label>
           <label>樓層<input id="f_floor"></label>
         </div>
@@ -2939,7 +2940,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         </div>
         <div class="row2 store-row">
           <label>門市<input id="f_store"></label>
-          <label>到期日<input id="f_due"></label>
+          <label>到期<input id="f_due"></label>
         </div>
         <div class="link-group collapsed" id="linkGroup">
           <div class="link-head">
@@ -4068,7 +4069,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17C";
+const APP_VERSION = "2026.12.17D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4528,7 +4529,8 @@ const DEFAULT_CATS = [
   {key:"店面", label:"店面／透天", color:"#C2790B"},
   {key:"電梯別墅", label:"電梯別墅", color:"#7A4F9E"},
 ];
-const newCategory = (key,color) => color ? {key,label:"",color} : {key,label:"",color:"#FFFFFF",colorUnset:true};
+const categoryFill = color => color ? {color} : {color:"#FFFFFF",colorUnset:true};
+const newCategory = (key,color) => ({key,label:"",...categoryFill(color)});
 function categorySwatchColor(cat){
   if(!cat || cat.colorUnset || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/i.test(cat.color))return "";
   return cat.color;
@@ -14492,7 +14494,7 @@ function saveCategoryAppearance(key,change,fromCard=false){
     const shown=cats.find(c=>c.key===key);
     if(!previous || JSON.stringify(shown)!==JSON.stringify(previous))throw new Error("類別已更新，請重新開啟清單");
     const updated={...previous,...change};
-    if(Object.hasOwn(change,"color"))delete updated.colorUnset;
+    if(Object.hasOwn(change,"color")&&!change.colorUnset)delete updated.colorUnset;
     if(updated.ink==="auto")delete updated.ink;
     if(JSON.stringify(previous)===JSON.stringify(updated))return previous;
     const priorCategories=JSON.stringify(next.cats),timestamp=next.catsTs,epoch=next.resetAt;
@@ -14677,12 +14679,13 @@ function openCategoryPalette(key,trigger){
   dialog.id="tableCategoryPalette";
   dialog.className="category-change-dialog";
   dialog.setAttribute("aria-labelledby","tableCategoryPaletteTitle");
-  dialog.innerHTML=`<header><h2 id="tableCategoryPaletteTitle"><span class="palette-kind">類別顏色</span></h2><button type="button" class="fo-palette-close" aria-label="關閉調色盤">×</button></header>
+  dialog.innerHTML=`<header><h2 id="tableCategoryPaletteTitle"><span class="palette-name"></span> <span class="palette-kind">類別顏色</span></h2><button type="button" class="fo-palette-close" aria-label="關閉調色盤">×</button></header>
     <div class="category-palette-body"></div>
-    <footer><button type="button" data-cancel>取消</button><button type="button" data-apply>套用顏色</button></footer>`;
-  dialog.querySelector("h2").prepend(key+" ");
+    <footer><button type="button" data-clear-color>無底色</button><button type="button" data-cancel>取消</button><button type="button" data-apply>套用顏色</button></footer>`;
+  const name=dialog.querySelector(".palette-name");
+  name.textContent=key;name.title=key;
+  if(pending)dialog.setAttribute("aria-description","暫存類別，儲存整頁後才會生效。");
   if(fromCard){
-    if(pending)dialog.querySelector(".palette-kind").textContent="暫存類別顏色";
     // The backdrop is part of the top layer. A drag out of the picker
     // must not count as a press on it.
     let backdrop=false;
@@ -14718,10 +14721,12 @@ function openCategoryPalette(key,trigger){
   }
   dialog.querySelector(".fo-palette-close").onclick=close;
   dialog.querySelector("[data-cancel]").onclick=close;
-  dialog.querySelector("[data-apply]").onclick=event=>{
-    if(!picker.validate())return;
+  function commitColor(event,clear){
+    if(!clear&&!picker.validate())return;
     if(fromCard&&(!catSel.classList.contains("open")||!catSelMenu.contains(trigger)))return close(event);
-    if(draft!==original||(category.colorUnset&&!keepUnset)){
+    const color=clear?"":draft;
+    const changed=clear ? !category.colorUnset : draft!==original||(category.colorUnset&&!keepUnset);
+    if(changed){
       const current=cats.find(cat=>cat.key===key);
       if((window._resetAt||0)!==epoch || (pending ? current||pickerDraftCategory!==category :
           !current||current.color!==category.color||current.colorUnset!==category.colorUnset)){
@@ -14729,10 +14734,10 @@ function openCategoryPalette(key,trigger){
       }
       let saved;
       if(pending){
-        saved=pickerDraftCategory=newCategory(key,draft);
-        if(key===formCat){formCatColor=draft;saveFormDraft();}
+        saved=pickerDraftCategory=newCategory(key,color);
+        if(key===formCat){formCatColor=color;saveFormDraft();}
       }else{
-        saved=saveCategoryAppearance(key,{color:draft},fromCard);
+        saved=saveCategoryAppearance(key,categoryFill(color),fromCard);
         if(!saved){error.textContent="顏色尚未儲存，請重新開啟色盤後再試。";return;}
       }
       if(fromCard){
@@ -14744,7 +14749,9 @@ function openCategoryPalette(key,trigger){
     }
     close(event);
     if(trigger?.hasAttribute("data-table-category-color") && catmenu.classList.contains("show"))closeCatMenuAndFocus();
-  };
+  }
+  dialog.querySelector("[data-clear-color]").onclick=event=>commitColor(event,true);
+  dialog.querySelector("[data-apply]").onclick=event=>commitColor(event,false);
   dialog.addEventListener("cancel",event=>{event.preventDefault();close();});
   dialog.addEventListener("keydown",event=>event.stopPropagation());
   dialog.showModal();
