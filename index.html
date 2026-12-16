@@ -4069,7 +4069,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17D";
+const APP_VERSION = "2026.12.17E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6873,6 +6873,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
       table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);table.style.minWidth=mw+"px";
     }
     updateTableModeRows(Array.from(body.rows),list);
+    bindTrashTouches();
     lastListMarkup=new Map();modeSource.edit=editMode;
     oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;
     if(key)renderedTable={key,body};
@@ -6899,6 +6900,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   if(syncing || sTop)bodyWrap.scrollTop = sTop;
   if(syncing || sLeft)bodyWrap.scrollLeft = sLeft;
   observeTableHeader(headWrap, bodyWrap);
+  bindTrashTouches();
   modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode};
   if (key) renderedTable = {body:modeSource.body, key};
   // 重繪後還原展開中的備註列(搜尋/同步/切換造成重繪時,展開狀態不消失)
@@ -10955,8 +10957,8 @@ function _mkLpRing(host, ms, rx){
 }
 function enterTselMode(seedId){
   if (tselMode) return;
-  if (typeof closeOtherOverlays === "function") closeOtherOverlays("");
-  if (typeof openNeedId !== "undefined" && openNeedId && typeof closeNeedExp === "function") closeNeedExp();
+  // 保持起點下方各列的位置。手勢結束時再收合備註。
+  closeOtherOverlays("exp");
   exitSelectMode();                      // 防禦性互斥(卡片多選理論上在不同檢視)
   tselMode = true; selected.clear();
   tableWrap.classList.add("tsel-on");
@@ -10969,17 +10971,18 @@ function enterTselMode(seedId){
 }
 function exitTselMode(){
   if (!tselMode) return;
+  _tselDragEnd();
   tselMode = false; selected.clear(); _tselSwallow = false;
   tableWrap.classList.remove("tsel-on");
   tableWrap.querySelectorAll("tr.tsel-row").forEach(r => r.classList.remove("tsel-row"));
   fabEl.style.display = "";
   selbar.classList.remove("show");
 }
-function toggleTselRow(tr){
+function toggleTselRow(tr, refresh = true){
   const id = tr.dataset.id;
   if (selected.has(id)){ selected.delete(id); tr.classList.remove("tsel-row"); }
   else { selected.add(id); tr.classList.add("tsel-row"); }
-  updateSelbar();
+  if (refresh) updateSelbar();
 }
 // 瀏覽器可能把列線上的接觸派給附近的按鈕；只接受實際在同一顆按鈕內起落的觸控。
 const tableActionSelector = '.tchip, .more-links, button[data-act="del"], .gen-btn, .dup-btn, .tcat-trigger, .catmenu-opt, .tneed, .tneed-close';
@@ -11003,6 +11006,7 @@ document.addEventListener("pointerdown", e => {
     // 第二指即使落在表格外，也要中止第一指待判定的點按或長按。
     if (e.pointerType === "touch" && tableActionTouch){
       tableActionTouch.blocked = true;
+      if (tableActionTouch.held) _tselDragEnd();
       if (tableActionTouch.text){
         tableActionTouch.released = true;
         lastTouchTextTap=null;
@@ -11109,7 +11113,7 @@ function _tdelLpCancel(){
 }
 tableWrap.addEventListener("pointerdown", e => {
   const btn = e.target.closest('button[data-act="del"]');
-  if (!btn || tselMode) return;
+  if (!btn || tselMode || e.button !== 0) return;
   if (e.isPrimary === false){ _tdelLpCancel(); return; }   // 第二根手指(雙指縮放):取消長按
   if (e.pointerType === "touch" && (!tableActionTouch || tableActionTouch.blocked)) return;
   _tdelLpCancel();                                          // 先清乾淨上一輪殘留的描邊
@@ -11133,7 +11137,7 @@ tableWrap.addEventListener("pointerdown", e => {
     btn.classList.remove("lp-run"); btn.classList.add("lp-done");
     setTimeout(() => { btn.classList.remove("lp-done"); const g = btn.querySelector(".lp-ring"); if (g) g.remove(); }, 460);
     try { navigator.vibrate && navigator.vibrate(18); } catch (_){}
-    if (tr){ enterTselMode(tr.dataset.id); _tselDragStart(tr); }   // 長按不放手 → 可直接上下拖曳連選
+    if (tr){ enterTselMode(tr.dataset.id); _tselDragStart(tr,e); }   // 長按不放手 → 可直接上下拖曳連選
   }, 600);
 });
 tableWrap.addEventListener("pointermove", e => {
@@ -11144,73 +11148,116 @@ tableWrap.addEventListener("pointermove", e => {
 // 範圍式:永遠選「長按起點 ~ 目前指到的列」這一段;拖過頭再拉回來,多掃到的會自動取消。
 // 拖曳前就已勾選的列不受影響。指標拖到表格上/下邊緣會自動捲動(手機同樣適用)。
 let tselDrag = null;
-function _tselDragStart(seedTr){
+function _tselDragStart(seedTr,down){
   const rows = [...tableWrap.querySelectorAll(".tbody-wrap tr[data-id]")];
   let i = rows.indexOf(seedTr);
   // 列若在長按期間被重繪(例:前景同步套用合併結果),改用 id 對回新節點
   if (i < 0 && seedTr && seedTr.dataset) i = rows.findIndex(r => r.dataset.id === seedTr.dataset.id);
   if (i < 0) return;
-  tselDrag = { rows, anchor: i, cur: i, added: new Set(), x: 0, y: 0, raf: null };
-  document.body.classList.add("dragsel");   // 拖曳中:覆蓋層穿透
+  tselDrag = {rows, anchor:i, cur:i, added:new Set(), pointer:down.pointerId, note:openNeedId,
+    startY:down.clientY, y:down.clientY, moved:false, raf:null};
+  document.body.classList.add("dragsel");
 }
-function _tselRowSet(tr, on){ if (on !== selected.has(tr.dataset.id)) toggleTselRow(tr); }
-function _tselDragPaint(){
-  const d = tselDrag; if (!d) return;
+// 長按後只看手指高度。右邊留白、捲軸及展開的備註都不是物件列，不能靠命中元素判斷。
+function _tselDragIndex(d, y){
+  let lo = 0, hi = d.rows.length;
+  while (lo < hi){
+    const mid = (lo + hi) >>> 1;
+    if (d.rows[mid].getBoundingClientRect().bottom <= y) lo = mid + 1;
+    else hi = mid;
+  }
+  // 在兩筆之間的備註停住時，範圍只到已經滑過的物件。
+  if (lo === d.rows.length || (lo > d.anchor && d.rows[lo].getBoundingClientRect().top > y)) lo--;
+  return lo;
+}
+function _tselDragFrame(){ _tselDragPaint(false); }
+function _tselDragPaint(finish){
+  const d = tselDrag;
+  if (!d) return;
   d.raf = null;
-  if (!tselMode){ _tselDragEnd(); return; }
-  if (d.rows.length && !tableWrap.contains(d.rows[0])){   // 拖曳中途列被重繪:以 id 對回新節點,續拖不斷線
-    const fresh = [...tableWrap.querySelectorAll(".tbody-wrap tr[data-id]")];
-    d.rows = d.rows.map(o => fresh.find(n => n.dataset.id === o.dataset.id)).filter(Boolean);
-    if (!d.rows.length){ _tselDragEnd(); return; }
-    d.anchor = Math.min(d.anchor, d.rows.length - 1);
-    d.cur = Math.min(d.cur, d.rows.length - 1);
-  }
   const sc = tableWrap.querySelector(".tbody-wrap");
-  let nearEdge = false;
-  if (sc){
-    const r = sc.getBoundingClientRect();
-    if (d.y > r.bottom - 44){ nearEdge = true; if (sc.scrollTop < sc.scrollHeight - sc.clientHeight) sc.scrollTop += 7; }
-    else if (d.y < r.top + 44){ nearEdge = true; if (sc.scrollTop > 0) sc.scrollTop -= 7; }
+  if (!tselMode || !sc){ _tselDragEnd(); return; }
+  if (!sc.contains(d.rows[0]) || !sc.contains(d.rows[d.anchor])){
+    // 重繪時只接續相同的物件及順序，避免將另一筆誤當成起點。
+    const rows = [...sc.querySelectorAll("tr[data-id]")];
+    if (rows.length !== d.rows.length || rows.some((r,i) => r.dataset.id !== d.rows[i].dataset.id)){
+      _tselDragEnd(); return;
+    }
+    d.rows = rows;
   }
-  const el = document.elementFromPoint ? document.elementFromPoint(d.x, d.y) : null;
-  const tr = el && el.closest ? el.closest("tr[data-id]") : null;
-  if (tr){ const i = d.rows.indexOf(tr); if (i >= 0) d.cur = i; }
-  const lo = Math.min(d.anchor, d.cur), hi = Math.max(d.anchor, d.cur);
-  for (let i = 0; i < d.rows.length; i++){
-    const row = d.rows[i], id = row.dataset.id, inR = (i >= lo && i <= hi);
-    if (inR){ if (!selected.has(id)){ _tselRowSet(row, true); d.added.add(id); } }
-    else if (d.added.has(id)){ _tselRowSet(row, false); d.added.delete(id); }
+  const r = sc.getBoundingClientRect(), vv = window.visualViewport;
+  // 只以表頭以下、放大後仍在畫面內的表身為滑選範圍。
+  const pinned = sc.querySelector(".thead-wrap")?.offsetHeight || 0;
+  const top = Math.max(r.top + sc.clientTop + pinned, vv?.offsetTop || 0);
+  const bottom = Math.min(r.top + sc.clientTop + sc.clientHeight, vv ? vv.offsetTop + vv.height : innerHeight);
+  if (bottom <= top) return;
+  const band = Math.min(18 / (vv?.scale || 1), (bottom - top) / 4);
+  // 從靠邊的物件往內滑時，不能反向捲走手指正要選的那一列。
+  const step = d.y < d.startY && d.y < top + band ? -7 :
+    d.y > d.startY && d.y > bottom - band ? 7 : 0;
+  if (!finish && step){
+    const prior = sc.scrollTop;
+    sc.scrollTop += step;
+    if (sc.scrollTop !== prior) d.raf = requestAnimationFrame(_tselDragFrame);
   }
-  if (nearEdge) d.raf = requestAnimationFrame(_tselDragPaint);   // 靠邊時持續捲動+重算範圍
+  const next = _tselDragIndex(d, Math.max(top + .5, Math.min(bottom - .5, d.y)));
+  if (next === d.cur) return;
+  // 每幀只改動掃過的物件，筆數只更新一次。往回拉時保留原本的選取。
+  const lo = Math.min(d.anchor,next), hi = Math.max(d.anchor,next);
+  for (let i = Math.min(d.cur,next); i <= Math.max(d.cur,next); i++){
+    const row = d.rows[i], id = row.dataset.id;
+    if (i >= lo && i <= hi){
+      if (!selected.has(id)){ toggleTselRow(row, false); d.added.add(id); }
+    } else if (d.added.delete(id) && selected.has(id)) toggleTselRow(row, false);
+  }
+  d.cur = next;
+  updateSelbar();
 }
 function _tselDragMove(e){
-  if (e.isPrimary === false) return;   // 第二指(誤觸/縮放)的移動不干擾拖曳
-  if (!tselDrag) return;
-  tselDrag.x = e.clientX; tselDrag.y = e.clientY;
-  if (tselDrag.raf == null) tselDrag.raf = requestAnimationFrame(_tselDragPaint);
+  const d = tselDrag;
+  if (!d || e.pointerId !== d.pointer) return;
+  if (!d.moved && Math.abs(e.clientY - d.startY) < 3) return;
+  d.moved = true;
+  d.y = e.clientY;
+  if (d.raf == null) d.raf = requestAnimationFrame(_tselDragFrame);
 }
 function _tselDragEnd(e){
-  if (e && e.isPrimary === false) return;   // 第二指抬起不結束拖曳(主指還按著)
-  if (!tselDrag) return;
-  if (tselDrag.raf != null) cancelAnimationFrame(tselDrag.raf);
+  const d = tselDrag;
+  if (!d || (e && e.pointerId !== d.pointer)) return;
+  if (d.raf != null) cancelAnimationFrame(d.raf);
+  // 快速放手要補上最後一列，但取消手勢、原地長按不再擴選。
+  if (e?.type === "pointerup" && (d.moved || Math.abs(e.clientY - d.startY) >= 3)){
+    d.y = e.clientY;
+    _tselDragPaint(true);
+  }
   tselDrag = null;
   document.body.classList.remove("dragsel");
+  if (d.note && openNeedId === d.note) closeNeedExp();
 }
-document.addEventListener("pointermove", _tselDragMove);
-document.addEventListener("pointerup", _tselDragEnd);
-document.addEventListener("pointercancel", _tselDragEnd);
-// 批選可能重繪列；touchmove/end 仍會送到手指最初碰到的節點，即使它已離開表格。
-tableWrap.addEventListener("touchstart", e => {
-  const t = tableActionTouch;
-  if (e.touches.length !== 1 || !t || t.blocked || !t.button?.matches('[data-act="del"]')) return;
-  const target = e.target, listeners = new AbortController();
-  const release = () => listeners.abort();
-  target.addEventListener("touchmove", move => {
-    if (t.held && tselDrag && move.cancelable) move.preventDefault();
-  }, {passive:false, signal:listeners.signal});
-  target.addEventListener("touchend", release, {signal:listeners.signal});
-  target.addEventListener("touchcancel", release, {signal:listeners.signal});
-}, {passive:true});
+document.addEventListener("pointermove", _tselDragMove, true);
+document.addEventListener("pointerup", _tselDragEnd, true);
+document.addEventListener("pointercancel", _tselDragEnd, true);
+// 切換應用程式時可能收不到 pointerup，停止計時與捲動，不變更已勾選的物件。
+function interruptDeletePress(){
+  if (!_tdelLp.t && !tselDrag) return;
+  if (tableActionTouch) tableActionTouch.blocked = true;
+  cancelActiveDeletePress();
+  _tselDragEnd();
+}
+window.addEventListener("blur", interruptDeletePress);
+window.addEventListener("pagehide", interruptDeletePress);
+document.addEventListener("visibilitychange", () => { if (document.hidden) interruptDeletePress(); });
+function preventHeldDeleteScroll(e){
+  if (tselDrag && tableActionTouch?.held && tableActionTouch.button === e.currentTarget &&
+      e.touches.length === 1 && e.cancelable) e.preventDefault();
+}
+// 必須在觸控開始前綁定。僅垃圾桶長按成立後阻止捲動，其他儲存格保留原生滑動。
+function bindTrashTouches(){
+  if (!editMode) return;
+  for (const button of tableWrap.querySelectorAll('button[data-act="del"]')){
+    button.addEventListener("touchmove", preventHeldDeleteScroll, {passive:false});
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // 「備註」欄:點擊展開三段式編輯(備註/注意/其它)+ 滑鼠懸浮預覽
@@ -13767,8 +13814,11 @@ if (window.matchMedia && window.matchMedia("(hover: hover)").matches){
   window.addEventListener("scroll", hideNeedHover, true);
   window.addEventListener("resize", hideNeedHover);
 }
-tableWrap.addEventListener("pointerup", _tdelLpCancel);
-tableWrap.addEventListener("pointercancel", _tdelLpCancel);
+function cancelActiveDeletePress(){
+  if (_tdelLp.btn || _tdelLp.t) _tdelLpCancel();
+}
+document.addEventListener("pointerup", cancelActiveDeletePress, true);
+document.addEventListener("pointercancel", cancelActiveDeletePress, true);
 // ---- 表格批次刪除主體結束 ----
 cardsEl.addEventListener("click", e => {
   if (e.detail !== 0 && performance.now() < swipeClickDeadline){ swipeClickDeadline = 0; return; }
