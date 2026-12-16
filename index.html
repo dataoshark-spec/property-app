@@ -1187,7 +1187,23 @@ try{
   /* floor-filter-and-counts:end */
   .fopt-drag{flex:none;width:22px;height:32px;display:none;place-items:center;color:var(--text-faint);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;}
   .fopt-drag:active{cursor:grabbing;}
-  .fopt:active{background:var(--surface-1);}
+/* Immediate checkbox feedback. Keep native input semantics and forced colors. */
+  #fltBody .fopt-main{touch-action:manipulation}
+  @media (forced-colors:none){
+    #fltBody .fopt-main input[type=checkbox]{
+      -webkit-appearance:none;appearance:none;cursor:pointer;position:relative;
+      border:1px solid var(--ink-soft);border-radius:3px;background:transparent;
+      box-shadow:none;animation:none;transition:none;
+    }
+    #fltBody .fopt-main input[type=checkbox]:checked{border-color:var(--accent);background:var(--accent)}
+    #fltBody .fopt-main input[type=checkbox]:checked::after{
+      content:"";position:absolute;inset:0;margin:auto;width:12px;height:10px;background:white;pointer-events:none;
+      clip-path:polygon(0 48%,13% 32%,39% 60%,87% 0,100% 15%,40% 93%);
+    }
+  }
+  @media (min-resolution:1.5dppx){
+    #fltBody .fopt-main > :is(span,small){translate:0 -0.3px}
+  }
   .fopt input{width:18px;height:18px;accent-color:var(--accent);flex:none;}
   .fbud{display:flex;align-items:center;gap:8px;padding:8px 2px;}
   .fbud input{flex:1;min-width:0;font-family:inherit;font-size:1rem;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;}
@@ -3994,7 +4010,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16L";
+const APP_VERSION = "2026.12.16M";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5088,6 +5104,43 @@ filterReset.onclick=()=>{
   document.getElementById("fltBody").scrollTop=0;
   if(matchMedia("(pointer:fine)").matches)filterBox.focus({preventScroll:true});
 };
+// Save every choice immediately. Only the table behind the panel can wait
+// for the checkmark to paint, and multiple changes share one refresh.
+let checkedFilterFrame=null,checkedFilterTask=null;
+function cancelCheckedFilterRefresh(){
+  if(checkedFilterFrame!==null)cancelAnimationFrame(checkedFilterFrame);
+  if(checkedFilterTask!==null)clearTimeout(checkedFilterTask);
+  checkedFilterFrame=checkedFilterTask=null;
+}
+function flushCheckedFilter(){
+  if(checkedFilterFrame===null&&checkedFilterTask===null)return;
+  cancelCheckedFilterRefresh();
+  applyFilter();
+}
+function commitCheckedFilter(){
+  saveColFilterState();
+  // A check does not change the search results or the per-option counts.
+  const body=document.getElementById("fltBody");
+  if(fltField==="note"){
+    let total=0;
+    for(const row of body.querySelectorAll(".fopt")){
+      if(!colFilter.note||colFilter.note.has(row.dataset.val))total+=parseInt(row.querySelector("small").textContent,10);
+    }
+    filterSummary.textContent="符合 "+total+" 筆";
+  }else if(textFilterFields.has(fltField)){
+    const all=!body.querySelector(".fopt:not([hidden]) input:not(:checked)");
+    const label=all?"取消全選":"全選符合";
+    if(filterMatches.textContent!==label)filterMatches.textContent=label;
+  }
+  if(document.hidden){applyFilter();return;}
+  if(checkedFilterFrame!==null||checkedFilterTask!==null)return;
+  checkedFilterFrame=requestAnimationFrame(()=>{
+    checkedFilterFrame=null;
+    checkedFilterTask=setTimeout(flushCheckedFilter,0);
+  });
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flushCheckedFilter();});
+window.addEventListener("pagehide",flushCheckedFilter);
 filterMatches.onclick=()=>{
   if(!textFilterFields.has(fltField)||composingFilter)return;
   const controls=Array.from(document.querySelectorAll("#fltBody .fopt:not([hidden]) input"));
@@ -5098,7 +5151,7 @@ filterMatches.onclick=()=>{
     if(add)checked.add(input.value);else checked.delete(input.value);
   }
   colFilter[fltField]=checked.size?checked:null;
-  saveColFilterState();applyFilter();updateFilterChoices();
+  commitCheckedFilter();
 };
 
 const colFilter = { cat:null, layout:null, floor:null, agent:null, store:null, name:null, addr:null, tel:null, note:null };
@@ -5669,6 +5722,7 @@ function openColFlt(f,trigger){
 }
 function closeColFlt(){
   if (!fltBg.classList.contains("open")) return;
+  flushCheckedFilter();
   const wasDue = fltField==="due";
   if(dueCalendar.open)dueCalendar.close();
   dueDraft=null;
@@ -5742,7 +5796,7 @@ function renderFltBody(){
       const set=colFilter.note||new Set();
       if(checked)set.add(key);else set.delete(key);
       colFilter.note=set.size?set:null;
-      saveColFilterState();applyFilter();updateFilterChoices();
+      commitCheckedFilter();
     });
     updateFilterChoices();return;
   }
@@ -5766,7 +5820,7 @@ function renderFltBody(){
       return;
     }
     colFilter[f]=set.size?set:null;
-    saveColFilterState();applyFilter();updateFilterChoices();
+    commitCheckedFilter();
   });
   updateFilterChoices();
 }
@@ -8741,6 +8795,7 @@ function retainAddressEditPositions(sorted){
 }
 function applyFilter(reason){
   if (switchingListView) return;
+  if(checkedFilterFrame!==null||checkedFilterTask!==null)cancelCheckedFilterRefresh();
   if(reason!=="sync")editedTableAddresses.clear();
   window.propertyUndo?.refresh();
   closeTableMoreLinks();
