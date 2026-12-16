@@ -1089,8 +1089,6 @@ try{
   .fopt-main span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 [data-filter-title] .filter-kind,[data-order-title] .filter-kind{font:inherit;font-weight:400;color:var(--ink-soft)}
   .link-panel-tabs:has([data-filter-title]){grid-auto-columns:auto;min-width:0}
-  .link-panel-tabs [data-filter-title][aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #0002}
-  @media(max-width:380px){.link-panel-tabs button{padding-inline:5px}}
   #fltBody:has(> .fopt){row-gap:0}
   #fltBody .fopt{flex:none;padding:0;position:relative}
   #fltBody .fopt:not([hidden])~.fopt:not([hidden])::before,
@@ -1232,7 +1230,12 @@ try{
   .link-filter-panel button:not(.link-drag){touch-action:manipulation;}
   .link-panel-tabs{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface-1);}
   .link-panel-tabs button{border:0;border-radius:7px;background:transparent;color:var(--ink-soft);font:inherit;font-size:.86rem;font-weight:600;padding:7px 10px;cursor:pointer;}
-  .link-panel-tabs button[aria-selected=true]{color:var(--on-accent,#fff);background:var(--accent);}
+  .link-panel-tabs button[aria-selected=true]{background:#0F7A5F;color:#fff;}
+  .link-panel-tabs button[aria-selected=false]{color:var(--ink);}
+  .link-panel-tabs .filter-kind{color:var(--ink-soft);font-weight:400;}
+  .link-panel-tabs button[aria-selected=true] .filter-kind{color:inherit;}
+  #linkManageTab[aria-selected=true] .filter-kind{color:#eef1f2;}
+  @media(max-width:380px){.link-panel-tabs button{padding-inline:5px}}
   .link-filter-panel [role=tabpanel]{min-height:0;overflow-y:auto;overscroll-behavior:contain;}
   #linkFilterBg #linkSettingsCard{padding:0 1px 3px;}
   #app.table-mode #linkFilterBtn.no-slots{display:inline-flex;}
@@ -1243,7 +1246,7 @@ try{
   .link-filter-option{min-width:0;min-height:35px;padding:5px 2px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink-soft);font:inherit;font-size:.78rem;white-space:nowrap;cursor:pointer;}
   .link-filter-option[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-deep);font-weight:700;}
   .link-filter-trigger:focus-visible,.link-filter-option:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-  .link-filter-hint{margin:5px 0 0;color:var(--ink-soft);font-size:.74rem;line-height:1.65;}
+  .link-filter-hint{text-align:center;margin:5px 0 0;color:var(--ink-soft);font-size:.74rem;line-height:1.65;}
   #linkFilterApply{margin-left:auto;}
   /* link-filter:end */
   /* 工具列「清除所有欄位篩選」漏斗鈕:有篩選才出現。
@@ -2157,8 +2160,12 @@ try{
     font-weight:400;color:var(--ink-soft);background:var(--card);border-color:var(--line);
   }
   @media(hover:hover){
-    :is(#catmenu,#catSelMenu) .category-rename.choice-mouse:enabled:hover{color:var(--accent-deep);background:var(--accent-tint);}
-    :is(#catmenu,#catSelMenu) .fo-delete.choice-mouse:enabled:hover{color:var(--danger);background:var(--danger-tint);}
+    #categorySheet #catmenu .category-rename.choice-mouse:enabled:hover,
+    :is(#catmenu,#catSelMenu) .category-rename.choice-mouse:enabled:hover,
+    #linkSettingsRows .link-setting-rename.choice-mouse:enabled:hover{color:var(--accent-deep);background:var(--accent-tint);}
+    #categorySheet #catmenu .fo-delete.choice-mouse:enabled:hover,
+    :is(#catmenu,#catSelMenu) .fo-delete.choice-mouse:enabled:hover,
+    #linkSettingsRows .link-setting-delete.choice-mouse:enabled:hover{color:var(--danger);background:var(--danger-tint);}
   }
   :is(#catmenu,#catSelMenu) .category-custom{gap:8px;}
   #categorySheet #catmenu .category-custom button,:is(#catmenu,#catSelMenu) .category-custom button,
@@ -2486,10 +2493,11 @@ dialog.need-order-mini[open]{background:#091a2e38;z-index:1999999;overscroll-beh
     border-radius:8px;box-shadow:0 10px 24px rgba(22,34,42,.16);}
   .link-position{color:var(--ink-soft);font-variant-numeric:tabular-nums;text-align:center;}
   .link-setting-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);padding-inline:4px;}
-  .link-setting-rename{min-height:34px;white-space:nowrap;}
+  #linkSettingsRows [data-link-slot] :is(.link-position,.link-setting-name,.link-text-color .cselect-txt){padding-block-end:2px;}
+  #linkSettingsRows :is(.link-setting-rename,.link-setting-delete){font-size:12px;font-weight:400;}
+  .link-setting-rename{display:grid;place-items:center;min-height:34px;padding-block:0;white-space:nowrap;}
   .link-setting-delete{display:grid;place-items:center;width:100%;height:34px;min-width:0;padding:0;}
   .link-setting-delete svg{display:block;width:15px;height:15px;}
-  @media(hover:hover){.link-setting-delete:hover{border-color:var(--danger-tint-bd);color:var(--danger);background:var(--danger-tint);}}
   .link-setting-color{appearance:none;-webkit-appearance:none;width:36px;height:36px;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--card);cursor:pointer;overflow:hidden;transition:border-color .12s,background .12s;}
   .link-setting-color::before{content:"字";display:grid;place-items:center;width:100%;height:100%;border-radius:7px;background:var(--selected-color);color:var(--selected-ink);font-size:13px;font-weight:700;line-height:1;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);}
   .link-text-color.cselect-btn{width:64px;height:36px;padding:0 7px;gap:4px;border-radius:9px;font-size:.82rem;color:var(--ink-soft);}
@@ -3104,13 +3112,13 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
     <div class="fpanel-head">
       <div class="link-panel-tabs" role="tablist" aria-label="連結功能">
         <button type="button" id="linkFilterTitle" role="tab" aria-controls="linkFilterPane" aria-selected="true" data-filter-title>篩選 <span class="filter-kind">連結選擇</span></button>
-        <button type="button" id="linkManageTab" role="tab" aria-controls="linkSettingsCard" aria-selected="false" tabindex="-1">名稱與顏色</button>
+        <button type="button" id="linkManageTab" role="tab" aria-controls="linkSettingsCard" aria-selected="false" tabindex="-1">連結 <span class="filter-kind">細節調整</span></button>
       </div>
       <button type="button" class="fx" id="linkFilterX" aria-label="關閉連結視窗">×</button>
     </div>
     <div id="linkFilterPane" role="tabpanel" aria-labelledby="linkFilterTitle">
     <div class="link-filter-rows" id="linkFilterRows"></div>
-    <p class="link-filter-hint" id="linkFilterHint">只點想篩的條件，再點一次可取消。<br>選了多個平台時，物件須符合每個平台的條件。</p>
+    <p class="link-filter-hint" id="linkFilterHint">選擇想篩選出來的條件，再次點擊可取消。</p>
     <div class="fpanel-foot"><button type="button" class="cal-fbtn cal-clear" id="linkFilterClear">清除篩選</button><button type="button" class="cal-fbtn cal-today" id="linkFilterApply">套用</button></div>
     </div>
       <div id="linkSettingsCard" role="tabpanel" aria-labelledby="linkManageTab" hidden>
@@ -4060,7 +4068,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17A";
+const APP_VERSION = "2026.12.17B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5995,7 +6003,7 @@ function splitFieldHeading(node,main,detail){
 }
 // Touch feedback ends with the contact, even if a scroll cancels the click.
 (()=>{
-  const targets='#catSelMenu .fo-color,#fltBody .fopt-main,#linkFilterRows .link-filter-option,#catmenu .fo-clear,#catSelMenu .category-clear,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
+  const targets='#catSelMenu .fo-color,#fltBody .fopt-main,#linkFilterRows .link-filter-option,#linkSettingsRows :is(.link-setting-rename,.link-setting-delete),#catmenu .fo-clear,#catSelMenu .category-clear,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete),#bulkFillPicker .bulk-clear,.category-replacement [data-category-option=""]';
   const watch={capture:true,passive:true};
   // A touchscreen laptop may still match (hover:hover) after a tap.
   window.addEventListener("pointerover",e=>{
