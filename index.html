@@ -1910,7 +1910,7 @@ try{
   .category-case-title{flex:1;min-width:0;display:flex;align-items:baseline;gap:.25em;white-space:nowrap;}
   .fo-head .category-case-title{color:var(--ink);}
   .category-case-name{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink-soft);font-size:inherit;font-weight:400;}
-  @media(min-width:820px){#catSelMenu{width:300px;max-width:calc(100vw - 24px);}}
+  @media(min-width:820px){#catSelMenu{--category-base:300px;width:var(--category-base);max-width:calc(100vw - 24px);}}
   #catmenu .fo-clear{display:grid;place-items:center;width:100%;min-height:36px;margin-bottom:4px;
     border:0;border-radius:8px;background:var(--surface-2);color:var(--ink-soft);font:inherit;cursor:pointer;}
   #catmenu .fo-line{display:flex;align-items:center;gap:5px;min-height:43px;}
@@ -2044,7 +2044,7 @@ try{
   .category-custom{position:sticky;bottom:0;z-index:1;display:grid;gap:6px;flex:none;padding:8px;border-top:1px solid var(--line);background:var(--card);}
   .category-custom input{width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--card);}
   .category-custom button{font:inherit;font-weight:700;min-height:36px;border:0;border-radius:8px;background:var(--accent);color:white;cursor:pointer;}
-  #catSelMenu{min-width:min(210px,calc(100vw - 24px));}
+  #catSelMenu{min-width:0;}
   .category-custom [data-close-category]{display:none;}
   #catSelMenu .category-custom{grid-template-columns:1fr 1fr;margin-top:5.5px;}
   #catSelMenu.compact .category-custom{margin-top:12.5px;}
@@ -2063,7 +2063,7 @@ try{
   #categorySheet #catmenu :is(.fo-option,.fo-clear,.fo-color,.fo-delete,.category-rename,.category-custom button){min-height:44px;}
   #categorySheet #catmenu .category-custom{margin:6px 0 0;}
   @media(max-width:819px){
-    #catSelMenu{width:min(248px,calc(100vw - 30px));min-width:0;max-width:100vw;right:0;padding:0 6px;scroll-padding-block:64px;touch-action:pan-y pinch-zoom;}
+    #catSelMenu{--category-base:248px;width:min(var(--category-base),calc(100vw - 30px));min-width:0;max-width:100vw;right:0;padding:0 6px;scroll-padding-block:64px;touch-action:pan-y pinch-zoom;}
     #catSelMenu .category-option-row{flex:none;gap:5px;min-height:48px;}
     #catSelMenu .category-option-row button{min-height:44px;}
     #catSelMenu .category-option-row .sel:not(:active){background:transparent;}
@@ -3994,7 +3994,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16K";
+const APP_VERSION = "2026.12.16L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9747,9 +9747,9 @@ function renderCatOptions(stage){
   const entry=catSelMenu.querySelector(".category-query"),save=catSelMenu.querySelector("[data-card-save]");
   entry.querySelector("button").setAttribute("data-card-clear","");
   const pick=categorySearch({entry,list:catSelMenu,hint:catSelMenu.querySelector(".category-hint"),save,initial});
+  if(stage)pick(stage.choice);
+  positionFormCategoryMenu(true);
   if(stage){
-    pick(stage.choice);
-    positionFormCategoryMenu();
     catSelMenu.scrollTop=stage.key&&stage.choice===stage.key?catSelMenu.scrollHeight:0;
     save.focus({preventScroll:true});
   }
@@ -9798,11 +9798,37 @@ catSelMenu.addEventListener("keydown",e=>{
   }
 });
 const categoryFormBody=catSel.closest(".modal-body");
-function positionFormCategoryMenu(){
+// Size the full list once per render. A search can hide rows but cannot
+// shrink the menu. A longer draft can grow it until the next opening.
+let categoryListWidth=0;
+function fitFormCategoryWidth(anchor,bounds,v,measure){
+  const style=getComputedStyle(categoryFormBody),menuStyle=getComputedStyle(catSelMenu);
+  const start=bounds.left+categoryFormBody.clientLeft,viewLeft=v?.offsetLeft??0;
+  const left=Math.max(start+parseFloat(style.paddingLeft),viewLeft+12+(parseFloat(style.getPropertyValue("--safe-left"))||0));
+  const right=Math.min(start+categoryFormBody.clientWidth-parseFloat(style.paddingRight),
+    viewLeft+(v?.width??innerWidth)-12-(parseFloat(style.getPropertyValue("--safe-right"))||0));
+  if(measure){
+    const menuWidth=catSelMenu.getBoundingClientRect().width,range=document.createRange();
+    for(const label of catSelMenu.querySelectorAll(".category-option-row .nm")){
+      // Keep the actual row controls, gaps and scrollbar, replacing only
+      // the clipped text box with the rendered width of its contents.
+      range.selectNodeContents(label);
+      const other=menuWidth-label.getBoundingClientRect().width;
+      categoryListWidth=Math.max(categoryListWidth,Math.ceil(other+range.getBoundingClientRect().width+8));
+    }
+  }
+  const min=parseFloat(menuStyle.getPropertyValue("--category-base"));
+  const width=Math.min(Math.max(min,categoryListWidth),Math.max(0,right-left));
+  const end=Math.max(left+width,Math.min(anchor.right,right));
+  catSelMenu.style.width=width+"px";
+  catSelMenu.style.right=(anchor.right-end)+"px";
+}
+function positionFormCategoryMenu(measure=false){
   const anchor=catSel.getBoundingClientRect(),bounds=categoryFormBody.getBoundingClientRect(),v=window.visualViewport;
   const top=Math.max(bounds.top,v?.offsetTop??0),bottom=Math.min(bounds.bottom,v?v.offsetTop+v.height:innerHeight);
   catSelMenu.classList.toggle("compact",bottom-top<235);
   const up=fitCategoryMenu(catSelMenu,anchor,6,bounds);
+  fitFormCategoryWidth(anchor,bounds,v,measure);
   const h=catSelMenu.offsetHeight;
   const y=Math.max(top,Math.min(up?anchor.top-h-6:anchor.bottom+6,bottom-h));
   catSelMenu.style.top=(y-anchor.top)+"px";catSelMenu.style.bottom="auto";
@@ -9819,8 +9845,8 @@ window.visualViewport?.addEventListener("scroll",positionOpenCategoryMenu);
 function openCatSel(){
   catSel.classList.add("open");
   catSelBtn.setAttribute("aria-expanded","true");
+  categoryListWidth=0;
   renderCatOptions();
-  positionFormCategoryMenu();
   if(matchMedia("(pointer:fine)").matches)focusFormCatQuery();
   else catSelMenu.focus({preventScroll:true});
 }
