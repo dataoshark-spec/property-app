@@ -1330,15 +1330,22 @@ try{
     display:-webkit-box;-webkit-line-clamp:4;line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
   .confirm-desc{font-size:.9rem;color:var(--ink-soft);line-height:1.75;margin-top:11px;}
   .confirm-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:24px;}
-  #confirmBg.single-delete .confirm{max-height:100%;overflow:auto;overscroll-behavior:contain;}
+  #confirmBg.record-delete{padding:18px;}
+  #confirmBg.record-delete .confirm{width:360px;max-width:calc(100vw - 36px);padding:22px;
+    max-height:100%;overflow:auto;overscroll-behavior:contain;}
+  #confirmBg.record-delete .confirm-title{font-size:1.17rem;line-height:1.5;letter-spacing:normal;}
   #confirmTitle [data-delete-kind]{color:var(--ink-soft);white-space:nowrap;}
-  .confirm-subject{color:var(--ink);font-weight:650;overflow-wrap:anywhere;background:var(--surface-2);
-    border-radius:9px;padding:8px 12px;margin-top:12px;max-height:min(32vh,12em);overflow:auto;}
-  #confirmBg.single-delete #confirmDesc{text-align:center;}
-  #confirmBg.single-delete .confirm-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;}
-  #confirmBg.single-delete .confirm-foot>button{min-width:0;width:100%;padding-inline:6px;}
+  .confirm-subject{color:var(--ink);font-size:15.5px;line-height:1.5;font-weight:650;overflow-wrap:anywhere;background:var(--surface-2);
+    border-radius:9px;padding:9px 12px;margin-top:12px;max-height:min(30vh,12em);overflow:auto;}
+  #confirmSubject.is-empty{color:#65747c;}
+  [data-theme="dark"] #confirmSubject.is-empty{color:#abbac3;}
+  #confirmBg.record-delete #confirmDesc{text-align:center;line-height:1.65;margin-top:12px;}
+  #confirmBg.record-delete .confirm-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+    border-top:1px solid var(--line);padding-top:14px;margin-top:16px;}
+  #confirmBg.record-delete .confirm-foot>button{min-width:0;width:100%;height:49px;padding:0 6px;font-size:15px;line-height:1.5;}
+  #confirmBg.record-delete #confirmCancel{font-weight:650;}
   #confirmDesc .delete-result{display:inline-block;}
-  #confirmDesc [data-delete-undo]{color:var(--accent-deep);white-space:nowrap;}
+  #confirmDesc [data-delete-undo]{color:var(--accent-deep);font-weight:600;white-space:nowrap;}
   .btn-danger{background:var(--danger);color:#fff;border:none;font-family:inherit;font-weight:700;font-size:.95rem;
     padding:11px 20px;border-radius:11px;cursor:pointer;transition:filter .15s ease;}
   .btn-danger:hover{filter:brightness(.93);}
@@ -2128,8 +2135,20 @@ try{
   #bulkFillPicker .bulk-value:has(input:checked){
     font-weight:600;
   }
+  /* Keep hit areas on the row centre. Compensate for the font baseline only within them. */
+  :is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete)>span{pointer-events:none;}
+  .choice-ink{display:block;overflow:hidden;text-overflow:inherit;pointer-events:none;}
   @media (pointer:fine) and (resolution:1dppx){
-    #catmenu .fo-option>span,#catSelMenu .category-option-row .nm{position:relative;bottom:.5px;}
+    .choice-ink,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete)>span{padding-bottom:2px;}
+  }
+  @media (pointer:fine) and (resolution > 1dppx){
+    .choice-ink{translate:0 -.75px;}
+    :is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete)>span{translate:0 -.5px;}
+  }
+  @media (pointer:coarse){
+    #bulkFillPicker.bulk-category [data-scope]{line-height:20px;}
+    .choice-ink,:is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete)>span{position:relative;bottom:1px;translate:0 .5px;}
+    .choice-ink{translate:0 .6px;}
   }
   #categorySheet #catmenu .fo-line :is(.category-rename,.fo-delete),
   :is(#catmenu,#catSelMenu) :is(.category-rename,.fo-delete){
@@ -2190,7 +2209,7 @@ try{
   #bulkFillPicker.bulk-category .bulk-list-frame{max-height:332px;padding-top:9px;border-top:1px solid var(--line);min-height:54px;}
   #bulkFillPicker.bulk-category .bulk-values{scroll-padding-block:20px;}
   #bulkFillPicker.bulk-category .bulk-scroll-up{top:9px;}
-  #bulkFillPicker.bulk-category .bulk-value{min-height:46px;padding:4px 9px;column-gap:7px;border-radius:8px;line-height:1.45;}
+  #bulkFillPicker.bulk-category .bulk-value{min-height:46px;padding:4px 9px;column-gap:7px;border-radius:8px;line-height:var(--choice-line);}
   #bulkFillPicker.bulk-category .bulk-value:has(:checked){background:var(--surface-2);}
   #bulkFillPicker.bulk-category .bulk-value:has(:focus-visible){outline:1px solid var(--accent-deep);outline-offset:-1px;}
   #bulkFillPicker.bulk-category footer button{padding-inline:6px;}
@@ -4041,7 +4060,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16Y";
+const APP_VERSION = "2026.12.16Z";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7910,11 +7929,11 @@ function onCatMenuKey(e){
 }
 document.addEventListener("keydown", onCatMenuKey, true);
 function categoryRenameButton(key){
-  return '<button type="button" class="category-rename" data-rename-category="'+esc(key)+'" aria-label="重新命名「'+esc(key)+'」">重新命名</button>';
+  return '<button type="button" class="category-rename" data-rename-category="'+esc(key)+'" aria-label="重新命名「'+esc(key)+'」"><span>重新命名</span></button>';
 }
 function categoryDeleteButton(key){
   const label=esc(key);
-  return '<button type="button" class="fo-delete" data-delete-category="'+label+'" aria-label="刪除類別「'+label+'」">刪除</button>';
+  return '<button type="button" class="fo-delete" data-delete-category="'+label+'" aria-label="刪除類別「'+label+'」"><span>刪除</span></button>';
 }
 function categoryColorButton(cat,card=false){
   const key=esc(cat.key),color=safeColor(cat.color);
@@ -8263,7 +8282,7 @@ function categorySearch({entry,list,hint,save,count=0,initial="",preview}){
   const rows=Array.from(list.querySelectorAll(rowSelector),row=>{
     const control=bulk?row.querySelector("input"):row.querySelector(card?".cselect-opt":".fo-option")||row;
     const name=bulk?control.value:control.dataset.key;
-    const label=(bulk?row:control).querySelector(card?".nm":"span");
+    const label=(bulk?row:control).querySelector(".choice-ink");
     return {row,control,name,label,key:fold(name)};
   });
   const useNew=document.createElement("button");
@@ -8383,7 +8402,7 @@ function openCatMenu(trigger,keyboard=false){
     +cats.map(cat => {
       const key=esc(cat.key);
       return '<div class="fo-line">'
-        +'<button type="button" class="catmenu-opt fo-option" title="'+key+'" data-key="'+key+'" aria-pressed="'+String(cat.key===it.cat)+'"><span>'+key+'</span></button>'
+        +'<button type="button" class="catmenu-opt fo-option" title="'+key+'" data-key="'+key+'" aria-pressed="'+String(cat.key===it.cat)+'"><span><span class="choice-ink">'+key+'</span></span></button>'
         +categoryColorButton(cat)
         +categoryRenameButton(cat.key)
         +categoryDeleteButton(cat.key)+'</div>';
@@ -9525,39 +9544,42 @@ function tabTrapTarget(){
 const confirmBg = document.getElementById("confirmBg");
 let confirmCb = null, confirmCancelCb = null, _confirmDownOnBg = false;
 const confirmSubject = document.getElementById("confirmSubject");
-function askPropertyDelete(item, onYes){
+function askPropertyDelete(item, onYes, count = 1){
+  const batch = count > 1;
   const kind = document.createElement("span"), undo = document.createElement("span");
   kind.dataset.deleteKind = "";
-  kind.textContent = "這筆物件";
+  kind.textContent = batch ? `所選 ${count} 筆物件` : "這筆物件";
   undo.dataset.deleteUndo = "";
   undo.textContent = "還原";
   const title = document.createDocumentFragment(), detail = document.createDocumentFragment();
   title.append("刪除 ", kind, " ？");
   const result = document.createElement("span");
   result.className = "delete-result";
-  result.textContent = "找回最近刪除的物件。";
+  result.textContent = batch ? "找回這批物件。" : "找回這筆物件。";
   detail.append("刪除後可用 ", undo, " ", result);
-  const showName = tableFields().includes("name");
-  const subject = showName ? String(item?.name || "").trim() : "";
-  askConfirm(title, detail, onYes, {singleDelete:true, subject});
+  const showName = !batch && tableFields().includes("name");
+  const name = showName ? String(item?.name || "").trim() : "";
+  askConfirm(title, detail, onYes, {recordDelete:true, subject:name, emptyName:showName && !name});
 }
-function askConfirm(title, detail, onYes, {singleDelete = false, subject = ""} = {}){
-  confirmBg.classList.toggle("single-delete", singleDelete);
-  confirmSubject.textContent = subject;
-  confirmSubject.hidden = !subject;
+function askConfirm(title, detail, onYes, {recordDelete = false, subject = "", emptyName = false} = {}){
+  confirmBg.classList.toggle("record-delete", recordDelete);
+  confirmSubject.classList.toggle("is-empty", emptyName);
+  confirmSubject.textContent = emptyName ? "未填案名" : subject;
+  confirmSubject.hidden = !subject && !emptyName;
   document.getElementById("confirmTitle").replaceChildren(title);
   const descEl = document.getElementById("confirmDesc");
   descEl.replaceChildren(detail || "");
   descEl.style.display = detail ? "block" : "none";
   const ok = document.getElementById("confirmOk"), cancel = document.getElementById("confirmCancel");
-  ok.textContent = singleDelete ? "刪除物件" : "確定"; ok.className = "btn-danger"; cancel.textContent = "取消";
+  ok.textContent = recordDelete ? "刪除物件" : "確定"; ok.className = "btn-danger"; cancel.textContent = "取消";
   confirmCb = onYes; confirmCancelCb = null;
   lockOverlay();
   confirmBg.classList.add("open");
   focusTrapEl(cancel);
 }
 function closeConfirm(){
-  confirmBg.classList.remove("open", "single-delete");
+  confirmBg.classList.remove("open", "record-delete");
+  confirmSubject.classList.remove("is-empty");
   confirmSubject.hidden = true;
   confirmSubject.textContent = "";
   unlockOverlay(); confirmCb = null; confirmCancelCb = null; applyPendingMergeIfAny();
@@ -9956,7 +9978,7 @@ function renderCatOptions(stage){
   function option(c,canColor=true){
     const key=esc(c.key);
     return '<button type="button" class="cselect-opt" title="'+key+'" data-key="'+key+'" data-card-value="'+key+'" role="option">'
-      +'<span class="nm">'+key+'</span><span class="chk" aria-hidden="true">✓</span></button>'
+      +'<span class="nm"><span class="choice-ink">'+key+'</span></span><span class="chk" aria-hidden="true">✓</span></button>'
       +(canColor?categoryColorButton(c,true):"");
   }
   // Only an unsaved form value gets draft controls, never a stored item
@@ -9972,7 +9994,7 @@ function renderCatOptions(stage){
     function action(attribute,style,label){
       const button=document.createElement("button");
       button.type="button";button.className=style;button.dataset[attribute]=pendingKey;
-      button.textContent=label;
+      const text=document.createElement("span");text.textContent=label;button.append(text);
       button.setAttribute("aria-label",label+"暫存類別「"+pendingKey+"」");
       button.onclick=e=>editDraftCategory(button,e,key=>{
         const current=catSelMenu.querySelector('.cselect-opt[aria-selected="true"]')?.dataset.key;
@@ -10063,7 +10085,7 @@ function fitFormCategoryWidth(anchor,bounds,v,measure){
     for(const label of catSelMenu.querySelectorAll(".category-option-row .nm")){
       // Keep the actual row controls, gaps and scrollbar, replacing only
       // the clipped text box with the rendered width of its contents.
-      range.selectNodeContents(label);
+      range.selectNodeContents(label.querySelector(".choice-ink")||label);
       const other=menuWidth-label.getBoundingClientRect().width;
       categoryListWidth=Math.max(categoryListWidth,Math.ceil(other+range.getBoundingClientRect().width+8));
     }
@@ -13805,12 +13827,8 @@ selDelete.addEventListener("click", () => {
     onLocalChange("data");
     toast(`已刪除 ${n} 筆物件`);
   };
-  if (n === 1){
-    const [id] = selected;
-    askPropertyDelete(items.find(item => item.id === id), removeSelected);
-  } else {
-    askConfirm(`刪除所選 ${n} 筆物件？`, "刪除後可按一次「還原」找回這一批物件。", removeSelected);
-  }
+  const [id] = selected;
+  askPropertyDelete(n === 1 ? items.find(item => item.id === id) : null, removeSelected, n);
 });
 document.getElementById("modalSave").addEventListener("click", saveForm);
 document.getElementById("modalCancel").addEventListener("click", closeForm);
@@ -18250,6 +18268,7 @@ gutter.addEventListener('click',e=>{
  box-sizing:border-box;outline:0;border:1px solid var(--line);border-radius:50%;
  background:linear-gradient(135deg,transparent 43%,var(--text-faint) 44% 55%,transparent 56%) center / 74% 74% no-repeat;
 }
+#bulkFillPicker .bulk-swatch.no-swatch-color{background-size:10px 10px;}
 #bulkFillPicker .bulk-clear{position:relative;display:grid;place-items:center;min-height:42px;border-radius:8px;background:transparent;color:var(--ink-soft);cursor:pointer}
 #bulkFillPicker .bulk-clear input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
 #bulkFillPicker .bulk-clear:has(:checked){color:var(--accent-deep);font-weight:700;box-shadow:inset 0 0 0 1px var(--accent-deep)}
@@ -18900,8 +18919,11 @@ function fillOption(value,label,color){
  line.className=value?'bulk-value':'bulk-clear';
  radio.type='radio';radio.name='bulk-value';radio.value=value;
  if(!value)radio.setAttribute('aria-label','留白');
- if(fill.field==='cat'&&value){
-  const text=document.createElement('span');text.textContent=label;text.title=label;line.append(radio,text);
+ if(value){
+  const text=document.createElement('span'),ink=document.createElement('span');
+  ink.className='choice-ink';ink.textContent=label;text.append(ink);
+  if(fill.field==='cat')text.title=label;
+  line.append(radio,text);
  }else line.append(radio,document.createTextNode(label));
  if(value && fill.field==='cat'){
   const dot=document.createElement('span');dot.className='bulk-swatch';dot.setAttribute('aria-hidden','true');
