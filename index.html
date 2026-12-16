@@ -4029,7 +4029,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16V";
+const APP_VERSION = "2026.12.16W";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5193,14 +5193,19 @@ let dueRange=null,dueDraft=null;
 const dueFields=document.getElementById("dueRangeFields"),dueCalendar=document.getElementById("dueCalendar");
 function validRange(value){
   const valid=v=>Number.isInteger(v)&&v%rangeDay===0&&v>=Date.UTC(1912,0,1)&&v<=Date.UTC(9999,11,31);
-  return value&&valid(value.start)&&valid(value.end)&&value.start<=value.end;
+  if(!value)return false;
+  const {start,end}=value;
+  // An omitted bound leaves that side open. Zero is a valid UTC date.
+  if(start==null)return valid(end);
+  if(end==null)return valid(start);
+  return valid(start)&&valid(end)&&start<=end;
 }
 function withinDueRange(due,range){
   if(!range)return true;
   // Records store ROC yyyMMdd. Use UTC midnight for date-only inclusive comparisons.
   const s=String(due).replace(/\D/g,"");
   const day=Date.UTC(1911+Number(s.slice(0,-4)),Number(s.slice(-4,-2))-1,Number(s.slice(-2)));
-  return day>=range.start&&day<=range.end;
+  return (range.start==null||day>=range.start)&&(range.end==null||day<=range.end);
 }
 function matchesDueFilter(item){
   if(!dueFilter.size)return true;
@@ -5216,7 +5221,8 @@ function renderDueFields(){
   if(!dueDraft)return;
   for(const button of dueFields.querySelectorAll("button")){
     const key=button.dataset.rangeOpen,label=key==="start"?"起日":"迄日";
-    const text=dueDraft.range?formatRangeDay(dueDraft.range[key],dueDraft.roc):"";
+    const day=dueDraft.range?.[key];
+    const text=day==null?"":formatRangeDay(day,dueDraft.roc);
     button.firstElementChild.textContent=text||label;
     button.setAttribute("aria-label",text?label+" "+text:label);
     button.classList.toggle("filled",!!text);
@@ -5252,10 +5258,11 @@ function openDueCalendar(opener){
   };
   const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
   const draft={start:dueDraft.range?.start??null,end:dueDraft.range?.end??null};
-  let editing=draft.start==null?"start":opener.dataset.rangeOpen;
-  let month=first(draft[editing]??today),roc=dueDraft.roc,error="";
+  let editing=opener.dataset.rangeOpen;
+  const anchor=draft[editing]??draft.start??draft.end??today;
+  let month=first(anchor),roc=dueDraft.roc,error="";
   function render(){
-    const {start,end}=draft,full=validRange(draft);
+    const {start,end}=draft;
     const d=new Date(month),year=d.getUTCFullYear();
     get(".range-month strong").textContent=(roc?"民國 "+(year-1911):year)+" 年 "+(d.getUTCMonth()+1)+" 月";
     get("[data-range-prev]").disabled=month<=Date.UTC(1912,0,1);
@@ -5263,7 +5270,8 @@ function openDueCalendar(opener){
     get("[data-range-format]").setAttribute("aria-label","日期格式切換，切換為"+(roc?"西元":"民國"));
     status.textContent=error||(editing?"請選擇"+(editing==="start"?"起日":"迄日"):"已選 "+((end-start)/rangeDay+1)+" 天");
     status.classList.toggle("invalid",!!error);
-    done.disabled=!!error||(!full&&!(start==null&&end==null&&dueDraft.range));
+    const clearing=start==null&&end==null&&dueDraft.range;
+    done.disabled=!!error||(!clearing&&!validRange(draft));
     for(const button of calendar.querySelectorAll("[data-range-edit]")){
       const key=button.dataset.rangeEdit;
       button.querySelector("b").textContent=draft[key]==null?"—":formatRangeDay(draft[key],roc);
@@ -5283,7 +5291,7 @@ function openDueCalendar(opener){
     }
     for(const b of days.querySelectorAll("button")){
       const day=Date.parse(b.dataset.rangeDay),weekday=new Date(day).getUTCDay();
-      const inside=full&&day>=start&&day<=end;
+      const inside=start!=null&&end!=null&&day>=start&&day<=end;
       b.classList.toggle("weekend",weekday===0||weekday===6);
       b.classList.toggle("within",inside&&start!==end);
       b.classList.toggle("start",day===start);
@@ -5323,22 +5331,26 @@ function openDueCalendar(opener){
     if("rangeFormat" in a)roc=!roc;
     if("rangeClear" in a){draft.start=draft.end=null;editing="start";error="";}
     if(a.rangeEdit){
-      editing=draft.start==null?"start":a.rangeEdit;error="";
+      editing=a.rangeEdit;error="";
       if(draft[editing]!=null)month=first(draft[editing]);
     }
     if(a.rangeDay){
       const day=Date.parse(a.rangeDay);
       editing=editing||"end";
-      if(editing==="end"&&day<draft.start)error="迄日不能早於起日";
+      if(editing==="end"&&draft.start!=null&&day<draft.start)error="迄日不能早於起日";
       else if(editing==="start"&&draft.end!=null&&day>draft.end)error="起日不能晚於迄日";
-      else{draft[editing]=day;editing=draft.end==null?"end":null;error="";}
+      else{
+        draft[editing]=day;
+        editing=draft.end==null?"end":draft.start==null?"start":null;
+        error="";
+      }
     }
     render();
   };
   render();
   calendar.showModal();calendar.scrollTop=0;
-  const current=get(editing==="start"?".range-days .start":".range-days .end");
-  (current||get('[aria-current="date"]')||get(".range-days button")).focus({preventScroll:true});
+  const current=get('[data-range-day="'+new Date(anchor).toISOString().slice(0,10)+'"]');
+  (current||get(".range-days button")).focus({preventScroll:true});
 }
 dueFields.addEventListener("click",e=>{
   const opener=e.target.closest("[data-range-open]");
@@ -5695,7 +5707,7 @@ function loadColFilterState(){
         if(Object.hasOwn(DUE_FILTER_LABELS,state))dueFilter.add(state);
       }
       if(dueFilter.has("dated")&&validRange(s.dueRange)){
-        dueRange={start:s.dueRange.start,end:s.dueRange.end,manual:s.dueRange.manual===true};
+        dueRange={start:s.dueRange.start??null,end:s.dueRange.end??null,manual:s.dueRange.manual===true};
       }
     }
   } catch(e){}
