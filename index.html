@@ -4010,7 +4010,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.16M";
+const APP_VERSION = "2026.12.16N";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4979,7 +4979,9 @@ const NAV_KEY = "property_app_lastview_v1";
 function saveNav(screen, cat){ if (storageOK){ try { localStorage.setItem(NAV_KEY, JSON.stringify({ screen: screen, cat: cat || "" })); } catch(e){} } }
 
 // ==== 表格欄位標題篩選：樓層／售價範圍；其他欄位勾選，保留舊樓層精確條件 ====
-const textFilterFields=new Set(["name","addr","tel","layout","agent","store"]);
+const fixedSearchFields=new Set(["name","addr","tel"]);
+const autoSearchFields=new Set(["cat","layout","agent","store"]);
+const filterSearchThreshold=15;
 const filterSearch=document.getElementById("filterSearch"),filterBox=document.getElementById("filterQuery");
 const filterReset=document.getElementById("filterReset"),filterMatches=document.getElementById("filterMatches"),filterSummary=document.getElementById("filterSummary");
 let composingFilter=false,noteKeyword="";
@@ -4999,9 +5001,11 @@ function filterItemKey(item,f){
   if(f==="note")return filterNeedText(item)?"has":"empty";
   return filterValueKey(String(item[f]??"").trim())||"__EMPTY__";
 }
-function initFilterSearch(f){
-  const note=f==="note",enabled=note||textFilterFields.has(f);
-  filterSearch.hidden=!enabled;
+function choiceSearchOpen(){
+  return !!fltField && fltField!=="note" && !filterSearch.hidden;
+}
+function resetFilterSearch(f){
+  const note=f==="note";
   filterBox.value=note?noteKeyword:"";
   filterBox.placeholder=note?"搜尋三段註記內容":"搜尋"+FLT_NAME[f];
   filterBox.setAttribute("aria-label",filterBox.placeholder);
@@ -5009,17 +5013,21 @@ function initFilterSearch(f){
   filterMatches.hidden=note;
   composingFilter=false;
 }
-function highlightFilterName(label,word,normalized){
+// Ignore phone formatting for matching only. A separator by itself remains searchable.
+function compactFilterPhone(text){return text.replace(/[\s()－-]/g,"");}
+function highlightFilterName(label,word,normalized,compactPhone){
   const text=label.title;
   if(!word){if(label.firstElementChild)label.textContent=text;return;}
   // Map normalized matches to the original glyphs, including full-width input.
   let offsets;
-  if(normalized.length!==text.length){
+  if(compactPhone||normalized.length!==text.length){
     offsets=[];
     let pos=0;
     for(const c of text){
       const end=pos+c.length;
-      for(let i=0;i<c.normalize("NFKC").toLowerCase().length;i++)offsets.push([pos,end]);
+      const part=c.normalize("NFKC").toLowerCase();
+      const length=compactPhone?compactFilterPhone(part).length:part.length;
+      for(let i=0;i<length;i++)offsets.push([pos,end]);
       pos=end;
     }
   }
@@ -5055,15 +5063,18 @@ function updateFilterChoices(preview=composingFilter){
     filterSummary.textContent="符合 "+total+" 筆";
     return;
   }
+  const phone=f==="tel"&&compactFilterPhone(word);
+  const term=phone||word;
   let shown=0,checked=0,records=0;
   for(const row of body.querySelectorAll(".fopt")){
     const empty=row.classList.contains("fopt-empty"),label=row.querySelector(".fopt-main>span");
-    const name=word?filterWord(label.title):"";
-    const match=!word||(!empty&&name.includes(word));
+    const original=word?filterWord(label.title):"";
+    const name=phone?compactFilterPhone(original):original;
+    const match=!term||(!empty&&name.includes(term));
     if(row.hidden===match)row.hidden=!match;
     if(!match){if(label.firstElementChild){label.textContent=label.title;delete label.dataset.match;}continue;}
     if(!empty&&label.dataset.match!==word){
-      highlightFilterName(label,word,name);
+      highlightFilterName(label,term,name,!!phone);
       label.dataset.match=word;
     }
     shown++;records+=Number.parseInt(row.querySelector("small").textContent,10);
@@ -5127,7 +5138,7 @@ function commitCheckedFilter(){
       if(!colFilter.note||colFilter.note.has(row.dataset.val))total+=parseInt(row.querySelector("small").textContent,10);
     }
     filterSummary.textContent="符合 "+total+" 筆";
-  }else if(textFilterFields.has(fltField)){
+  }else if(choiceSearchOpen()){
     const all=!body.querySelector(".fopt:not([hidden]) input:not(:checked)");
     const label=all?"取消全選":"全選符合";
     if(filterMatches.textContent!==label)filterMatches.textContent=label;
@@ -5142,7 +5153,7 @@ function commitCheckedFilter(){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)flushCheckedFilter();});
 window.addEventListener("pagehide",flushCheckedFilter);
 filterMatches.onclick=()=>{
-  if(!textFilterFields.has(fltField)||composingFilter)return;
+  if(!choiceSearchOpen()||composingFilter)return;
   const controls=Array.from(document.querySelectorAll("#fltBody .fopt:not([hidden]) input"));
   const add=controls.some(input=>!input.checked);
   const checked=new Set(colFilter[fltField]);
@@ -5706,16 +5717,16 @@ function openColFlt(f,trigger){
   closeOtherOverlays("flt"); tableWrap.classList.remove("gen-open");
   fltField = f;
   dueDraft=f==="due"?{values:new Set(dueFilter),range:dueRange,roc:true}:null;
-  initFilterSearch(f);
+  resetFilterSearch(f);
   document.getElementById("fltGen").hidden = f !== "due" || tableRowActionsBlocked() || !window.matchMedia("(hover: none)").matches;
   splitFieldHeading(document.getElementById("fltTitle"),"篩選",(T_COLS[T_FIELDS.indexOf(f)]||FLT_NAME[f]||f)+"選擇");
   document.getElementById("fltClear").textContent = "清除此欄篩選";
-  renderFltBody();
+  renderFltBody({opening:true});
   fltBg.classList.add("open");
   document.getElementById("fltBody").scrollTop=0;
   const panel=fltBg.querySelector(".fpanel");
   panel.style.removeProperty("--initial-filter-height");
-  if(textFilterFields.has(f))panel.style.setProperty("--initial-filter-height",panel.getBoundingClientRect().height+"px");
+  if(choiceSearchOpen())panel.style.setProperty("--initial-filter-height",panel.getBoundingClientRect().height+"px");
   lockOverlay(trigger);
   if(!filterSearch.hidden&&matchMedia("(pointer:fine)").matches)filterBox.focus({preventScroll:true});
   else fltBg.querySelector(".fpanel").focus({preventScroll:true});
@@ -5762,7 +5773,8 @@ function renderFloorFilter(body){
  refreshCount();
 }
 
-function renderFltBody(){
+function renderFltBody({opening=false}={}){
+  if(opening)filterSearch.hidden=fltField!=="note"&&!fixedSearchFields.has(fltField);
   renderDueFields();
   const body = document.getElementById("fltBody");
   document.getElementById("fltDone").disabled=false;
@@ -5809,6 +5821,17 @@ function renderFltBody(){
     const present=new Set(choices.map(choice=>choice.key));
     for(const key of st)if(key!==blank&&!present.has(key))choices.push({key,label:/^_+__EMPTY__$/.test(key)?key.slice(1):key,fixed:true});
   }
+  // Decide once per opening, before adding the blank row. Include zero-count and
+  // retained choices even when another column reduces the matching records.
+  if(opening&&autoSearchFields.has(f)){
+    const names=new Set();
+    for(const {label} of choices){
+      const name=String(label??"").trim();
+      if(name)names.add(name);
+      if(names.size>=filterSearchThreshold)break;
+    }
+    filterSearch.hidden=names.size<filterSearchThreshold;
+  }
   choices.push({key:blank,blank:true});
   renderCheckOptions(body,f,choices,counts,st,(key,checked)=>{
     const set=isDue?dueDraft.values:colFilter[f]||new Set();
@@ -5839,7 +5862,7 @@ document.getElementById("fltClear").addEventListener("click", () => {
 
   const wasFloor=fltField==="floor";
   if(fltField==="note")noteKeyword="";
-  initFilterSearch(fltField);
+  resetFilterSearch(fltField);
   if(wasFloor){Object.assign(fltF,{lo:null,hi:null,totalLo:null,totalHi:null});colFilter.floor=null;}
   else if (fltField === "due"){
     dueDraft.values.clear();dueDraft.range=null;
