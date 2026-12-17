@@ -3689,7 +3689,7 @@ function foldHistory(h,event){
  }else{h.undo.push(event);if(h.undo.length>20)h.undo.shift();}
  h.redo=[];
 }
-function historyChange(base,intent,latest,saved,group,order,addedCategory){
+function historyChange(base,intent,latest,saved,group,order,addedCategory,allRows){
  // Record only the device's requested edits, excluding changes arriving in a merge.
  if(!base||!latest||base.resetAt!==saved.resetAt||!same(base.settings.linkSlots,intent.settings.linkSlots))return;
  if(addedCategory){
@@ -3704,7 +3704,7 @@ function historyChange(base,intent,latest,saved,group,order,addedCategory){
   if(!before&&!after)continue;
   if(!before||!after){
    if((!before && (b||!i))||(!after && (i||!b)))continue;
-   const list=before?latest.items:saved.items;
+   const list=before?latest.items:(allRows||saved.items);
    positions??=naturalOrder(list,order).map(r=>r.id);
    const index=positions.indexOf(id);
    changes.push({id,before,after,fields:[],index,previous:positions[index-1],following:positions[index+1],deletedAt:saved.deleted[id]||0});
@@ -3795,6 +3795,7 @@ function createStore(storage){
  let history=emptyHistory(0);
  const prefix=KEY+":pending:";
  let current=null,blocked=false,initialState=null,compacting=null;
+ let recentAppend=null,checkedHead=null;
  const stable=v=>JSON.stringify((function order(x){if(Array.isArray(x))return x.map(order);if(x&&typeof x==="object"){const y={};for(const k of Object.keys(x).sort())y[k]=order(x[k]);return y;}return x})(v));
  const prefValue=s=>{const v=clone(s);delete v._updatedAt;return v};
  const content=s=>{const v=validateState(s);delete v.revision;v.settings=prefValue(v.settings);v.items.sort((a,b)=>String(a.id).localeCompare(String(b.id)));return stable(v)};
@@ -3820,7 +3821,14 @@ function createStore(storage){
    try{
     const p=JSON.parse(e.raw);
     if(e.key===KEY){
-     valid.push(validateState(p));
+     // Cache one validated head only. join(null, state) clones it before
+     // use. Any changed byte, or any pending packet, forces revalidation.
+     if(entries.length===1 && checkedHead?.raw===e.raw)valid.push(checkedHead.state);
+     else{
+       const state=validateState(p);
+       checkedHead=entries.length===1?{raw:e.raw,state}:null;
+       valid.push(state);
+     }
      headHistory=p.localHistory||null;
      seen=new Set(Array.isArray(p.appliedLocalEvents)?p.appliedLocalEvents:[]);
     }
@@ -3836,7 +3844,22 @@ function createStore(storage){
   }
   const unresolved=bad.filter(e=>!replaced.some(r=>r.key===e.key&&r.raw===e.raw));
   if(unresolved.length&&!allowCorrupt)throw new Error("本機資料無法安全讀取："+unresolved[0].error.message);
-  let state=null;for(const s of valid)state=join(state,s);
+  let state=null;
+  // A local append can be read again immediately (form close and compaction).
+  // Still validate both complete inputs. Merge the settings and changed tail
+  // only when the rest matches exactly, including all per-field clocks.
+  if(recentAppend && entries.length===2 && valid.length===2 &&
+     entries[0].key===recentAppend.key && entries[1].key===KEY){
+    const [draft,head]=valid, at=draft.items.length-1;
+    if(at>=0 && draft.items[at].id===recentAppend.id && head.items.length===at &&
+       draft.resetAt===head.resetAt && same(draft.deleted,head.deleted) &&
+       same(draft.settings.deletedLinkSlots??[],head.settings.deletedLinkSlots??[]) &&
+       head.items.every((row,i)=>same(row,draft.items[i]))){
+      state=join({...draft,items:[draft.items[at]]},{...head,items:[]});
+      state.items=head.items.concat(state.items);
+    }
+  }
+  if(!state)for(const s of valid)state=join(state,s);
   if(!state)state=initialState?clone(initialState):null;
   const epoch=state?.resetAt||0;
   history=headHistory?.epoch===epoch && Array.isArray(headHistory.undo) && Array.isArray(headHistory.redo) && Array.isArray(headHistory.order)?headHistory:emptyHistory(epoch);
@@ -3860,7 +3883,7 @@ function createStore(storage){
  }
  function readLatest(){
   if(blocked)fail("資料需要先還原，已停止覆寫");
-  try{return clone(capture().state||current||validateState({items:[],cats:defaults,deleted:{},settings:{}}))}
+  try{return capture().state||clone(current||validateState({items:[],cats:defaults,deleted:{},settings:{}}))}
   catch(e){blocked=true;throw e}
  }
  // Used on a separate, read-only store. Compare the actual head and journals on
@@ -3889,7 +3912,7 @@ function createStore(storage){
    const previous=snap.entries.find(e=>e.key===KEY);
    if(previous){
     let old=null;try{old=validateState(JSON.parse(previous.raw))}catch(e){}
-    if(old&&content(old)!==content(snap.state))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
+    if(old&&(old.items.length!==snap.state.items.length||content(old)!==content(snap.state)))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
    }
    storage.setItem(KEY,JSON.stringify({...snap.state,localHistory:history,appliedLocalEvents:snap.eventKeys}));
    // Keys are unique and never reused. Only the immutable entries included in
@@ -3916,6 +3939,23 @@ function createStore(storage){
   // For a pure reorder, don't merge every unchanged note twice. Both snapshots
   // have been validated. Any concurrent change or mixed edit takes the full path.
   let siblings=null,at=-1;
+  // Reduce only an isolated append or a follow-up edit to its last row.
+  // Snapshot equality covers every field, timestamp, tombstone and preference.
+  // Concurrent changes, reordered rows and mixed edits keep the full merge.
+  if(opts.changedRow && !opts.noteOrderId && base && latest && opts.track && !opts.move && !opts.recover &&
+     next.resetAt===base.resetAt && !next.deleted[opts.changedRow] &&
+     base.revision===latest.revision && same(mainFrom(base),mainFrom(latest)) &&
+     same(base.deleted,next.deleted) && same(base.settings.deletedLinkSlots??[],next.settings.deletedLinkSlots??[])){
+    const last=next.items.length-1;
+    if(last>=0 && next.items[last].id===opts.changedRow &&
+       (base.items.length===last || (base.items.length===last+1 && base.items[last].id===opts.changedRow)) &&
+       next.items.every((row,i)=>i===last || same(row,base.items[i]))){
+      at=last;siblings=next.items;
+      base={...base,items:base.items.slice(at)};
+      latest={...latest,items:latest.items.slice(at)};
+      next={...next,items:[siblings[at]]};
+    }
+  }
   if(opts.noteOrderId && base && latest && !opts.move && !opts.recover && opts.track &&
      base.resetAt===next.resetAt && same(base,latest) && same(base.deleted,next.deleted) &&
      same(base.settings.deletedLinkSlots,next.settings.deletedLinkSlots) &&
@@ -3961,7 +4001,7 @@ function createStore(storage){
   next=validateState(next);
   // The unchanged records are already validated. Keep the full snapshot in the journal.
   if(siblings){
-   if(next.items.length!==1||next.items[0].id!==opts.noteOrderId)fail("欄位排序無法驗證");
+   if(next.items.length!==1||next.items[0].id!==(opts.noteOrderId||opts.changedRow))fail(opts.noteOrderId?"欄位排序無法驗證":"單筆變更無法驗證");
    siblings[at]=next.items[0];
   }
   const comparable=latest||base;
@@ -3978,13 +4018,14 @@ function createStore(storage){
   do{const id=root.crypto&&typeof root.crypto.randomUUID==="function"?root.crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2);key=prefix+id}while(storage.getItem(key)!==null);
   // Success is reported only after this window's immutable write is durable.
   // Concurrent windows cannot replace one another's pending writes.
-  const event=replay?.event||(opts.history && historyChange(base,original,latest,next,opts.group,history.order,opts.addedCategory));
+  const event=replay?.event||(opts.history && historyChange(base,original,latest,next,opts.group,history.order,opts.addedCategory,siblings));
   if(event){
    if(!event.move)event.id=key;
    packet.localEvent=event;
   }
   if(siblings)next.items=siblings;
   storage.setItem(key,JSON.stringify(packet));
+  recentAppend=siblings && opts.changedRow && !base.items.length ? {key,id:opts.changedRow} : null;
   if(history.epoch!==next.resetAt)history=emptyHistory(next.resetAt);
   if(event)foldHistory(history,event);
   current=next;blocked=false;
@@ -4075,7 +4116,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17G";
+const APP_VERSION = "2026.12.17H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4499,7 +4540,7 @@ function persistLocal(opts){
     const state=PropertyCore.local().commit({
       items,cats,deleted,settings:effective,resetAt:window._resetAt||0,
       catsTs:window.__catsTs||previous.catsTs,settingsTs:window.__settingsTs||previous.settingsTs
-    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId});
+    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow});
     window.propertyUndo?.refresh();
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -6867,15 +6908,64 @@ function endCoverTableReturn(){
   listView.classList.remove("returning-table");
 }
 tableWrap.addEventListener("contextmenu", () => { renderedTable = null; modeSource=null; }, true);
-tableWrap.addEventListener("input", () => { renderedTable = null; modeSource=null; }, true);
-function renderTable(list, reopening, modeSwitch, syncing=false){
+tableWrap.addEventListener("input", e => {
+  renderedTable=null;
+  if(modeSource?.addedId && e.target.closest("tr[data-id]")?.dataset.id===modeSource.addedId)modeSource.changed=modeSource.addedId;
+  else modeSource=null;
+}, true);
+function tableDataKey(list){
+  const colors=Array.from(new Set(list.map(item=>item.cat)),catColor);
+  return JSON.stringify([colors,linkPreferences,activeLinkLookup,new Date().toDateString(),list]);
+}
+// When adding again after typing, re-create the edited row too. Reuse only
+// the unchanged sequence, with identical columns, dates, colors and links.
+function insertTableAddition(body,list,addedId,head,cols,dataKey){
+  const source=modeSource;
+  if(!source || !body || source.body!==body || !editMode || !body.rows.length ||
+     (source.edit && (source.head!==head || source.cols!==cols)) || body.rows.length+1!==list.length ||
+     openNeedId || tselMode || duplicateHighlightId || duplicatePendingId ||
+     tableWrap.matches(".bulk-on,.tsel-on") ||
+     body.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row,.duplicate-new'))return false;
+  const dirty=source.changed;
+  const old=list.filter(row=>row.id!==addedId);
+  const fixed=dirty?old.filter(row=>row.id!==dirty):old;
+  const rows=Array.from(body.rows).filter(tr=>tr.dataset.id!==dirty);
+  if(old.length!==body.rows.length || fixed.length!==rows.length ||
+     !fixed.every((row,i)=>row.id===rows[i].dataset.id) ||
+     tableDataKey(fixed)!==(dirty?source.otherRows:source.dataKey))return false;
+  const scroller=body.closest(".tbody-wrap"),top=scroller.scrollTop,left=scroller.scrollLeft;
+  clearNeedPin();
+  hideTableRowActions();
+  if(!source.edit){
+    const mw=colSumMinWidth();
+    scroller.querySelector(".thead-wrap thead tr").innerHTML=head;
+    for(const table of scroller.querySelectorAll(".ptable")){
+      table.querySelector("colgroup").innerHTML=cols;table.classList.remove("ro");table.style.minWidth=mw+"px";
+    }
+    updateTableModeRows(rows,old);
+    bindTrashTouches();
+  }
+  if(dirty)Array.from(body.rows).find(row=>row.dataset.id===dirty).remove();
+  for(let i=0;i<list.length;i++){
+    const row=list[i];
+    if(row.id!==addedId && row.id!==dirty)continue;
+    const anchor=body.rows[i],html=trowHTML(row);
+    if(anchor)anchor.insertAdjacentHTML("beforebegin",html);else body.insertAdjacentHTML("beforeend",html);
+    body.rows[i].querySelector('button[data-act="del"]').addEventListener("touchmove",preventHeldDeleteScroll,{passive:false});
+  }
+  modeSource={body,dataKey,edit:true,head,cols,addedId,otherRows:tableDataKey(old)};
+  lastListMarkup=new Map();
+  scroller.scrollTop=top;scroller.scrollLeft=left;
+  observeTableLinks();queueTableDueFit();
+  return true;
+}
+function renderTable(list, reopening, modeSwitch, syncing=false,addedId){
   hideNeedHover();
   const head = tHeadHTML();
   const cols = colGroupHTML();
   const remember = !editMode && !openNeedId && !tselMode && !duplicateHighlightId && list.length;
   // Rows depend on the border colors of visible categories, not the catalog order.
-  const categoryColors=Array.from(new Set(list.map(item=>item.cat)),catColor);
-  const dataKey=JSON.stringify([categoryColors,linkPreferences,activeLinkLookup,new Date().toDateString(),list]);
+  const dataKey=tableDataKey(list);
   const key=remember?head+cols+dataKey:null;
   if (reopening && key && renderedTable?.key === key && renderedTable.body.isConnected &&
       renderedTable.body.children.length === list.length &&
@@ -6895,11 +6985,12 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   const sTop = wasHidden ? hiddenTablePosition.top : oldScroll?.scrollTop || 0;
   const sLeft = wasHidden ? hiddenTablePosition.left : oldScroll?.scrollLeft || 0;
   const body=oldScroll?.querySelector("tbody");
+  if(addedId && !wasHidden && insertTableAddition(body,list,addedId,head,cols,dataKey))return;
   // Switching to cards exits edit mode. If that was the only change, the
   // returning table can switch its controls in place just like the pencil.
   const returningFromEdit=reopening && wasHidden && !editMode && modeSource?.edit;
   if((modeSwitch || returningFromEdit) && !openNeedId && !tselMode && !duplicateHighlightId && list.length &&
-     modeSource && modeSource.body===body && modeSource.edit!==editMode && modeSource.dataKey===dataKey &&
+     modeSource && !modeSource.changed && modeSource.body===body && modeSource.edit!==editMode && modeSource.dataKey===dataKey &&
      body.rows.length===list.length && list.every((item,i)=>body.rows[i].dataset.id===item.id) &&
      !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row')){
     tableWrap.hidden=false;
@@ -6911,7 +7002,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
     }
     updateTableModeRows(Array.from(body.rows),list);
     bindTrashTouches();
-    lastListMarkup=new Map();modeSource.edit=editMode;
+    lastListMarkup=new Map();modeSource={body,dataKey,edit:editMode,head,cols};
     oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;
     if(key)renderedTable={key,body};
     queueTableDueFit();queueTableLinkFit();
@@ -6938,7 +7029,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false){
   if(syncing || sLeft)bodyWrap.scrollLeft = sLeft;
   observeTableHeader(headWrap, bodyWrap);
   bindTrashTouches();
-  modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode};
+  modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode,head,cols,addedId,otherRows:addedId?tableDataKey(list.filter(row=>row.id!==addedId)):null};
   if (key) renderedTable = {body:modeSource.body, key};
   // 重繪後還原展開中的備註列(搜尋/同步/切換造成重繪時,展開狀態不消失)
   if (openNeedId){
@@ -7168,7 +7259,7 @@ function tCommitCell(cell){                       // 回傳 true=值有變更(�
   if (field === "name" && cell.textContent.trim() !== val && !tCellIsEditing(cell)) cell.textContent = val;   // 編輯中不重寫 DOM,避免 normalizeName 大寫化時游標跳回開頭
   if (it[field] !== val){
     it[field] = val; it.updatedAt = Date.now();
-    if (!saveItems()) return false;
+    if (!saveItems(modeSource?.addedId===it.id?{changedRow:it.id}:undefined)) return false;
     if (field==="price" && !tCellIsEditing(cell)) cell.textContent=String(val);
     cell.title=String(val);
     if(field==="addr") editedTableAddresses.set(it.id,{address:val,sort:currentSort});
@@ -8575,9 +8666,12 @@ function addTableRow(){
   const it = { id: uid(), name:"", cat:"", layout:"", floor:"", price:"", addr:"", due:"", agent:"", tel:"", store:"", note:"", note2:"", note3:"", t1:"", t2:"", t3:"", url591:null, urlLeju:null, urlI:null, url4:null, ...newLinkNames(), updatedAt: Date.now() };
   const filtersCleared = applyColFilters([it]).length === 0;
   if (filtersCleared) clearAllColFilters();
-  items.push(it); saveItems(); onLocalChange("data");
+  items.push(it);
+  // onLocalChange would persist the same addition a second time.
+  const savedRow=saveItems({changedRow:it.id});
+  if(savedRow)window.scheduleSync();
   revealNewItemCategory(it.cat);
-  applyFilter();
+  applyFilter("add",savedRow?it.id:null);
   const row = tableWrap.querySelector(`tr[data-id="${it.id}"]`);
   const nameCell = row?.querySelector('.tcell[data-field="name"]');
   if (nameCell){
@@ -8589,9 +8683,12 @@ function addTableRow(){
     const cell = nameCell.getBoundingClientRect();
     const rail = parseFloat(getComputedStyle(scroller).getPropertyValue("--mark-width")) || 0;
     const left = view.left + rail, right = view.left + scroller.clientWidth;
-    // Keep the current horizontal offset if the new caret is already visible.
-    if (cell.left < left) scroller.scrollLeft += cell.left - left;
-    else if (cell.left + 24 > right) scroller.scrollLeft += Math.min(cell.right - right, cell.left + 24 - right);
+    // Show the entire name editor if it fits. Keep the leading edge on wider columns.
+    const inset = Math.min(4, Math.max(0, (right - left - cell.width) / 2));
+    if (cell.left < left + inset || cell.width > right - left)
+      scroller.scrollLeft += cell.left - left - inset;
+    else if (cell.right > right - inset)
+      scroller.scrollLeft += cell.right - right + inset;
     if (cell.top < header.bottom) scroller.scrollTop += cell.top - header.bottom;
     else if (cell.bottom > view.top + scroller.clientHeight) scroller.scrollTop += cell.bottom - view.top - scroller.clientHeight;
     tCellEdit(nameCell);
@@ -9007,10 +9104,26 @@ function getFilteredItems(linkSelections = linkFilterState,skipField="",ids=link
   if (terms.length) list = list.filter(d => { const hay = searchHay(d); return terms.every(t => hay.includes(t)); });
   return applyLinkFilters(applyColFilters(list,skipField), linkSelections,ids);   // 連結條件與其他欄位、關鍵字篩選一起符合
 }
-function renderCards(list,reopening){
+function cardListKey(list){
+  return JSON.stringify([density,linkPreferences,activeLinkLookup,new Date().toDateString(),list]);
+}
+function renderCards(list,reopening,addedId){
   // Both modes share card markup. Reuse it only while the ordered data and display inputs match.
   const key=!selectMode && !selected.size && list.length
-    ? JSON.stringify([density,linkPreferences,activeLinkLookup,new Date().toDateString(),list]) : null;
+    ? cardListKey(list) : null;
+  if(addedId && key && renderedCards && !duplicateHighlightId && !duplicatePendingId){
+    const at=list.findIndex(row=>row.id===addedId);
+    const prior=list.filter(row=>row.id!==addedId);
+    if(at>=0 && prior.length===cardsEl.childElementCount && cardListKey(prior)===renderedCards.key &&
+       prior.every((row,i)=>row.id===cardsEl.children[i].dataset.id)){
+      const html=cardHTML(list[at]),anchor=cardsEl.children[at];
+      if(anchor)anchor.insertAdjacentHTML("beforebegin",html);else cardsEl.insertAdjacentHTML("beforeend",html);
+      lastListMarkup=renderedCards.markup;
+      if(!editMode)lastListMarkup.set(addedId,html);
+      renderedCards.key=key;
+      return;
+    }
+  }
   if(reopening && key && renderedCards?.key===key && cardsEl.childElementCount===list.length &&
      list.every((item,index)=>cardsEl.children[index].dataset.id===item.id)){
     lastListMarkup=renderedCards.markup;
@@ -9042,7 +9155,7 @@ function retainAddressEditPositions(sorted){
   for(const {index,item} of pinned)result.splice(index,0,item);
   return result;
 }
-function applyFilter(reason){
+function applyFilter(reason,addedId){
   if (switchingListView) return;
   if(checkedFilterFrame!==null||checkedFilterTask!==null)cancelCheckedFilterRefresh();
   if(reason!=="sync")editedTableAddresses.clear();
@@ -9074,14 +9187,14 @@ function applyFilter(reason){
   if (viewMode === "table"){
     cardsEl.hidden = true;
     syncTableMode();
-    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync");
+    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId);
   } else {
     if (!tableWrap.hidden){
       const body = tableWrap.querySelector(".tbody-wrap");
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
     tableWrap.hidden = true; cardsEl.hidden = false;
-    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search");
+    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search",addedId);
   }
   syncTableMode();
   if(viewMode==="table")fitTableDueDates();
@@ -10306,8 +10419,8 @@ function openForm(id){
     if (lg){ lg.classList.add("collapsed"); if (lt){ lt.setAttribute("aria-expanded","false"); lt.setAttribute("aria-label","展開連結欄位"); } } }
   formBaseRec=readDraftRec();formBaseResetAt=window._resetAt||0;formConflict=false;
   modalBg.toggleAttribute("data-card-edit",!!d);
-  modalBg.classList.add("open");
   lockOverlay(document.activeElement,true);
+  modalBg.classList.add("open");
   const draft=loadFormDraft();
   if(draft){applyFormDraft(PropertyCore.mergeDraft(draft.base,draft.values,formBaseRec),draft);toast("已還原上次修改的欄位，按儲存才會套用");}
   showLegacyDraftNotice();
@@ -10744,11 +10857,12 @@ function saveForm(event){
     items[i]={...next,updatedAt:Date.now()};
   } else {
     setDueValue(rec,rec.due);
-    items.push({...rec,id:uid(),updatedAt:Date.now()});
+    rec.id=uid();
+    items.push({...rec,updatedAt:Date.now()});
   }
   // Commit a new category and its item together, including after draft recovery.
   if(addCategory)cats=[...cats,newCategory(rec.cat,formCatColor)];
-  if(!saveItems()) {
+  if(!saveItems(isEdit?undefined:{changedRow:rec.id})) {
     if(!isEdit) { try{formPendingNewAliasRaw=sessionStorage.getItem(FORM_DRAFT_KEY+":new")}catch(e){} editingId=items[items.length-1].id;formPendingNewId=editingId;formPendingNewBase=PropertyCore.draftValues(readDraftRec());formPendingNewSaved=false;document.getElementById("modalTitle").textContent="編輯物件"; }
     saveFormDraft(); return;
   }
@@ -10760,7 +10874,7 @@ function saveForm(event){
   const previousSwitch=switchingListView;
   switchingListView=true;
   try{closeForm();}finally{switchingListView=previousSwitch;}
-  applyFilter();window.scheduleSync();
+  applyFilter(isEdit?undefined:"add",isEdit?null:rec.id);window.scheduleSync();
   toast(isEdit?"已更新":"已新增");
 }
 
