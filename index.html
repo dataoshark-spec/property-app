@@ -2218,6 +2218,8 @@ try{
   #bulkFillPicker.bulk-category .bulk-values{scroll-padding-block:20px;}
   #bulkFillPicker.bulk-category .bulk-scroll-up{top:9px;}
   #bulkFillPicker.bulk-category .bulk-value{min-height:46px;padding:4px 9px;column-gap:7px;border-radius:8px;line-height:var(--choice-line);}
+  /* Keep adjacent radio labels from sharing a rounded touch boundary. */
+  #bulkFillPicker.bulk-category .bulk-value:not(:last-child){margin-bottom:1px;}
   #bulkFillPicker.bulk-category .bulk-value:has(:checked){background:var(--surface-2);}
   #bulkFillPicker.bulk-category .bulk-value:has(:focus-visible){outline:1px solid var(--accent-deep);outline-offset:-1px;}
   #bulkFillPicker.bulk-category footer button{padding-inline:6px;}
@@ -2933,7 +2935,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
         </div>
         </div>
         <div class="row3">
-          <label>售價<input id="f_price" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>售價<input id="f_price" type="text" inputmode="decimal"></label>
           <label>格局<input id="f_layout"></label>
           <label>樓層<input id="f_floor"></label>
         </div>
@@ -4073,7 +4075,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17F";
+const APP_VERSION = "2026.12.17G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6029,10 +6031,13 @@ const cancelledPickerPress=(()=>{
     if(row.matches(choices)){
       // Touch has implicit pointer capture. Clear feedback even on a short list that never scrolls.
       const {clientX:x,clientY:y,pointerId}=e;
+      // Chrome can retarget a touch to the next option. Track departure from
+      // the physical start row, but suppress the click/hold on the event target.
+      const start=document.elementFromPoint(x,y)?.closest(choices)||row;
       const active={...watch,signal:press.signal};
       const track=move=>{
         if(move.pointerId!==pointerId)return;
-        const r=row.getBoundingClientRect();
+        const r=start.getBoundingClientRect();
         if(Math.hypot(move.clientX-x,move.clientY-y)>9 ||
            move.clientX<r.left||move.clientX>=r.right||move.clientY<r.top||move.clientY>=r.bottom){
           cancelled={row,id:pointerId};
@@ -16853,7 +16858,7 @@ function handleQuickLinkClick(event){
    const editor=current.title?current.titleEl:current.ed;
    if(editor.contains(target)||current.seg.contains(target)&&target.closest('button'))return true;
   }
-  if(current?.field==='cat'&&target.closest('#catmenu,#fieldOrder'))return true;
+  if(current?.field==='cat'&&target.closest('#catmenu,#fieldOrder,#tableCategoryPalette'))return true;
   if(current?.field==='due'&&target.closest('#calBg'))return true;
   return false;
  }
