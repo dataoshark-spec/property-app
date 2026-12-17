@@ -553,8 +553,8 @@ try{
   .tabs-row{display:flex;align-items:center;gap:8px;padding:12px 18px 0;}
   .tabs{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 2px;margin:-4px -2px;}   /* 給焦點外光一點空間,避免被裁 */
   .tabs::-webkit-scrollbar{display:none;}
-  .tabs-row.tabs-pinned .tabs{user-select:none;}
-  .tabs.is-dragging,.tabs.is-dragging .tab{cursor:grabbing;}
+  .tabs-row{user-select:none;-webkit-user-select:none;}
+  .tabs-row.is-dragging,.tabs-row.is-dragging .tab{cursor:grabbing;}
   .cat-manage{flex:none;width:38px;height:38px;border-radius:10px;border:1px dashed var(--border-2);background:var(--card);
     color:var(--ink-soft);padding:0;cursor:pointer;display:grid;place-items:center;
     transition:background .15s ease,border-color .15s ease,color .15s ease;}
@@ -2798,7 +2798,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
       <div class="search">
         <div class="search-box">
-          <span class="url-search-mode" aria-hidden="true">網址查詢</span>
+          <span class="url-search-mode" aria-hidden="true">網址<span>查詢</span></span>
           <span id="urlSearchStatus" class="url-search-status" role="status"></span>
           <input id="search" type="search" placeholder="關鍵字搜尋" aria-label="搜尋案名、地址、售價、格局、樓層" title="可用「／」分隔多個條件,全部符合才顯示。例:北屯／大樓／322">
           <button type="button" class="search-clear" id="searchClear" aria-label="清除搜尋" title="清除搜尋">✕</button>
@@ -4166,7 +4166,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17K";
+const APP_VERSION = "2026.12.17L";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4669,6 +4669,7 @@ function renderCover(){
 }
 const filterTabs = document.getElementById("tabs");
 const filterTabsRow = filterTabs.parentElement;
+const tabDragThreshold = 5;
 const allListTab = document.getElementById("allListTab");
 const desktopTabPointer = matchMedia("(any-pointer:fine)");
 function syncFilterTabsLayout(){
@@ -6500,7 +6501,10 @@ function showFieldOrder(focus,align="nearest"){
     pending={...source,timer,x:e.clientX,y:e.clientY,id:e.pointerId};
   },true);
   window.addEventListener("pointermove",e=>{
-    if(pending&&pending.id===e.pointerId&&Math.hypot(pending.x-e.clientX,pending.y-e.clientY)>9)abort();
+    if(!pending||pending.id!==e.pointerId)return;
+    const dx=pending.x-e.clientX;
+    if(Math.hypot(dx,pending.y-e.clientY)>9 ||
+       (e.pointerType==="mouse" && pending.row.matches(".cat-tab") && Math.abs(dx)>=tabDragThreshold))abort();
   },true);
   for(const type of ["pointercancel","pointerup","blur"])window.addEventListener(type,abort,type!=="blur");
   window.addEventListener("click",e=>{
@@ -9378,43 +9382,58 @@ document.getElementById("cats").addEventListener("click", e => {
 document.getElementById("allBtn").addEventListener("click", () => { viewMode = "card"; saveViewMode(); openList(""); });
 document.getElementById("coverSearch").addEventListener("click", function(){ viewMode = "card"; saveViewMode(); openList(""); searchEl.focus(); });
 desktopTabPointer.addEventListener("change", syncFilterTabsLayout);
-// Claim a desktop card drag only after movement, leaving taps and keyboard clicks native.
+// Start on a tab (including pinned All) or a gap. Native touch and wheel
+// scrolling, the manager button and stationary long-press sorting stay separate.
 {
-  let drag = null;
-  let suppressClick = false;
-  filterTabsRow.addEventListener("pointerdown", () => { suppressClick = false; }, true);
-  filterTabs.addEventListener("pointerdown", event => {
-    if (event.pointerType !== "mouse" || event.button !== 0 ||
-        !filterTabsRow.classList.contains("tabs-pinned") ||
-        filterTabs.scrollWidth <= filterTabs.clientWidth) return;
-    drag = { id:event.pointerId, x:event.clientX, left:filterTabs.scrollLeft };
-  });
-  function endTabDrag(event){
-    if (event.pointerId !== drag?.id) return;
-    drag = null;
-    filterTabs.classList.remove("is-dragging");
+  let drag=null, blockClick=false;
+  function finish(cancelled){
+    if(!drag)return;
+    const id=drag.id;
+    drag=null;
+    if(cancelled)blockClick=true;
+    filterTabsRow.classList.remove("is-dragging");
+    if(filterTabsRow.hasPointerCapture(id))filterTabsRow.releasePointerCapture(id);
   }
-  window.addEventListener("pointermove", event => {
-    if (event.pointerId !== drag?.id) return;
-    if (!(event.buttons & 1)){ endTabDrag(event); return; }
-    const dx = event.clientX - drag.x;
-    if (!suppressClick){
-      if (Math.abs(dx) < 5) return;
-      suppressClick = true;
-      filterTabs.setPointerCapture(event.pointerId);
-      filterTabs.classList.add("is-dragging");
+  filterTabsRow.addEventListener("pointerdown",e=>{
+    if(e.pointerType!=="mouse" || !e.isPrimary || e.button!==0)return;
+    finish(true);
+    blockClick=false;
+    if(e.target.closest("#catManage"))return;
+    drag={id:e.pointerId,x:e.clientX,left:filterTabs.scrollLeft};
+  },true);
+  function updateDrag(e){
+    const dx=e.clientX-drag.x;
+    if(!blockClick){
+      if(Math.abs(dx)<tabDragThreshold)return;
+      blockClick=true;
+      if(e.type==="pointermove"){
+        filterTabsRow.setPointerCapture(e.pointerId);
+        filterTabsRow.classList.add("is-dragging");
+      }
     }
-    filterTabs.scrollLeft = drag.left - dx;
-  }, { passive:true });
-  window.addEventListener("pointerup", endTabDrag);
-  window.addEventListener("pointercancel", endTabDrag);
-  filterTabs.addEventListener("lostpointercapture", endTabDrag);
-  filterTabsRow.addEventListener("click", event => {
-    if (!suppressClick || !event.detail) return;
-    suppressClick = false;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }, true);
+    filterTabs.scrollLeft=drag.left-dx;
+  }
+  window.addEventListener("pointermove",e=>{
+    if(e.pointerId!==drag?.id)return;
+    if(!(e.buttons&1)||document.getElementById("fieldOrder"))return finish(true);
+    updateDrag(e);
+  },{capture:true,passive:true});
+  window.addEventListener("pointerup",e=>{
+    if(e.pointerId!==drag?.id)return;
+    if(!document.getElementById("fieldOrder"))updateDrag(e);
+    finish(false);
+  },true);
+  function cancelDrag(e){if(drag?.id===e.pointerId)finish(true);}
+  window.addEventListener("pointercancel",cancelDrag,true);
+  filterTabsRow.addEventListener("lostpointercapture",cancelDrag);
+  window.addEventListener("blur",()=>finish(true));
+  window.addEventListener("pagehide",()=>finish(true));
+  filterTabsRow.addEventListener("click",e=>{
+    if(!blockClick||!e.detail||e.pointerType!=="mouse")return;
+    blockClick=false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  },true);
 }
 filterTabsRow.addEventListener("click", e => {
   const btn = e.target.closest(".tab");
@@ -18516,15 +18535,13 @@ gutter.addEventListener('click',e=>{
 
 #bulkCount,#bulkTouch,#bulkDesktopExit{font:inherit;font-size:.8rem;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px;white-space:nowrap;cursor:pointer}
 #bulkCount{padding:5px 9px}
-#bulkTouch{position:relative;padding-inline:.7em}
-#bulkTouch .bulk-touch-active{display:none;position:absolute;inset:0;align-items:center;justify-content:center;gap:.2em}
-#bulkTouch .bulk-touch-close{font:700 .9em/1 system-ui,sans-serif}
-#bulkTouch[aria-pressed=true] .bulk-touch-label{visibility:hidden}
-#bulkTouch[aria-pressed=true] .bulk-touch-active{display:flex}
+#bulkTouch{flex:none;width:54px;height:38px;padding:0 7px;border-radius:10px;font-size:.88rem;font-weight:600;line-height:1.25}
 #bulkCount .bulk-actions-label,#bulkCount[hidden],#bulkTouch,#bulkDesktopExit[hidden],#listCountSpace.bulk-counting #listCount{display:none}
 #bulkDesktopExit,#bulkTouch[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 @media(pointer:coarse){
- #bulkTouch:not([hidden]){display:inline-flex;align-items:center;justify-content:center}
+ #app.table-mode #bulkTouch:not([hidden]){display:inline-flex;align-items:center;justify-content:center}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])){gap:6px}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) #search:placeholder-shown{padding-right:8px}
  #bulkDesktopExit:not([hidden]){display:none}
  #bulkCount:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:38px;background:var(--ink);color:var(--card);border-color:var(--ink)}
  #bulkCount .bulk-actions-label{display:inline-flex;align-items:center;font-weight:700;gap:4px}
@@ -18532,24 +18549,32 @@ gutter.addEventListener('click',e=>{
  #bulkCount[aria-expanded=true] .bulk-actions-label::after{transform:rotate(180deg)}
 }
 @media(pointer:coarse) and (max-width:819px){
- .table-mode .controls>.ctrl-right:has(>#bulkTouch:not([hidden])){flex:1 1 min-content;justify-content:flex-end}
- #bulkTouch:not([hidden]){flex:1 0 auto;max-inline-size:calc(3.4em + 16px)}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])){padding-inline:clamp(4px,calc(15vw - 44px),18px)}
+}
+@media(pointer:coarse) and (max-width:600px){
+ /* Leave the controls at the same coordinates when the URL badge appears. */
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) .search-help-btn{flex-basis:32px;width:32px}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) .add-obj{padding-inline:16px}
+}
+@media(pointer:coarse) and (max-width:412px){
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) .url-search-mode span{display:none}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) .url-search-active #search{padding-left:44px}
+}
+@media(pointer:coarse) and (max-width:819px){
+ #listCountSpace.bulk-counting{flex-basis:auto}
+}
+@media(pointer:coarse) and (max-width:380px){
+ #listCountSpace #bulkCount .bulk-actions-label{font-size:0;gap:0}
+ #listCountSpace #bulkCount:not([hidden]){gap:4px;padding-inline:6px;font-size:.79rem}
+}
+@media(pointer:coarse) and (max-width:360px){
+ #app.table-mode .search:has(#bulkTouch:not([hidden])){gap:4px}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) .add-obj{padding-inline:8px}
 }
 @media(min-width:320px) and (max-width:819px){
- /* Match the shared toolbar spacing, reserving room for five reference actions,
-    or six when the clear-filter button is visible. */
- #app #list .controls{
-   flex-wrap:nowrap;justify-content:flex-start;
- }
- #app #list .controls>.ctrl-right{
-   flex:0 1 calc(5 * 34px + 4 * var(--toolbar-gap));
-   min-width:0;margin-inline-start:auto;justify-content:flex-end;
- }
- #app #list .controls>.ctrl-right:has(>#fltClearAll.on){
-   flex-basis:calc(6 * 34px + 5 * var(--toolbar-gap));
- }
+ #app #list .controls{flex-wrap:nowrap;justify-content:flex-start}
+ #app #list .controls>.ctrl-right{flex:0 1 auto;min-width:0;margin-inline-start:auto;justify-content:flex-end}
  #app #list .ctrl-right>:is(#fltClearAll,#expFocusBtn,#viewBtn,#modeBtn){flex:0 1 34px;min-width:26px}
- #app #list .ctrl-right>#bulkTouch:not([hidden]){flex:1 1 auto;min-width:46px}
 }
 /* Match Community Overview's selection colors without changing the property theme. */
 :is(.table-wrap,#tableMoreLinks){
@@ -18726,7 +18751,6 @@ gutter.addEventListener('click',e=>{
 (()=>{
 'use strict';
 const table=tableWrap, counter=document.getElementById('listCountSpace');
-const expandFocusButton=document.getElementById('expFocusBtn');
 table.tabIndex=-1;
 const badge=document.createElement('button');
 badge.id='bulkCount';badge.type='button';badge.hidden=true;
@@ -18739,14 +18763,9 @@ actionsLabel.className='bulk-actions-label';actionsLabel.textContent='操作';ba
 counter.append(badge);
 const touch=document.createElement('button'),exitButton=document.createElement('button');
 touch.id='bulkTouch';touch.type='button';touch.hidden=true;
-const touchLabel=document.createElement('span'),touchActive=document.createElement('span'),touchClose=document.createElement('span');
-touchLabel.className='bulk-touch-label';touchLabel.textContent='多選';
-touchActive.className='bulk-touch-active';touchActive.setAttribute('aria-hidden','true');
-touchClose.className='bulk-touch-close';touchClose.textContent='×';
-touchActive.append(touchLabel.textContent,touchClose);
-touch.append(touchLabel,touchActive);
+touch.textContent='多選';touch.setAttribute('aria-controls','tableWrap');
 exitButton.id='bulkDesktopExit';exitButton.type='button';exitButton.textContent='多選關閉';exitButton.hidden=true;
-expandFocusButton.before(touch);
+document.getElementById('fab').before(touch);
 document.querySelector('.history-tools').after(exitButton);
 
 const menu=document.createElement('div');
