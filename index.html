@@ -4166,7 +4166,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17J";
+const APP_VERSION = "2026.12.17K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -18803,7 +18803,7 @@ function hideMenu(focus=false){
  if(focus)focusTable();
 }
 function clear(){
- releaseTouchCell();
+ interruptCellSweep();
  copiedRange=false;selection.clear();anchor=null;lastSingle=null;gesture=null;
  touchSelecting=false;linkPicking=false;
  if(tableMoreAnchor&&table.contains(tableMoreAnchor))closeTableMoreLinks();
@@ -18824,6 +18824,7 @@ window.PropertyBulkSelection={
 function paint(visibleRows){
  frame=0;
  if(!available()){
+  interruptCellSweep();
   selection.clear();copiedRange=false;anchor=null;lastSingle=null;
   gesture=null;touchSelecting=false;linkPicking=false;hideMenu();
  }
@@ -18863,6 +18864,8 @@ function paintControls(){
  const countText='已選 '+selection.size+' 格';
  if(selection.size&&countTextNode.data!==countText)countTextNode.data=countText;
  touch.hidden=!available();touch.setAttribute('aria-label',touchSelecting?'結束多選':'多選');
+ if(touchSelecting)table.addEventListener('touchmove',moveCellSweep,{capture:true,passive:false});
+ else table.removeEventListener('touchmove',moveCellSweep,true);
  touch.setAttribute('aria-pressed',String(touchSelecting));
  if(linkPicking&&tableMoreAnchor&&table.contains(tableMoreAnchor)){
   const id=tableMoreAnchor.closest('tr[data-id]')?.dataset.id;
@@ -18883,6 +18886,8 @@ function toggleVisibleCell(key,target){
  else paintControls();
 }
 const observer=new MutationObserver(changes=>{
+ if(touchCell && (!touchCell.el.isConnected || (touchCell.drag &&
+    changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))))interruptCellSweep();
  // A refreshed table can replace selected cells between two input events.
  // Reattach their highlights in this microtask, before the browser paints.
  if(selection.size&&changes.some(m=>m.type==='childList'&&m.removedNodes.length)&&
@@ -18953,11 +18958,122 @@ function commitCellTap(tap){
  waitForCellClick=false;anchor=tap.key;toggleVisibleCell(tap.key,tap.el);
  if(document.activeElement!==table)focusTable();
 }
+// Chrome sends the remaining touch events to the original node, even if
+// a mode change has detached it. Don't hand a claimed swipe to browser
+// navigation. Release this guard on lift, cancellation or any next contact.
+let heldContact=null;
+function endHeldContact(){
+ heldContact?.abort();heldContact=null;
+}
+function guardHeldContact(target){
+ const {signal}=heldContact=new AbortController();
+ target.addEventListener('touchmove',e=>{
+  if(e.touches.length===1&&e.cancelable&&!e.defaultPrevented)e.preventDefault();
+ },{passive:false,signal});
+ for(const type of ['touchend','touchcancel'])target.addEventListener(type,endHeldContact,{signal});
+}
+window.addEventListener('pointerdown',endHeldContact,true);
+window.addEventListener('pointercancel',endHeldContact,true);
+window.addEventListener('pagehide',endHeldContact);
+
+// A tap toggles one cell. Only a stationary, single touch in explicit
+// multi-select mode takes ownership of panning after the hold.
+function beginCellSweep(tap){
+ if(touchCell!==tap || !touchSelecting || !available() || picker.open ||
+    !tap.el.isConnected || cellAt(document.elementFromPoint(tap.x,tap.y))!==tap.key)return;
+ const pane=tap.el.closest('.tbody-wrap'),visible=rows();
+ const start=visible.indexOf(tap.el.closest('tr[data-id]'));
+ if(start<0||!pane)return;
+ const field=JSON.parse(tap.key)[1];
+ guardHeldContact(tap.target);
+ tap.drag={pane,rows:visible,anchor:start,cur:start,field,slot:slotFor(field),
+  col:tap.el.closest('td').cellIndex,added:new Set(),startY:tap.y,y:tap.y,raf:0,lastTime:0};
+ tap.el.removeAttribute('data-bulk-press');
+ swallowClick=true;waitForCellClick=false;anchor=tap.key;
+ if(!selection.has(tap.key)){
+  tap.drag.added.add(start);
+  toggleVisibleCell(tap.key,tap.el);
+ }
+ if(document.activeElement!==table)focusTable();
+}
+function paintCellSweep(final=false,time=0){
+ const d=touchCell?.drag;
+ if(!d)return;
+ d.raf=0;
+ const sc=d.pane;
+ if(!touchSelecting||!available()||!sc.contains(d.rows[d.anchor])||!sc.isConnected){
+  releaseTouchCell();return;
+ }
+ const box=sc.getBoundingClientRect(),vv=window.visualViewport;
+ const top=Math.max(box.top+sc.clientTop+sc.querySelector('.thead-wrap').offsetHeight,vv?.offsetTop||0);
+ const bottom=Math.min(box.top+sc.clientTop+sc.clientHeight,vv?vv.offsetTop+vv.height:innerHeight);
+ if(bottom<=top){d.lastTime=0;return;}
+ const scale=vv?.scale||1;
+ const band=Math.min(28/scale,(bottom-top)/4);
+ const edge=d.y<d.startY&&d.y<top+band?-1:d.y>d.startY&&d.y>bottom-band?1:0;
+ if(!final&&edge){
+  const prev=sc.scrollTop,dt=d.lastTime?Math.max(1,Math.min(32,time-d.lastTime)):16;
+  d.lastTime=time;
+  sc.scrollTop+=edge*Math.max(1,Math.round(dt*.42/scale));
+  if(sc.scrollTop!==prev)d.raf=requestAnimationFrame(cellSweepFrame);
+  else d.lastTime=0;
+ }else d.lastTime=0;
+ // Reuse the trash sweep's row lookup. The pointer may be outside the
+ // original column, over a different link chip or over an expanded note.
+ const next=_tselDragIndex(d,Math.max(top+.5,Math.min(bottom-.5,d.y)));
+ if(next===d.cur)return;
+ const lo=Math.min(d.anchor,next),hi=Math.max(d.anchor,next);
+ for(let i=Math.min(d.cur,next);i<=Math.max(d.cur,next);i++){
+  const row=d.rows[i],key=token(row.dataset.id,d.field);
+  const add=i>=lo&&i<=hi;
+  if(add ? selection.has(key) : !d.added.delete(i))continue;
+  const td=row.cells[d.col];
+  const el=d.slot?td.querySelector('.tchip[data-slot="'+d.slot+'"]'):td;
+  if(!el)continue;
+  const cls=d.slot?'bulk-slot':'bulk-cell';
+  if(add){
+   d.added.add(i);selection.add(key);painted.set(el,cls);
+  }else{
+   selection.delete(key);painted.delete(el);
+  }
+  el.classList.toggle(cls,add);
+ }
+ d.cur=next;
+ countTextNode.data='已選 '+selection.size+' 格';
+}
+function cellSweepFrame(time){paintCellSweep(false,time);}
+function moveCellSweep(e){
+ const tap=touchCell;
+ if(!tap)return;
+ if(e.touches.length!==1){interruptCellSweep();return;}
+ const p=e.touches[0],d=tap.drag;
+ if(!d){
+  if(Math.hypot(p.clientX-tap.x,p.clientY-tap.y)>8)interruptCellSweep();
+  return;
+ }
+ if(!e.cancelable){interruptCellSweep();return;}
+ e.preventDefault();
+ if(d.y===p.clientY)return;
+ d.y=p.clientY;
+ if(!d.raf)d.raf=requestAnimationFrame(cellSweepFrame);
+}
+function interruptCellSweep(){
+ if(!touchCell)return;
+ releaseTouchCell();swallowClick=true;releasedCell=null;
+}
+window.addEventListener('touchcancel',interruptCellSweep,true);
+window.addEventListener('pagehide',interruptCellSweep);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interruptCellSweep();});
+
 function releaseTouchCell(){
- if(touchCell)touchCell.el.removeAttribute('data-bulk-press');
+ if(!touchCell)return;
+ clearTimeout(touchCell.timer);
+ if(touchCell.drag?.raf)cancelAnimationFrame(touchCell.drag.raf);
+ touchCell.el.removeAttribute('data-bulk-press');
  touchCell=null;
 }
 window.addEventListener('pointerdown',e=>{
+ if(touchCell&&e.pointerType==='touch'&&!e.isPrimary){interruptCellSweep();return;}
  releaseTouchCell();releasedCell=null;
  backgroundPress=e.isPrimary&&e.button===0&&on()&&selectionBackground(e)?e.target:null;
  if(picker.open||menu.contains(e.target)||badge.contains(e.target)||tableMorePanel.contains(e.target))return;
@@ -18977,6 +19093,8 @@ window.addEventListener('pointerdown',e=>{
   if(touchSelecting){
    const el=(hitKey?hit:e.target).closest('.tchip[data-slot],td');
    touchCell={el,key,id:e.pointerId,x:e.clientX,y:e.clientY};
+   touchCell.target=e.target;
+   touchCell.timer=setTimeout(beginCellSweep,330,touchCell);
    el.setAttribute('data-bulk-press','');
    // Selection is decided on release. Prevent the follow-up mouse press
    // from focusing the editable cell again. Native panning still cancels the tap.
@@ -19003,7 +19121,7 @@ window.addEventListener('pointerdown',e=>{
  else choose(anchor,key,base,add&&!e.shiftKey);
 },true);
 window.addEventListener('pointermove',e=>{
- if(touchCell?.id===e.pointerId&&Math.hypot(e.clientX-touchCell.x,e.clientY-touchCell.y)>8){
+ if(touchCell?.id===e.pointerId&&!touchCell.drag&&Math.hypot(e.clientX-touchCell.x,e.clientY-touchCell.y)>8){
   releaseTouchCell();swallowClick=true;
  }
  if(!gesture||e.pointerId!==gesture.id||!e.buttons)return;
@@ -19019,6 +19137,12 @@ window.addEventListener('pointermove',e=>{
 },true);
 window.addEventListener('pointerup',e=>{
  if(touchCell?.id===e.pointerId){
+  if(touchCell.drag){
+   const d=touchCell.drag;
+   if(d.raf)cancelAnimationFrame(d.raf);
+   d.y=e.clientY;paintCellSweep(true);
+   releaseTouchCell();swallowClick=true;return;
+  }
   const tap=touchCell;releaseTouchCell();swallowClick=true;
   if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=8){
    if(waitForCellClick)releasedCell=tap;
@@ -19029,8 +19153,8 @@ window.addEventListener('pointerup',e=>{
 },true);
 window.addEventListener('pointercancel',e=>{
  if(touchCell?.id===e.pointerId)waitForCellClick=true;
- releaseTouchCell();backgroundPress=null;gesture=null;swallowClick=false;},true);
-window.addEventListener('blur',()=>{releasedCell=null;releaseTouchCell();backgroundPress=null;gesture=null;swallowClick=false;if(!form.contains(document.activeElement))hideMenu();});
+ interruptCellSweep();backgroundPress=null;gesture=null;},true);
+window.addEventListener('blur',()=>{releasedCell=null;interruptCellSweep();backgroundPress=null;gesture=null;if(!form.contains(document.activeElement))hideMenu();});
 window.addEventListener('dragstart',e=>{if(gesture&&cellAt(e.target))e.preventDefault();},true);
 window.addEventListener('dblclick',e=>{if(on()&&cellAt(e.target))halt(e);},true);
 window.addEventListener('click',e=>{
@@ -19053,7 +19177,9 @@ window.addEventListener('click',e=>{
  anchor=key;focusTable();toggleVisibleCell(key,e.target);
 },true);
 window.addEventListener('contextmenu',e=>{
- if(touchCell&&e.pointerType==='touch'){releaseTouchCell();swallowClick=true;}
+ if(touchCell&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||table.contains(e.target))){
+  halt(e);return;
+ }
  const key=noteContextKey(e.target)||cellAt(e.target);if(!key||!on()||!selection.size)return;
  if(!window.PropertyBulkSelection.ownsContext(e.target))return;
  halt(e);
