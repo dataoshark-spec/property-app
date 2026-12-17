@@ -3795,7 +3795,28 @@ function createStore(storage){
  let history=emptyHistory(0);
  const prefix=KEY+":pending:";
  let current=null,blocked=false,initialState=null,compacting=null;
- let recentAppend=null,checkedHead=null;
+ let recentAppend=null,checkedHead=null,cardWrite=null;
+ // A verified local append has exactly two inputs, the original head and our
+ // immutable journal. Recheck both byte strings under the compaction lock too.
+ function matchesCardWrite(entries){
+  return cardWrite && current===cardWrite.current && entries.length===2 &&
+    entries[0].key===cardWrite.key && entries[0].raw===cardWrite.packet &&
+    entries[1].key===KEY && entries[1].raw===cardWrite.head;
+ }
+ function cardPaint(id,previous){
+  if(blocked || !cardWrite || cardWrite.id!==id || !matchesCardWrite(rawEntries()))return null;
+  if(JSON.stringify(mainFrom(cardWrite.old))!==previous)return null;
+  return JSON.stringify(mainFrom(cardWrite.state));
+ }
+ function beforeCardAdd(){
+  if(blocked)fail("資料需要先還原，已停止覆寫");
+  try{
+   const entries=rawEntries();
+   const one=entries.length===1 && entries[0].key===KEY && checkedHead?.raw===entries[0].raw;
+   const state=one?checkedHead.state:readLatest();
+   return {resetAt:state.resetAt,cats:clone(state.cats)};
+  }catch(e){blocked=true;throw e}
+ }
  const stable=v=>JSON.stringify((function order(x){if(Array.isArray(x))return x.map(order);if(x&&typeof x==="object"){const y={};for(const k of Object.keys(x).sort())y[k]=order(x[k]);return y;}return x})(v));
  const prefValue=s=>{const v=clone(s);delete v._updatedAt;return v};
  const content=s=>{const v=validateState(s);delete v.revision;v.settings=prefValue(v.settings);v.items.sort((a,b)=>String(a.id).localeCompare(String(b.id)));return stable(v)};
@@ -3907,14 +3928,19 @@ function createStore(storage){
   if(!locks||typeof locks.request!=="function")return false;
   compacting=locks.request("property-app-storage-compact-v1",async()=>{
    if(blocked)return false;
-   const snap=capture();if(!snap.state)return true;
+   const entries=rawEntries(),card=matchesCardWrite(entries)?cardWrite:null;
+   const snap=card?{state:card.state,entries,eventKeys:[card.key]}:capture(false,entries);
+   if(!snap.state)return true;
    const journals=snap.entries.filter(e=>e.key!==KEY);if(!journals.length)return true;
    const previous=snap.entries.find(e=>e.key===KEY);
    if(previous){
-    let old=null;try{old=validateState(JSON.parse(previous.raw))}catch(e){}
+    let old=card?.old;if(!old)try{old=validateState(JSON.parse(previous.raw))}catch(e){}
     if(old&&(old.items.length!==snap.state.items.length||content(old)!==content(snap.state)))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
    }
-   storage.setItem(KEY,JSON.stringify({...snap.state,localHistory:history,appliedLocalEvents:snap.eventKeys}));
+   const raw=JSON.stringify({...snap.state,localHistory:card?card.history:history,appliedLocalEvents:snap.eventKeys});
+   storage.setItem(KEY,raw);
+   if(card){checkedHead={raw,state:card.state};history=card.history;}
+   cardWrite=null;
    // Keys are unique and never reused. Only the immutable entries included in
    // this head are removed; a concurrent commit remains in its own journal.
    for(const e of journals)if(storage.getItem(e.key)===e.raw)storage.removeItem(e.key);
@@ -4024,11 +4050,30 @@ function createStore(storage){
    packet.localEvent=event;
   }
   if(siblings)next.items=siblings;
-  storage.setItem(key,JSON.stringify(packet));
+  const raw=JSON.stringify(packet);
+  storage.setItem(key,raw);
   recentAppend=siblings && opts.changedRow && !base.items.length ? {key,id:opts.changedRow} : null;
   if(history.epoch!==next.resetAt)history=emptyHistory(next.resetAt);
   if(event)foldHistory(history,event);
   current=next;blocked=false;
+  cardWrite=null;
+  // The ordinary append checks above established identical old rows, clocks,
+  // tombstones and reset generation. A new category or preference takes the
+  // full path. Check that joining the two metadata sets is also a no-op.
+  if(opts.cardAddition && recentAppend && event && !opts.verifyLatest &&
+     snap.entries.length===1 && snap.entries[0].key===KEY && snap.state &&
+     snap.state.items.length+1===next.items.length){
+    try{
+      const old=snap.state,prior={...old,items:[]},tail={...next,items:next.items.slice(-1)};
+      if(same(mainFrom({...next,items:[]}),mainFrom(prior))){
+        const state=join(tail,prior);
+        if(same(state,tail)){
+          state.items=old.items.concat(state.items);
+          cardWrite={key,packet:raw,id:opts.changedRow,head:snap.entries[0].raw,old,current:next,state,history:clone(history)};
+        }
+      }
+    }catch(e){ /* Optional reuse must never turn a durable save into a failure. */ }
+  }
   Promise.resolve().then(()=>compact()).catch(noteError);
   return clone(current);
  }
@@ -4039,7 +4084,8 @@ function createStore(storage){
   for(const k of keys){try{out.raw[k]=storage.getItem(k)}catch(e){out.raw[k]="無法讀取："+e.message}}
   return out;
  }
- return {load,commit,readLatest,makeSignatureReader,acknowledge,compact,rawBackup,get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
+ return {load,commit,readLatest,beforeCardAdd,cardPaint,makeSignatureReader,acknowledge,compact,rawBackup,
+ get preferences(){return clone({settings:current.settings,catsTs:current.catsTs,settingsTs:current.settingsTs})},get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
 }
 
 const api={KEY,FIELDS,naturalOrder,UNKNOWN_DUE,DEFAULT_SORT,normalizeSort,dueValue,setDueValue,recordFields,linkSlots,rebaseLinkSlots,price,floorBound,floorInfo,floorRange,matchesFloorRange,fontSize,noteOrder,draftValues,mergeDraft,deleteStamp,record,records,categories,settings,validateState,backup,fieldMerge,track,merge,restore,mainFrom,stateFromMain,createStore,clone,defaults,ready:false};
@@ -4116,7 +4162,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17H";
+const APP_VERSION = "2026.12.17I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4528,7 +4574,7 @@ function persistLocal(opts){
   opts=opts||{};
   if(!PropertyCore.ready || (window._saveBlocked && !opts.retry)) return false;
   try{
-    const previous=PropertyCore.local().current,shown=collectSettings();
+    const previous=opts.cardAddition?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
     // Keep unpainted remote preferences; only changes made in this view count as local edits.
     const effective={...previous.settings};
     for(const [key,value] of Object.entries(shown)){
@@ -4540,7 +4586,7 @@ function persistLocal(opts){
     const state=PropertyCore.local().commit({
       items,cats,deleted,settings:effective,resetAt:window._resetAt||0,
       catsTs:window.__catsTs||previous.catsTs,settingsTs:window.__settingsTs||previous.settingsTs
-    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow});
+    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition});
     window.propertyUndo?.refresh();
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -10428,16 +10474,16 @@ function openForm(id){
   if(d)stopEditSections=watchCardSections(modalBg.querySelector(".modal-body"),modalBg.querySelector(".f-need3"),F.name);
   if (!id) F.name.focus({preventScroll:true});
 }
-function applyPendingMergeIfAny(){
+function applyPendingMergeIfAny(cardId){
   if(propertyViewBusy())return;
-  window.applyPropertyRefresh?.();
+  window.applyPropertyRefresh?.(false,false,cardId);
   if(window._pendingMerge && window.__mergeMain && !(window.isTableBusy && window.isTableBusy())){
     const merged=window.__mergeMain(window.__buildLocal(),window._pendingMerge);
     window._pendingMerge=null;
     window.__applyMerged(merged);
   }
 }
-function closeForm(event){
+function closeForm(event,cardId){
   if(event)rememberClosingPress(event);
   closeCatSel();
   closeNeedOrderUI();
@@ -10446,7 +10492,7 @@ function closeForm(event){
   stopEditSections?.();stopEditSections=null;
   modalBg.removeAttribute("data-card-edit");
   modalBg.classList.remove("open"); editingId=null;
-  unlockOverlay(); applyPendingMergeIfAny();
+  unlockOverlay(); applyPendingMergeIfAny(cardId);
 }
 
 // ===== 物件明細(唯讀,卡片檢視正常模式點卡片開啟) =====
@@ -10834,7 +10880,7 @@ function saveForm(event){
   try{rec=buildFormRec()}catch(e){toast(e.message);F.price.focus();return;}
   const addCategory=rec.cat && rec.cat!==formBaseRec?.cat && !cats.some(c=>c.key===rec.cat);
   try{
-    const latest=PropertyCore.local().readLatest();
+    const latest=editingId?PropertyCore.local().readLatest():PropertyCore.local().beforeCardAdd();
     if(latest.resetAt!==formBaseResetAt){showFormConflict("資料已從備份還原，這份草稿先保留，請核對新資料後再修改。");return;}
     if(addCategory && JSON.stringify(latest.cats)!==JSON.stringify(cats)){
       showFormConflict("類別清單已在其他視窗更新，草稿已保留。請關閉並重新開啟表單後再確認類別。");return;
@@ -10862,7 +10908,7 @@ function saveForm(event){
   }
   // Commit a new category and its item together, including after draft recovery.
   if(addCategory)cats=[...cats,newCategory(rec.cat,formCatColor)];
-  if(!saveItems(isEdit?undefined:{changedRow:rec.id})) {
+  if(!saveItems(isEdit?undefined:{changedRow:rec.id,cardAddition:!addCategory})) {
     if(!isEdit) { try{formPendingNewAliasRaw=sessionStorage.getItem(FORM_DRAFT_KEY+":new")}catch(e){} editingId=items[items.length-1].id;formPendingNewId=editingId;formPendingNewBase=PropertyCore.draftValues(readDraftRec());formPendingNewSaved=false;document.getElementById("modalTitle").textContent="編輯物件"; }
     saveFormDraft(); return;
   }
@@ -10873,7 +10919,7 @@ function saveForm(event){
   // then paint the final list once with all of those changes.
   const previousSwitch=switchingListView;
   switchingListView=true;
-  try{closeForm();}finally{switchingListView=previousSwitch;}
+  try{closeForm(null,isEdit?null:rec.id);}finally{switchingListView=previousSwitch;}
   applyFilter(isEdit?undefined:"add",isEdit?null:rec.id);window.scheduleSync();
   toast(isEdit?"已更新":"已新增");
 }
@@ -16498,7 +16544,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
   pending=true;clearTimeout(timer);timer=setTimeout(runScheduled,2000);
  }
  function runScheduled(){run(false,true);}
- function run(force=false,scheduledReadback=false){
+ function run(force=false,scheduledReadback=false,cardId){
   if(force)pending=true;
   clearTimeout(timer);timer=null;
   if(!pending || refreshing || window._saveBlocked)return;
@@ -16515,6 +16561,15 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
   firstDeferred=0;
   refreshing=true;
   try{
+   // The form is closing. Only the added item differs from the painted
+   // snapshot. saveForm will filter, sort and insert it immediately.
+   const painted=cardId && switchingListView && viewMode==="card" && !window._pendingMerge &&
+     !visibleInlineEdits.size && !visibleInlineAdditions.size && PropertyCore.local().cardPaint(cardId,lastPaint);
+   if(painted){
+    renderCover();
+    lastPaint=painted;pending=false;
+    return;
+   }
    const latest=PropertyCore.local().readLatest();
    const nextSignature=signature(latest);
    if(nextSignature!==lastPaint){
@@ -18349,7 +18404,9 @@ function layout(){
  frame=0;
  syncMarkInput();
  const scroll=table.querySelector('.tbody-wrap'),body=scroll?.querySelector('tbody');
- if(scroll && matchMedia('(min-width:820px)').matches){
+ // Reading the hidden table's height during a card save forces Chrome to
+ // recalculate every offscreen row. Recompute when the table is shown.
+ if(scroll && viewMode==='table' && matchMedia('(min-width:820px)').matches){
    const height=scroll.clientHeight+'px';
    if(scroll.style.getPropertyValue('--mark-viewport-height')!==height)scroll.style.setProperty('--mark-viewport-height',height);
  }
