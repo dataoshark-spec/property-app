@@ -3332,6 +3332,8 @@ function record(r,index){
  }
  if(r.updatedAt != null && !stamp(r.updatedAt)) fail("物件更新時間不正確");
  d.updatedAt=r.updatedAt || 1700000000000;
+ // Keep creation independent of field clocks, including on restore and replay.
+ if(Number.isSafeInteger(r.createdAt) && r.createdAt>0 && r.createdAt<=8640000000000000)d.createdAt=r.createdAt;
  d._fieldUpdatedAt={};
  const validMeta = obj(r._fieldUpdatedAt) && r._metaAt === d.updatedAt;
  for(const f of fields) d._fieldUpdatedAt[f]=(f==="priorityMark"||f==="noteOrder"||f.startsWith("noteFont")||f==="url4"||f.startsWith("link")) && !own(r,f) ? 0 : validMeta && stamp(r._fieldUpdatedAt[f]) ? r._fieldUpdatedAt[f] : d.updatedAt;
@@ -3562,6 +3564,7 @@ function backup(value){
 function fieldMerge(a,b){
  a=record(a,0); b=record(b,0);
  const out={id:a.id,_fieldUpdatedAt:{},updatedAt:Math.max(a.updatedAt,b.updatedAt)};
+ if(a.createdAt || b.createdAt)out.createdAt=Math.min(a.createdAt||Infinity,b.createdAt||Infinity);
  for(const f of recordFields(a,b)){
   const at=a._fieldUpdatedAt[f]??-1,bt=b._fieldUpdatedAt[f]??-1;
   const chosen=at>bt?a:bt>at?b:JSON.stringify(fieldValue(a,f))>=JSON.stringify(fieldValue(b,f))?a:b;
@@ -3577,6 +3580,7 @@ function track(items,base,now){
   const ts=Math.max(now,prev?prev.updatedAt+1:now);
   if(!prev){r.updatedAt=ts;for(const f of recordFields(r)) r._fieldUpdatedAt[f]=ts;}
   else {
+   if(prev.createdAt)r.createdAt=prev.createdAt;
    let changed=false;
    for(const f of recordFields(r,prev)){
     // Omitting a newer-version field is not an edit. Clearing a URL uses an explicit empty value.
@@ -4162,7 +4166,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17I";
+const APP_VERSION = "2026.12.17J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4791,6 +4795,24 @@ const SORTS = [
 function loadSort(){ if (storageOK){ try { return normalizeSort(localStorage.getItem("property_app_sort_v1")); } catch (e) {} } return DEFAULT_SORT; }
 function saveSort(){ if (storageOK){ try { localStorage.setItem("property_app_sort_v1", currentSort); } catch (e) {} } }
 let currentSort = loadSort();
+let lastPropertyCreation=0;
+function newPropertyCreatedAt(){
+  // A burst of adds can share a millisecond. Keep local order even across
+  // a reload, a clock correction or a restore from another device.
+  let time=Math.max(Date.now(),lastPropertyCreation+1);
+  for(const row of items)if(row.createdAt>=time && row.createdAt<8640000000000000)time=row.createdAt+1;
+  return lastPropertyCreation=time;
+}
+function blankCreation(row){
+  if(!row.createdAt || row.name || row.cat || row.addr || row.due || row.dueUnknown ||
+     row.price!=="" && row.price!=null || row.floor || row.layout || row.agent || row.tel ||
+     row.store || row.note || row.note2 || row.note3 || row.priorityMark)return 0;
+  // Card creation writes the three default section headings, table creation does not.
+  for(let section=1;section<=3;section++)if(needTitle(row,section)!==needDefTitle(section))return 0;
+  // Per-platform base names and note formatting are present on untouched rows.
+  for(const key of Object.keys(row))if(row[key] && /^(?:url|linkName|linkNone)/.test(key))return 0;
+  return row.createdAt;
+}
 // BEGIN WINDOWS FILENAME SORT
 // Fixed Windows zh-TW NLS weights, extracted locally; no operating-system or network dependency.
 // The supported filename repertoire covers BMP Han, Latin, ordinary punctuation,
@@ -4904,26 +4926,38 @@ function sortList(list){
   // 只衍生顯示順序，不修改物件、生成名稱或儲存資料。
   const names = new Map();
   const fileNameKey = d => { if(!names.has(d)) names.set(d,windowsNameCompare.key(buildFileName(d))); return names.get(d); };
-  const byName = (a,b) => {
+  // Only break an existing tie. Nonblank and legacy rows keep their original
+  // tie breakers. The direction of a primary sort never reverses creation.
+  const blankTimes=new Map();
+  const time=row=>{
+    if(!row.createdAt)return 0;
+    if(!blankTimes.has(row))blankTimes.set(row,blankCreation(row));
+    return blankTimes.get(row);
+  };
+  const blanksFirst=(a,b)=>{
+    const x=time(a),y=time(b);
+    return y-x || (x && a.id!==b.id ? (a.id<b.id?-1:1) : 0);
+  };
+  const byName = (a,b,dir) => {
     const compared = windowsNameCompare.compareKeys(fileNameKey(a),fileNameKey(b));
-    if(compared) return compared;
+    if(compared)return dir*compared;
     const x=String(a.id||""), y=String(b.id||"");
-    return x<y ? -1 : x>y ? 1 : 0;
+    return blanksFirst(a,b) || dir*(x<y ? -1 : x>y ? 1 : 0);
   };
   const byDue = dir => (a,b) => {
     const aUnknown = dueValue(a) === UNKNOWN_DUE, bUnknown = dueValue(b) === UNKNOWN_DUE;
     if(aUnknown !== bUnknown) return aUnknown ? 1 : -1;
     const x=dueNum(a), y=dueNum(b);
-    if(x===null&&y===null) return dir*byName(a,b);
+    if(x===null&&y===null) return byName(a,b,dir);
     if(x===null) return dir; // 沿用空白日期視為最遠的規則。
     if(y===null) return -dir;
     if(x!==y) return dir*(x-y);
-    return dir*byName(a,b); // 同日依完整生成檔名；升降冪完整反向。
+    return byName(a,b,dir); // 同日依完整生成檔名。
   };
   const arr = PropertyCore.naturalOrder(list,PropertyCore.local().history.order).slice();
   switch (currentSort){
-    case "price_desc": arr.sort((a,b)=>(Number(b.price)||0)-(Number(a.price)||0)); break;
-    case "price_asc":  arr.sort((a,b)=>(Number(a.price)||0)-(Number(b.price)||0)); break;
+    case "price_desc": arr.sort((a,b)=>(Number(b.price)||0)-(Number(a.price)||0)||blanksFirst(a,b)); break;
+    case "price_asc":  arr.sort((a,b)=>(Number(a.price)||0)-(Number(b.price)||0)||blanksFirst(a,b)); break;
     case "due_asc":    arr.sort(byDue(1));  break;
     case "due_desc":   arr.sort(byDue(-1)); break;
   }
@@ -8641,7 +8675,7 @@ catmenu.addEventListener("click", e=>{
 // 不依顯示順序或單筆別名判斷；清空設定中指定平台的固定欄位。
 function buildDuplicateItem(source,settings){
   const copy=PropertyCore.clone(source);
-  copy.id=uid();copy.updatedAt=Date.now();
+  copy.id=uid();copy.createdAt=newPropertyCreatedAt();copy.updatedAt=Date.now();
   delete copy._metaAt;delete copy._fieldUpdatedAt;
   for(const slot of PropertyCore.linkSlots(settings)){
     const name=slot.name.normalize("NFKC").replace(/\s/g,"");
@@ -8709,7 +8743,7 @@ function revealNewItemCategory(category){
 function addTableRow(){
   if (!editMode){ editMode = true; saveEditMode(); }
   if (searchEl.value){ searchEl.value = ""; }   // 清除搜尋:否則新增的空白列會被搜尋過濾掉、看不到也無法輸入
-  const it = { id: uid(), name:"", cat:"", layout:"", floor:"", price:"", addr:"", due:"", agent:"", tel:"", store:"", note:"", note2:"", note3:"", t1:"", t2:"", t3:"", url591:null, urlLeju:null, urlI:null, url4:null, ...newLinkNames(), updatedAt: Date.now() };
+  const it = { id: uid(), createdAt:newPropertyCreatedAt(), name:"", cat:"", layout:"", floor:"", price:"", addr:"", due:"", agent:"", tel:"", store:"", note:"", note2:"", note3:"", t1:"", t2:"", t3:"", url591:null, urlLeju:null, urlI:null, url4:null, ...newLinkNames(), updatedAt: Date.now() };
   const filtersCleared = applyColFilters([it]).length === 0;
   if (filtersCleared) clearAllColFilters();
   items.push(it);
@@ -10903,7 +10937,7 @@ function saveForm(event){
     items[i]={...next,updatedAt:Date.now()};
   } else {
     setDueValue(rec,rec.due);
-    rec.id=uid();
+    rec.id=uid();rec.createdAt=newPropertyCreatedAt();
     items.push({...rec,updatedAt:Date.now()});
   }
   // Commit a new category and its item together, including after draft recovery.
