@@ -4172,7 +4172,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.17M";
+const APP_VERSION = "2026.12.20A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14049,6 +14049,7 @@ function hideNeedHover(){
   needHoverCell = null;
 }
 if (window.matchMedia && window.matchMedia("(hover: hover)").matches){
+  window.addEventListener("pointerdown", hideNeedHover, true);
   // 重繪也能觸發 mouseover。只在前景視窗收到游標移動時開啟預覽。
   tableWrap.addEventListener("pointermove", e => {
     if (e.pointerType === "touch" || e.buttons || openNeedId || document.hidden || !document.hasFocus()) return;
