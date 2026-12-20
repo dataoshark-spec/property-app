@@ -4172,7 +4172,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.20C";
+const APP_VERSION = "2026.12.20D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7049,7 +7049,7 @@ function insertTableAddition(body,list,addedId,head,cols,dataKey){
   observeTableLinks();queueTableDueFit();
   return true;
 }
-function renderTable(list, reopening, modeSwitch, syncing=false,addedId){
+function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searching=false){
   hideNeedHover();
   const head = tHeadHTML();
   const cols = colGroupHTML();
@@ -7075,6 +7075,14 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId){
   const sTop = wasHidden ? hiddenTablePosition.top : oldScroll?.scrollTop || 0;
   const sLeft = wasHidden ? hiddenTablePosition.left : oldScroll?.scrollLeft || 0;
   const body=oldScroll?.querySelector("tbody");
+  // A narrower search can still match exactly the same ordered records.
+  // Reuse the edit grid only if its source, columns and editor state are intact.
+  if(searching && editMode && !wasHidden && list.length && !openNeedId && !tselMode && !duplicateHighlightId &&
+     modeSource?.edit && !modeSource.changed && modeSource.body===body && modeSource.dataKey===dataKey &&
+     modeSource.head===head && modeSource.cols===cols && body.rows.length===list.length &&
+     list.every((item,i)=>body.rows[i].dataset.id===item.id) &&
+     !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row') &&
+     !catTrigger && !tableWrap.classList.contains("bulk-on"))return;
   if(addedId && !wasHidden && insertTableAddition(body,list,addedId,head,cols,dataKey))return;
   // Switching to cards exits edit mode. If that was the only change, the
   // returning table can switch its controls in place just like the pencil.
@@ -7212,15 +7220,23 @@ function autoFitColumn(field){
   colW[field] = w; setColWidth(field, w); saveColW(); onLocalChange("settings");
 }
 // 拖曳 + 雙擊偵測(滑鼠/手機皆可)
-let _rz = null, _lastRzField = null, _lastRzTime = 0;
+let _rz = null, _lastRzField = null, _lastRzTime = 0, resizeTouchId = null;
+// Chrome may retarget the synthesized tap to the filter under a newly moved grip.
+tableWrap.addEventListener("click", e=>{
+  if(resizeTouchId===null || e.pointerId!==resizeTouchId || e.pointerType!=="touch")return;
+  resizeTouchId=null;
+  e.preventDefault();e.stopImmediatePropagation();
+},true);
 tableWrap.addEventListener("pointerdown", e => {
-  const h = e.target.closest(".col-resize"); if (!h) return;
+  const h = e.target.closest(".col-resize");
+  if(e.isPrimary)resizeTouchId=h && e.pointerType==="touch" ? e.pointerId : null;
+  if (!h || _rz || !e.isPrimary || e.button!==0) return;
   e.preventDefault(); e.stopPropagation();
   const field = h.dataset.field, now = Date.now();
   if (field === _lastRzField && (now - _lastRzTime) < 500){ _lastRzTime = 0; _lastRzField = null; autoFitColumn(field); return; }  // 350ms 內同欄再按=雙擊自適應
   _lastRzField = field; _lastRzTime = now;
   const th = h.closest("th"), idx = tableFields().indexOf(field);
-  _rz = { field, startX: e.clientX, startW: th.offsetWidth, hMin: colHeaderMin(idx), h, moved: false };
+  _rz = { id:e.pointerId, field, startX: e.clientX, startW: th.offsetWidth, hMin: colHeaderMin(idx), h, moved: false };
   h.classList.add("dragging"); document.body.classList.add("col-resizing");
 });
 tableWrap.addEventListener("dblclick", e => {
@@ -7228,14 +7244,25 @@ tableWrap.addEventListener("dblclick", e => {
   if (h && h.dataset.field){ e.preventDefault(); e.stopPropagation(); autoFitColumn(h.dataset.field); }
 });
 window.addEventListener("pointermove", e => {
-  if (!_rz) return;
+  if (!_rz || _rz.id!==e.pointerId) return;
+  if(e.pointerType==="mouse" && !(e.buttons&1)){_rzEnd();return;}
   _rz.moved = true;
   const w = Math.max(_rz.hMin, Math.min(COLW_MAX, _rz.startW + (e.clientX - _rz.startX)));  // 下限=欄名寬
   colW[_rz.field] = w; setColWidth(_rz.field, w);
 });
-function _rzEnd(){ if (!_rz) return; const moved = _rz.moved; _rz.h.classList.remove("dragging"); document.body.classList.remove("col-resizing"); _rz = null; if (moved){ saveColW(); onLocalChange("settings"); } }
+function _rzEnd(event){
+  if(!_rz || (event?.pointerId!=null && event.pointerId!==_rz.id))return;
+  const {moved,h}=_rz;
+  // Only two completed taps, never drags or interruptions, mean auto-fit.
+  if(moved || event?.type!=="pointerup"){_lastRzField=null;_lastRzTime=0;}
+  h.classList.remove("dragging");document.body.classList.remove("col-resizing");
+  _rz=null;
+  if(moved){saveColW();onLocalChange("settings");}
+}
 window.addEventListener("pointerup", _rzEnd);
 window.addEventListener("pointercancel", _rzEnd);
+window.addEventListener("blur", _rzEnd);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)_rzEnd();});
 function observeTableHeader(headWrap, bodyWrap){
   tableWrap._headerResize?.disconnect();
   function syncHeaderHeight(height){
@@ -7283,7 +7310,8 @@ function isNeedExpEditing(){
 // 注意:唯讀詳情(detailBg)不算忙碌——雲端合併已走 _pendingMerge,關詳情再套用;
 // 若把 detail 算 busy,瀏覽卡片時燈會一直橘黃閃(pending)、同步也被卡住。
 window.isTableBusy = function({includeCategoryManager=true}={}){
-  if (needOrderBusy) return true;
+  // A readback replaces the live header and cells. Wait for release, not for exit from multi-select.
+  if (needOrderBusy || _rz || window.PropertyBulkSelection?.dragging()) return true;
   if (modalBg.classList.contains("open")) return true;   // 編輯/新增表單才算忙碌
   const a = document.activeElement;
   if (a && a.classList && a.classList.contains("tcell") && a.getAttribute("contenteditable") === "true") return true;
@@ -7406,7 +7434,7 @@ function startTableTextDraft(cell){
     cell.removeAttribute("data-store-preview");
     if(cell.firstElementChild)cell.textContent=cell.textContent;
   }
-  cell.toggleAttribute("data-desktop-draft",cell.closest("[data-quick-edit]") !== null || matchMedia("(hover:hover) and (pointer:fine)").matches);
+  // Typed text stays local to this cell until confirmation, blur or flushEditing().
   cell.removeAttribute("data-expanded-editor");
   cell.setAttribute("contenteditable","true");
 }
@@ -7415,7 +7443,6 @@ function tableTextChanged(cell){
   clearTimeout(cell._saveT);
   if(composingTableText.has(cell))return;
   sizeTableEditor(cell);
-  if (!cell.hasAttribute("data-desktop-draft")) cell._saveT = setTimeout(()=>{if(cell.isConnected) tCommitCell(cell);},200);
 }
 function tCellExitEdit(cell, opts){
   if (!tCellIsEditing(cell)) return;
@@ -7691,7 +7718,10 @@ tableWrap.addEventListener("dblclick", e => {
 tableWrap.addEventListener("keydown", e=>{
   const c = e.target;
   if (!c.classList || !c.classList.contains("tcell") || !c.dataset.field) return;
-  if (e.isComposing || e.keyCode===229) return;
+  if (e.isComposing || e.keyCode===229 || composingTableText.has(c)){
+    if(e.key==="Escape" || e.key==="Enter")e.stopPropagation();
+    return;
+  }
   if (e.key === "Enter"){
     e.preventDefault();
     if (tCellIsEditing(c)) tCellExitEdit(c);
@@ -7699,12 +7729,10 @@ tableWrap.addEventListener("keydown", e=>{
   } else if (e.key === "Escape"){
     if (tCellIsEditing(c)){
       e.preventDefault();
-      if (c.hasAttribute("data-desktop-draft")){
-        e.stopPropagation();
-        c.textContent = tFindItem(c)?.[c.dataset.field] ?? "";
-        c.removeAttribute("aria-invalid");
-        tCellExitEdit(c,{commit:false});
-      } else tCellExitEdit(c);
+      e.stopPropagation();
+      c.textContent = tFindItem(c)?.[c.dataset.field] ?? "";
+      c.removeAttribute("aria-invalid");
+      tCellExitEdit(c,{commit:false});
       tCellSelect(c);
     }
     else c.blur();
@@ -9132,26 +9160,41 @@ document.getElementById("viewBtn").addEventListener("click", () => {
     if(e.target===document || e.target.classList?.contains("tbody-wrap"))lastScroll=performance.now();
   },{capture:true,passive:true});
   document.addEventListener("touchstart",e=>{
+    if(e.touches.length!==1){if(press)press.moved=true;return;}
     cancel();
-    if(e.touches.length!==1)return;
     const button=e.target.closest("button");
     if(!buttons.includes(button)||button.disabled)return;
     const t=e.touches[0],now=performance.now();
-    if(now-lastScroll<140)press={button,id:t.identifier,x:t.clientX,y:t.clientY,time:now};
+    press={button,id:t.identifier,x:t.clientX,y:t.clientY,time:now,fling:now-lastScroll<140,
+           tolerance:button.id==="modeBtn"?8:9,moved:false};
   },{capture:true,passive:true});
+  const outside=(start,t)=>!t || t.identifier!==start.id || Math.hypot(t.clientX-start.x,t.clientY-start.y)>start.tolerance;
   for(const button of buttons){
+    const track=e=>{
+      if(press?.button!==button || e.pointerType!=="touch" || !e.isPrimary)return;
+      const far=p=>Math.hypot(p.clientX-press.x,p.clientY-press.y)>press.tolerance;
+      if(far(e) || e.getCoalescedEvents?.().some(far) ||
+         (e.type==="pointerup" && !button.contains(document.elementFromPoint(e.clientX,e.clientY))))press.moved=true;
+    };
+    button.addEventListener("pointermove",track,{passive:true});
+    button.addEventListener("pointerup",track,{passive:true});
     button.addEventListener("touchcancel",cancel,{passive:true});
-    button.addEventListener("pointercancel",cancel);
+    button.addEventListener("pointercancel",()=>{if(press?.button===button)press.moved=true;});
     button.addEventListener("touchmove",e=>{
-      const t=e.touches[0];
-      if(press && (e.touches.length!==1 || Math.hypot(t.clientX-press.x,t.clientY-press.y)>9))cancel();
+      if(press?.button===button && (e.touches.length!==1 || outside(press,e.touches[0])))press.moved=true;
     },{passive:true});
     button.addEventListener("touchend",e=>{
       const start=press,t=e.changedTouches[0];
+      if(!start || start.button!==button || !t || t.identifier!==start.id)return;
       cancel();
-      if(!start || start.button!==button || !e.cancelable || e.defaultPrevented || e.touches.length || !t || t.identifier!==start.id ||
-         performance.now()-start.time>450 || Math.hypot(t.clientX-start.x,t.clientY-start.y)>9 ||
-         !button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
+      if(!e.cancelable || e.defaultPrevented)return;
+      // Chrome can deliver the final coordinates without an intermediate touchmove.
+      if(start.moved || e.touches.length || outside(start,t) || !button.contains(document.elementFromPoint(t.clientX,t.clientY))){
+        e.preventDefault();
+        delete button.dataset.touchMode;
+        return;
+      }
+      if(!start.fling || performance.now()-start.time>450)return;
       e.preventDefault();
       button.click();
     },{passive:false});
@@ -9245,8 +9288,10 @@ function retainAddressEditPositions(sorted){
   for(const {index,item} of pinned)result.splice(index,0,item);
   return result;
 }
+let _searchDeb = null;
 function applyFilter(reason,addedId){
   if (switchingListView) return;
+  clearTimeout(_searchDeb);
   if(checkedFilterFrame!==null||checkedFilterTask!==null)cancelCheckedFilterRefresh();
   if(reason!=="sync")editedTableAddresses.clear();
   window.propertyUndo?.refresh();
@@ -9277,7 +9322,7 @@ function applyFilter(reason,addedId){
   if (viewMode === "table"){
     cardsEl.hidden = true;
     syncTableMode();
-    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId);
+    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId,reason==="search");
   } else {
     if (!tableWrap.hidden){
       const body = tableWrap.querySelector(".tbody-wrap");
@@ -9450,12 +9495,24 @@ filterTabsRow.addEventListener("click", e => {
     applyFilter();
   }
 });
-let _searchDeb = null;
 function filterSearchResults(){applyFilter("search");}
-searchEl.addEventListener("input", event => {
+let composingSearch=false;
+searchEl.addEventListener("compositionstart",()=>{
+  composingSearch=true;
   clearTimeout(_searchDeb);
-  if(!event.isComposing && (activeLinkLookup || linkLookupUrl(searchEl.value)))filterSearchResults();
-  else _searchDeb = setTimeout(filterSearchResults,150);
+});
+searchEl.addEventListener("compositionend",()=>{
+  composingSearch=false;
+  // Some keyboards finish without a final input event. A trailing input
+  // replaces this job, including the immediate URL lookup path.
+  clearTimeout(_searchDeb);
+  _searchDeb=setTimeout(filterSearchResults,150);
+});
+searchEl.addEventListener("input",event=>{
+  clearTimeout(_searchDeb);
+  if(composingSearch || event.isComposing)return;
+  if(activeLinkLookup || linkLookupUrl(searchEl.value))filterSearchResults();
+  else _searchDeb=setTimeout(filterSearchResults,150);
 });
 // 自訂搜尋清除鈕:有字就顯示(不受聚焦影響);點了清空並更新列表
 document.getElementById("searchClear").addEventListener("click", () => { clearTimeout(_searchDeb); searchEl.value = ""; filterSearchResults(); });
@@ -18863,6 +18920,7 @@ function clear(){
  hideMenu();paint();
 }
 window.PropertyBulkSelection={
+ dragging(){return !!(touchCell || (gesture && !gesture.pending));},
  // Keep the selection controls in step with the add button, even if no rows change.
  syncDeleteMode(){if(tselMode)clear();else paintControls();},
  ownsRelease(id){return touchCell?.id===id || (gesture?.id===id && !gesture.pending);},
