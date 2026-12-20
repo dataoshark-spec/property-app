@@ -2616,8 +2616,9 @@ dialog.need-order-mini[open]{background:#091a2e38;z-index:1999999;overscroll-beh
 .history-tools{display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card);flex-shrink:0}
 .history-tools button{font:600 13px/1.25 system-ui;color:var(--accent-deep);background:transparent;border:0;cursor:pointer}
 .history-tools button{width:77px;min-height:36px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
-#app:not(.table-mode) .history-tools button{width:36px;padding:0}
-#app:not(.table-mode) .history-tools button span{display:none}
+/* A view switch should only restyle these controls, not every button/span in the grid. */
+#app:not(.table-mode) .history-tools .history-tool-btn{width:36px;padding:0}
+#app:not(.table-mode) .history-tools .history-label{display:none}
 .history-tools button+button{border-left:1px solid var(--line)}
 .history-tools svg{width:17px;height:17px;flex:none}#tryRedo svg{transform:scaleX(-1)}
 .history-tools button:disabled{color:var(--ink-soft);background:var(--surface-2);cursor:default}
@@ -2804,7 +2805,7 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
       </div>
       <div class="search">
         <div class="search-box">
-          <span class="url-search-mode" aria-hidden="true">網址<span>查詢</span></span>
+          <span class="url-search-mode" aria-hidden="true">網址<span class="url-search-suffix">查詢</span></span>
           <span id="urlSearchStatus" class="url-search-status" role="status"></span>
           <input id="search" type="search" placeholder="關鍵字搜尋" aria-label="搜尋案名、地址、售價、格局、樓層" title="可用「／」分隔多個條件,全部符合才顯示。例:北屯／大樓／322">
           <button type="button" class="search-clear" id="searchClear" aria-label="清除搜尋" title="清除搜尋">✕</button>
@@ -4172,7 +4173,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.20F";
+const APP_VERSION = "2026.12.20G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7078,6 +7079,9 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
     }
     return;
   }
+  // A card edit or a filter can change part of the hidden read-only grid.
+  // Only a still-valid snapshot may supply rows for the return trip.
+  const returningBody=reopening && tableWrap.hidden && !editMode && renderedTable?.body;
   renderedTable = null;
   const oldScroll = tableWrap.querySelector(".tbody-wrap");
   const wasHidden = tableWrap.hidden;
@@ -7100,23 +7104,33 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
      modeSource && !modeSource.changed && modeSource.body===body && modeSource.edit!==editMode && modeSource.dataKey===dataKey &&
      body.rows.length===list.length && list.every((item,i)=>body.rows[i].dataset.id===item.id) &&
      !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row')){
-    tableWrap.hidden=false;
-    const mw=colSumMinWidth();
+    // Restore the read controls before measuring the returning grid. Measuring
+    // its old edit header would force a second style/layout pass over every row.
+    const mw=wasHidden?null:colSumMinWidth();
     const headWrap=tableWrap.querySelector(".thead-wrap");
     headWrap.querySelector("thead tr").innerHTML=head;
     for(const table of tableWrap.querySelectorAll(".ptable")){
-      table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);table.style.minWidth=mw+"px";
+      table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);
+      if(!wasHidden)table.style.minWidth=mw+"px";
     }
     updateTableModeRows(Array.from(body.rows),list);
     bindTrashTouches();
     modeSource={body,dataKey,edit:editMode,head,cols};
+    if(wasHidden){
+      tableWrap.hidden=false;
+      const width=colSumMinWidth()+"px";
+      for(const table of tableWrap.querySelectorAll(".ptable")){
+        if(table.style.minWidth!==width)table.style.minWidth=width;
+      }
+    }
     oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;
     if(key)renderedTable={key,body};
     queueTableDueFit();queueTableLinkFit();
     return;
   }
   const source=modeSource;
-  const patch=!wasHidden && body && source?.body===body && source.edit===editMode &&
+  const patch=body && source?.body===body && source.edit===editMode &&
+     (!wasHidden || (returningBody===body && source.head===head)) &&
      source.cols===cols && !source.changed && list.length && !addedId &&
      !openNeedId && !tselMode && !catTrigger && !duplicateHighlightId && !duplicatePendingId &&
      !tableWrap.matches(".bulk-on,.tsel-on") && !body.contains(document.activeElement) &&
@@ -7130,9 +7144,10 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
     hideTableRowActions();
     modeSource={body,dataKey,edit:editMode,head,cols};
     if(key)renderedTable={key,body};
-    if(sTop)oldScroll.scrollTop=sTop;
-    if(sLeft)oldScroll.scrollLeft=sLeft;
-    if(patch==="retained"){
+    if(wasHidden)tableWrap.hidden=false;
+    if(sTop || wasHidden)oldScroll.scrollTop=sTop;
+    if(sLeft || wasHidden)oldScroll.scrollLeft=sLeft;
+    if(!wasHidden && patch==="retained"){
       // Existing rows already have fitted dates and store labels. Reordering
       // them does not change any column geometry or the active link observer.
       return true;
@@ -11652,10 +11667,13 @@ function closeOtherOverlays(keep){
 function needSeg(it, sg){ return sg===2 ? (it.note2||"") : sg===3 ? (it.note3||"") : (it.note||""); }
 // 表格固定依備註、注意、其它取第一段可見內容；只產生顯示文字，不改原文或欄位順序。
 function notePreviewHTML(it){
-  const box=document.createElement("div");
+  let box;
   for(const key of ["note","note2","note3"]){
     const value=String(it[key]||"");
     if(!value.trim())continue;
+    if(/^[\p{Script=Han}A-Za-z0-9 ]+$/u.test(value))
+      return '<span class="tneed-has">'+esc(value.trim().replace(/ +/g," "))+'</span>';
+    box ||= document.createElement("div");
     box.innerHTML=needToViewHTML(value);
     const text=Array.from(box.childNodes,node=>node.textContent||"").join(" ").replace(/[\u200B\uFEFF]/g,"").replace(/\s+/g," ").trim();
     if(text)return `<span class="tneed-has">${esc(text)}</span>`;
@@ -17288,7 +17306,7 @@ function handleQuickLinkClick(event){
   const labels = {note:'備註',note2:'注意',note3:'其它',price:'售價',agent:'承辦',name:'案名',store:'門市',t1:'備註標題',t2:'注意標題',t3:'其它標題',addr:'地址',layout:'格局',floor:'樓層',tel:'電話',due:'到期日',cat:'類別'};
   const tools = document.createElement('div');
   tools.className = 'history-tools';
-  tools.innerHTML=['tryUndo','tryRedo'].map(id=>'<button id="'+id+'" type="button">'+'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 11 11 3v5c6.1.2 10.3 4 11 12-2.7-4.7-6-6.5-11-6.5V19z"/></svg>'+'<span>'+(id==='tryUndo'?'還原':'重做')+'</span></button>').join('');
+  tools.innerHTML=['tryUndo','tryRedo'].map(id=>'<button class="history-tool-btn" id="'+id+'" type="button">'+'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 11 11 3v5c6.1.2 10.3 4 11 12-2.7-4.7-6-6.5-11-6.5V19z"/></svg>'+'<span class="history-label">'+(id==='tryUndo'?'還原':'重做')+'</span></button>').join('');
   const historyControls = document.createElement('div');
   historyControls.className = 'history-controls';
   historyControls.append(tools);
@@ -18677,7 +18695,7 @@ gutter.addEventListener('click',e=>{
  #app.table-mode .search:has(#bulkDesktopExit:not([hidden])) #search:placeholder-shown{padding-right:4px}
  #app.table-mode .search:has(#bulkDesktopExit:not([hidden])) #search::placeholder{font-size:clamp(12px,calc(14vw - 32px),1rem)}
  #app.table-mode .search:has(#bulkDesktopExit:not([hidden])) .search-clear{right:2px;width:24px}
- #app.table-mode .search:has(#bulkDesktopExit:not([hidden])) .url-search-mode span{display:none}
+ #app.table-mode .search:has(#bulkDesktopExit:not([hidden])) .url-search-mode .url-search-suffix{display:none}
  #app.table-mode .search:has(#bulkDesktopExit:not([hidden])) .url-search-active #search{padding-left:44px}
 }
 @media(pointer:fine) and (max-width:350px){
@@ -18703,7 +18721,7 @@ gutter.addEventListener('click',e=>{
  #app.table-mode .search:has(#bulkTouch:not([hidden])) .add-obj{padding-inline:16px}
 }
 @media(pointer:coarse) and (max-width:412px){
- #app.table-mode .search:has(#bulkTouch:not([hidden])) .url-search-mode span{display:none}
+ #app.table-mode .search:has(#bulkTouch:not([hidden])) .url-search-mode .url-search-suffix{display:none}
  #app.table-mode .search:has(#bulkTouch:not([hidden])) .url-search-active #search{padding-left:44px}
 }
 @media(pointer:coarse) and (max-width:819px){
