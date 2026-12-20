@@ -4172,7 +4172,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.20B";
+const APP_VERSION = "2026.12.20C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -19039,17 +19039,65 @@ function beginCellSweep(tap){
  const pane=tap.el.closest('.tbody-wrap'),visible=rows();
  const start=visible.indexOf(tap.el.closest('tr[data-id]'));
  if(start<0||!pane)return;
- const field=JSON.parse(tap.key)[1];
+ const col=tap.el.closest('td').cellIndex,fields=tableFields(),links=linkSlotIds();
+ const tracks=fields.flatMap((field,index)=>field==='links'
+  ? links.map(slot=>({index,field:'link:'+slot,slot})): [{index,field}]);
  guardHeldContact(tap.target);
- tap.drag={pane,rows:visible,anchor:start,cur:start,field,slot:slotFor(field),
-  col:tap.el.closest('td').cellIndex,added:new Set(),startY:tap.y,y:tap.y,raf:0,lastTime:0};
+ tap.drag={pane,rows:visible,anchor:start,cur:start,col,lastCol:col,fields,tracks,
+  field:JSON.parse(tap.key)[1],base:new Set(selection),previousAnchor:anchor,
+  startX:tap.x,startY:tap.y,x:tap.x,y:tap.y,raf:0,lastTime:0};
  tap.el.removeAttribute('data-bulk-press');
  swallowClick=true;waitForCellClick=false;anchor=tap.key;
- if(!selection.has(tap.key)){
-  tap.drag.added.add(start);
-  toggleVisibleCell(tap.key,tap.el);
- }
+ if(!selection.has(tap.key))toggleVisibleCell(tap.key,tap.el);
  if(document.activeElement!==table)focusTable();
+}
+// Match the rendered column widths. Cross 16px into a new column to add it,
+// and 5px back into the previous one to shrink the rectangle.
+function sweepColumn(d,x){
+ const cells=d.rows[d.anchor].cells;
+ let i=0,rect=cells[0].getBoundingClientRect();
+ while(i<d.fields.length-1&&x>=rect.right)rect=cells[++i].getBoundingClientRect();
+ const last=d.lastCol;
+ if(i===last)return i;
+ const back=(i-d.col)*(last-d.col)>=0&&Math.abs(i-d.col)<Math.abs(last-d.col);
+ const gap=back?5:16;
+ return i>last?(x>=rect.left+gap?i:i-1):(x<=rect.right-gap?i:i+1);
+}
+function sweepTrack(d,track,first,last,add){
+ const {index,field,slot}=track;
+ for(let i=first;i<=last;i++){
+  const row=d.rows[i],td=row.cells[index],key=token(row.dataset.id,field);
+  if(add?selection.has(key):d.base.has(key)||!selection.has(key))continue;
+  if(add)selection.add(key);else selection.delete(key);
+  const chip=slot&&td.querySelector('.tchip[data-slot="'+slot+'"]');
+  const el=slot?(chip||td.querySelector('.more-links')):td;
+  if(!el)continue;
+  // Several overflow platforms share the same visible +N button.
+  if(!add&&slot&&!chip&&d.tracks.some(t=>t.slot&&selection.has(token(row.dataset.id,t.field))&&
+     !td.querySelector('.tchip[data-slot="'+t.slot+'"]')))continue;
+  const cls=slot?'bulk-slot':'bulk-cell';
+  if(add)painted.set(el,cls);else painted.delete(el);
+  el.classList.toggle(cls,add);
+ }
+}
+function sweepRectangle(d,row,col){
+ if(row===d.cur&&col===d.lastCol)return;
+ const low=Math.min(row,d.anchor),high=Math.max(row,d.anchor);
+ const oldLow=Math.min(d.cur,d.anchor),oldHigh=Math.max(d.cur,d.anchor);
+ // Inside Links, a vertical gesture only owns its initial platform.
+ // Crossing the column boundary includes each platform exactly once.
+ const includes=(track,end)=>end===d.col?track.field===d.field:
+  track.index>=Math.min(d.col,end)&&track.index<=Math.max(d.col,end);
+ for(const track of d.tracks){
+  const was=includes(track,d.lastCol),now=includes(track,col);
+  if(was!==now)sweepTrack(d,track,now?low:oldLow,now?high:oldHigh,now);
+  else if(now){
+   if(low!==oldLow)sweepTrack(d,track,Math.min(low,oldLow),Math.max(low,oldLow)-1,low<oldLow);
+   if(high!==oldHigh)sweepTrack(d,track,Math.min(high,oldHigh)+1,Math.max(high,oldHigh),high>oldHigh);
+  }
+ }
+ d.cur=row;d.lastCol=col;
+ countTextNode.data='已選 '+selection.size+' 格';
 }
 function paintCellSweep(final=false,time=0){
  const d=touchCell?.drag;
@@ -19057,44 +19105,32 @@ function paintCellSweep(final=false,time=0){
  d.raf=0;
  const sc=d.pane;
  if(!touchSelecting||!available()||!sc.contains(d.rows[d.anchor])||!sc.isConnected){
-  releaseTouchCell();return;
+  interruptCellSweep();return;
  }
  const box=sc.getBoundingClientRect(),vv=window.visualViewport;
  const top=Math.max(box.top+sc.clientTop+sc.querySelector('.thead-wrap').offsetHeight,vv?.offsetTop||0);
  const bottom=Math.min(box.top+sc.clientTop+sc.clientHeight,vv?vv.offsetTop+vv.height:innerHeight);
- if(bottom<=top){d.lastTime=0;return;}
+ // The scroller extends behind a fixed marker rail to the left of the table.
+ const left=Math.max(table.getBoundingClientRect().left+table.clientLeft,vv?.offsetLeft||0);
+ const right=Math.min(box.left+sc.clientLeft+sc.clientWidth,vv?vv.offsetLeft+vv.width:innerWidth);
+ if(bottom<=top||right<=left){d.lastTime=0;return;}
  const scale=vv?.scale||1;
- const band=Math.min(28/scale,(bottom-top)/4);
- const edge=d.y<d.startY&&d.y<top+band?-1:d.y>d.startY&&d.y>bottom-band?1:0;
- if(!final&&edge){
-  const prev=sc.scrollTop,dt=d.lastTime?Math.max(1,Math.min(32,time-d.lastTime)):16;
-  d.lastTime=time;
-  sc.scrollTop+=edge*Math.max(1,Math.round(dt*.42/scale));
-  if(sc.scrollTop!==prev)d.raf=requestAnimationFrame(cellSweepFrame);
-  else d.lastTime=0;
+ const direction=(value,start,near,far)=>{
+  const band=Math.min(26/scale,(far-near)/4);
+  return value<near+band&&value<start-7?-1:value>far-band&&value>start+7?1:0;
+ };
+ const dx=direction(d.x,d.startX,left,right),dy=direction(d.y,d.startY,top,bottom);
+ if(!final&&(dx||dy)){
+  const x=sc.scrollLeft,y=sc.scrollTop,dt=d.lastTime?Math.max(1,Math.min(35,time-d.lastTime)):16;
+  if(dx)sc.scrollLeft=x+dx*Math.max(1,Math.round(dt*.31/scale));
+  if(dy)sc.scrollTop=y+dy*Math.max(1,Math.round(dt*.37/scale));
+  if(sc.scrollLeft!==x||sc.scrollTop!==y){
+   d.lastTime=time;d.raf=requestAnimationFrame(cellSweepFrame);
+  }else d.lastTime=0;
  }else d.lastTime=0;
- // Reuse the trash sweep's row lookup. The pointer may be outside the
- // original column, over a different link chip or over an expanded note.
- const next=_tselDragIndex(d,Math.max(top+.5,Math.min(bottom-.5,d.y)));
- if(next===d.cur)return;
- const lo=Math.min(d.anchor,next),hi=Math.max(d.anchor,next);
- for(let i=Math.min(d.cur,next);i<=Math.max(d.cur,next);i++){
-  const row=d.rows[i],key=token(row.dataset.id,d.field);
-  const add=i>=lo&&i<=hi;
-  if(add ? selection.has(key) : !d.added.delete(i))continue;
-  const td=row.cells[d.col];
-  const el=d.slot?td.querySelector('.tchip[data-slot="'+d.slot+'"]'):td;
-  if(!el)continue;
-  const cls=d.slot?'bulk-slot':'bulk-cell';
-  if(add){
-   d.added.add(i);selection.add(key);painted.set(el,cls);
-  }else{
-   selection.delete(key);painted.delete(el);
-  }
-  el.classList.toggle(cls,add);
- }
- d.cur=next;
- countTextNode.data='已選 '+selection.size+' 格';
+ const row=_tselDragIndex(d,Math.max(top+.5,Math.min(bottom-.5,d.y)));
+ const col=sweepColumn(d,Math.max(left+.5,Math.min(right-.5,d.x)));
+ sweepRectangle(d,row,col);
 }
 function cellSweepFrame(time){paintCellSweep(false,time);}
 function moveCellSweep(e){
@@ -19108,13 +19144,23 @@ function moveCellSweep(e){
  }
  if(!e.cancelable){interruptCellSweep();return;}
  e.preventDefault();
- if(d.y===p.clientY)return;
- d.y=p.clientY;
+ queueCellSweep(d,p);
+}
+// Chrome can report small moves through pointermove before any touchmove.
+// Both sources share the pending frame. Only touchmove owns native scrolling.
+function queueCellSweep(d,p){
+ if(d.x===p.clientX&&d.y===p.clientY)return;
+ d.x=p.clientX;d.y=p.clientY;
  if(!d.raf)d.raf=requestAnimationFrame(cellSweepFrame);
 }
 function interruptCellSweep(){
  if(!touchCell)return;
+ const d=touchCell.drag;
  releaseTouchCell();swallowClick=true;releasedCell=null;
+ if(d){
+  selection=d.base;anchor=d.previousAnchor;
+  if(touchSelecting&&available())paint();
+ }
 }
 window.addEventListener('touchcancel',interruptCellSweep,true);
 window.addEventListener('pagehide',interruptCellSweep);
@@ -19176,7 +19222,10 @@ window.addEventListener('pointerdown',e=>{
  else choose(anchor,key,base,add&&!e.shiftKey);
 },true);
 window.addEventListener('pointermove',e=>{
- if(touchCell?.id===e.pointerId&&!touchCell.drag&&Math.hypot(e.clientX-touchCell.x,e.clientY-touchCell.y)>8){
+ if(touchCell?.id===e.pointerId&&touchCell.drag){
+  queueCellSweep(touchCell.drag,e);return;
+ }
+ if(touchCell?.id===e.pointerId&&Math.hypot(e.clientX-touchCell.x,e.clientY-touchCell.y)>8){
   releaseTouchCell();swallowClick=true;
  }
  if(!gesture||e.pointerId!==gesture.id||!e.buttons)return;
@@ -19195,7 +19244,7 @@ window.addEventListener('pointerup',e=>{
   if(touchCell.drag){
    const d=touchCell.drag;
    if(d.raf)cancelAnimationFrame(d.raf);
-   d.y=e.clientY;paintCellSweep(true);
+   d.x=e.clientX;d.y=e.clientY;paintCellSweep(true);
    releaseTouchCell();swallowClick=true;return;
   }
   const tap=touchCell;releaseTouchCell();swallowClick=true;
