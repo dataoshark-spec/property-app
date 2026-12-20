@@ -4172,7 +4172,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.20D";
+const APP_VERSION = "2026.12.20E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6929,40 +6929,50 @@ function trowHTML(d){
     delCell +
   `</tr>`;
 }
-// A sort may move existing read-only rows if their freshly generated content still matches.
-// Model updates, edit mode, expanded rows and membership changes use the normal renderer.
-let lastListMarkup = new Map();
 let hiddenTablePosition = {top:0, left:0};
-function listMarkup(list, render){
-  lastListMarkup = new Map();
-  return list.map(item => {
-    const html = render(item);
-    if (!editMode) lastListMarkup.set(item.id, html);
-    return html;
-  }).join("");
-}
-function reorderList(list){
-  renderedTable = null;
-  renderedCards = null;
-  if (editMode || openNeedId || tselMode || selectMode || !list.length || lastListMarkup.size !== list.length) return false;
-  const table = viewMode === "table";
-  const parent = table ? tableWrap.querySelector(".tbody-wrap tbody") : cardsEl;
-  if (!parent || parent.children.length !== list.length || parent.contains(document.activeElement)) return false;
-  const nodes = new Map(Array.from(parent.children, node => [node.dataset.id, node]));
-  const render = table ? trowHTML : cardHTML;
-  if (!list.every(item => nodes.has(item.id) && lastListMarkup.get(item.id) === render(item))) return false;
-  const scroller = table ? tableWrap.querySelector(".tbody-wrap") : document.scrollingElement;
-  const top = scroller.scrollTop;
-  let next = parent.firstElementChild;
-  for (const item of list){
-    const node = nodes.get(item.id);
-    if (node === next) next = next.nextElementSibling;
-    else if (parent.moveBefore) parent.moveBefore(node, next);
-    else parent.insertBefore(node, next);
+// Inline controls can change a row between two list paints, including an
+// undo to its original value. Never reuse such a row from the old snapshot.
+const touchedRows = new WeakSet();
+
+// Use the last immutable render key, not the live mutable records. Only keep
+// rows still on screen, with matching display settings and identical data.
+// Discard filtered-out rows rather than retaining hidden copies of them.
+function patchList(parent, list, previousKey, render){
+  const [appearance, links, lookup, day, previous] = JSON.parse(previousKey);
+  if(previous.length!==parent.childElementCount || !previous.length ||
+     day!==new Date().toDateString() || lookup!==activeLinkLookup ||
+     JSON.stringify(links)!==JSON.stringify(linkPreferences))return false;
+  if(render===trowHTML){
+    const colors=Array.from(new Set(previous.map(item=>item.cat)),catColor);
+    if(colors.some((color,i)=>color!==appearance[i]))return false;
+  }else if(appearance!==density)return false;
+  const nodes=Array.from(parent.children);
+  const prior=new Map();
+  for(let i=0;i<nodes.length;i++){
+    const item=previous[i], node=nodes[i];
+    if(node.dataset.id!==item.id || prior.has(item.id))return false;
+    if(!touchedRows.has(node))prior.set(item.id,{item,node});
   }
-  if (top && scroller.scrollTop !== top) scroller.scrollTop = top;
-  if (table){hideNeedHover();observeTableLinks();}
-  return true;
+  const kept=new Map();
+  for(const item of list){
+    const old=prior.get(item.id);
+    if(old && JSON.stringify(item)===JSON.stringify(old.item))kept.set(item.id,old.node);
+  }
+  if(!kept.size || new Set(list.map(item=>item.id)).size!==list.length)return false;
+  for(const node of nodes)if(!kept.has(node.dataset.id))node.remove();
+  // Insert adjacent new records in a single parse, moving retained nodes
+  // only when their order changed. No layout reads inside the loop.
+  let next=parent.firstElementChild, html="";
+  for(const item of list){
+    const node=kept.get(item.id);
+    if(!node){html+=render(item);continue;}
+    if(node===next)next=next.nextElementSibling;
+    else if(parent.moveBefore)parent.moveBefore(node,next);
+    else parent.insertBefore(node,next);
+    if(html){node.insertAdjacentHTML("beforebegin",html);html="";}
+  }
+  if(html)parent.insertAdjacentHTML("beforeend",html);
+  return kept.size===nodes.length && kept.size===list.length ? "retained" : "changed";
 }
 // Compare the inputs of the read-only table, including order, platform settings
 // and local date (the due-date colours can change at midnight).
@@ -7044,7 +7054,6 @@ function insertTableAddition(body,list,addedId,head,cols,dataKey){
     body.rows[i].querySelector('button[data-act="del"]').addEventListener("touchmove",preventHeldDeleteScroll,{passive:false});
   }
   modeSource={body,dataKey,edit:true,head,cols,addedId,otherRows:tableDataKey(old)};
-  lastListMarkup=new Map();
   scroller.scrollTop=top;scroller.scrollLeft=left;
   observeTableLinks();queueTableDueFit();
   return true;
@@ -7100,15 +7109,43 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
     }
     updateTableModeRows(Array.from(body.rows),list);
     bindTrashTouches();
-    lastListMarkup=new Map();modeSource={body,dataKey,edit:editMode,head,cols};
+    modeSource={body,dataKey,edit:editMode,head,cols};
     oldScroll.scrollTop=sTop;oldScroll.scrollLeft=sLeft;
     if(key)renderedTable={key,body};
     queueTableDueFit();queueTableLinkFit();
     return;
   }
+  const source=modeSource;
+  const patch=!wasHidden && body && source?.body===body && source.edit===editMode &&
+     source.cols===cols && !source.changed && list.length && !addedId &&
+     !openNeedId && !tselMode && !catTrigger && !duplicateHighlightId && !duplicatePendingId &&
+     !tableWrap.matches(".bulk-on,.tsel-on") && !body.contains(document.activeElement) &&
+     !body.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row,.duplicate-new,.trow-removing,[aria-invalid="true"]') &&
+     patchList(body,list,source.dataKey,trowHTML);
+  if(patch){
+    if(source.head!==head){
+      for(const button of oldScroll.querySelectorAll(".th-flt"))
+        button.classList.toggle("on",colFilterOn(button.dataset.flt));
+    }
+    hideTableRowActions();
+    modeSource={body,dataKey,edit:editMode,head,cols};
+    if(key)renderedTable={key,body};
+    if(sTop)oldScroll.scrollTop=sTop;
+    if(sLeft)oldScroll.scrollLeft=sLeft;
+    if(patch==="retained"){
+      // Existing rows already have fitted dates and store labels. Reordering
+      // them does not change any column geometry or the active link observer.
+      return true;
+    }
+    bindTrashTouches();
+    tableDueLayout=null;
+    observeTableLinks();
+    queueTableDueFit();
+    return;
+  }
   const mw = colSumMinWidth();
   if(!oldScroll)tableLinkLayout.width=Math.max(0,(colW.links||DEFAULT_COLW.links)-linkColumnInset);
-  const rows = list.length ? listMarkup(list,trowHTML)
+  const rows = list.length ? list.map(trowHTML).join("")
     : `<tr><td colspan="${tableFields().length + (editMode ? 1 : 0)}" class="tempty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "還沒有物件，點右上「＋ 新增物件」開始建立。"}</td></tr>`;
   const cls = editMode ? "" : "ro";
   const header = `<div class="thead-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead></table></div>`;
@@ -7359,7 +7396,7 @@ function openTableDueCal(trigger){
         const ds = dueStatus(nv);
         trigger.classList.remove("warn","over"); if (ds) trigger.classList.add(ds);
         const tr = trigger.closest("tr");
-        if (tr){ tr.classList.remove("due-warn","due-over"); if (ds) tr.classList.add("due-" + ds); }
+        if (tr){ touchedRows.add(tr); tr.classList.remove("due-warn","due-over"); if (ds) tr.classList.add("due-" + ds); }
         fitTableDueDates(false,trigger);
       } else { applyFilter(); }                          // 期間表格被同步重繪過:整表重繪一次以顯示新值
     }
@@ -8112,6 +8149,8 @@ function setEditMode(on){
 const catmenu = document.getElementById("catmenu");
 let catTrigger = null;
 function paintTableCategory(button,value,explicitBlank){
+  const row=button?.closest("tr[data-id]");
+  if(row)touchedRows.add(row);
   button.querySelector(".tcat-label").textContent=value||(explicitBlank?"—":"");
   button.classList.toggle("tcat-empty",!value);
   button.style.borderColor=value?safeColor(catColor(value)):"";
@@ -9069,7 +9108,7 @@ function commitLink(refreshTable=true){
       saveItems();onLocalChange("data");
     }
     const chip=tableLinkRow(itemId)?.querySelector(`.tchip[data-slot="${slot}"]`);
-    if(chip){const rendered=document.createElement("span");rendered.innerHTML=tchip(it,slot,editMode);chip.replaceWith(rendered.firstElementChild);}
+    if(chip){if(changed)touchedRows.add(chip.closest("tr"));const rendered=document.createElement("span");rendered.innerHTML=tchip(it,slot,editMode);chip.replaceWith(rendered.firstElementChild);}
   }
   closeLinkPop();
   if(refreshTable!==false&&changed&&activeLinkLookup){applyFilter();return;}
@@ -9251,21 +9290,24 @@ function renderCards(list,reopening,addedId){
        prior.every((row,i)=>row.id===cardsEl.children[i].dataset.id)){
       const html=cardHTML(list[at]),anchor=cardsEl.children[at];
       if(anchor)anchor.insertAdjacentHTML("beforebegin",html);else cardsEl.insertAdjacentHTML("beforeend",html);
-      lastListMarkup=renderedCards.markup;
-      if(!editMode)lastListMarkup.set(addedId,html);
       renderedCards.key=key;
       return;
     }
   }
   if(reopening && key && renderedCards?.key===key && cardsEl.childElementCount===list.length &&
      list.every((item,index)=>cardsEl.children[index].dataset.id===item.id)){
-    lastListMarkup=renderedCards.markup;
+    return;
+  }
+  if(key && renderedCards && !duplicateHighlightId && !duplicatePendingId &&
+     !cardsEl.contains(document.activeElement) && !cardsEl.querySelector(".selected,.lp-run") &&
+     patchList(cardsEl,list,renderedCards.key,cardHTML)){
+    renderedCards={key};
     return;
   }
   cardsEl.innerHTML=list.length
-    ? listMarkup(list,cardHTML)
+    ? list.map(cardHTML).join("")
     : `<p class="empty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "尚無物件，點右下角「＋ 新增物件」開始建立。"}</p>`;
-  renderedCards=key ? {key,markup:lastListMarkup} : null;
+  renderedCards=key ? {key} : null;
   alignCardSelections();
 }
 // An address participates in the tie-break for equal due dates. Keep edited
@@ -9318,11 +9360,11 @@ function applyFilter(reason,addedId){
     t.classList.toggle("active", active);
     t.setAttribute("aria-pressed", String(active));
   });
-  if (reason === "sort" && reorderList(list)) return;
   if (viewMode === "table"){
     cardsEl.hidden = true;
     syncTableMode();
-    renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId,reason==="search");
+    const alreadyFitted=renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId,reason==="search");
+    if(alreadyFitted)return;
   } else {
     if (!tableWrap.hidden){
       const body = tableWrap.querySelector(".tbody-wrap");
@@ -13057,6 +13099,7 @@ function closeNeedExp(){
   clearNeedPin();
   ex.remove();
   if(tr){
+    touchedRows.add(tr);
     tr.classList.remove("exp-open","exp-editing");
     tr.style.removeProperty("--fold-shift");
     tr.style.removeProperty("--fold-cell-width");
@@ -16622,7 +16665,6 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    }
    items=state.items;
    renderedTable=renderedCards=modeSource=null;
-   lastListMarkup.clear();
    lastPaint=next;
    return true;
  };
