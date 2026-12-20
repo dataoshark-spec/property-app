@@ -4177,7 +4177,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.21A";
+const APP_VERSION = "2026.12.21B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6813,7 +6813,8 @@ function tchip(d,slot,tab){
 // Start with the saved width minus cell padding and the divider. The observer
 // still reconciles the measured width, including fractional zoom and resizing.
 const linkColumnInset=2*8+1;
-const tableLinkLayout={width:DEFAULT_COLW.links-linkColumnInset,chip:30,gap:3};
+function initialLinkWidth(){return Math.max(0,(colW.links||DEFAULT_COLW.links)-linkColumnInset);}
+const tableLinkLayout={width:initialLinkWidth(),chip:30,gap:3};
 const tableMoreExtraWidth=count=>Math.max(0,String(count).length-2)*8;
 function linkTableVisibleCount(total=linkPreferences.linkSlots.length){
   const {width,chip,gap}=tableLinkLayout,step=chip+gap;
@@ -7061,7 +7062,49 @@ function insertTableAddition(body,list,addedId,head,cols,dataKey){
   observeTableLinks();queueTableDueFit();
   return true;
 }
+// While viewing cards, spend short idle slices parsing one detached first table.
+// Revalidate the exact rendered rows before adoption, even for in-place edits.
+let firstGrid=null;
+function takeFirstGrid(){
+  const pending=firstGrid;
+  if(pending?.id!=null)cancelIdleCallback(pending.id);
+  firstGrid=null;
+  return pending;
+}
+function stageFirstGrid(list){
+  takeFirstGrid();
+  if(!window.requestIdleCallback || !window.cancelIdleCallback || document.hidden ||
+     tableWrap.childElementCount || editMode || selectMode || list.length<48)return;
+  const staged=firstGrid={id:null,body:document.createElement("tbody"),markup:[]};
+  const preview=list.slice(0,256);
+  let budget=768*1024;
+  function step(deadline){
+    if(firstGrid!==staged)return;
+    staged.id=null;
+    if(document.hidden || viewMode!=="card" || !listView.classList.contains("active") ||
+       editMode || selectMode || tableWrap.childElementCount){takeFirstGrid();return;}
+    if(deadline.timeRemaining()>4){
+      const last=Math.min(preview.length,staged.markup.length+16),stop=performance.now()+2;
+      let html="";
+      while(staged.markup.length<last){
+        const row=trowHTML(preview[staged.markup.length]);
+        budget-=row.length;
+        if(budget<0)break;
+        staged.markup.push(row);
+        html+=row;
+        if(performance.now()>=stop)break;
+      }
+      if(html)staged.body.insertAdjacentHTML("beforeend",html);
+    }
+    if(budget>0 && staged.markup.length<preview.length)staged.id=requestIdleCallback(step);
+  }
+  staged.id=requestIdleCallback(step);
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)takeFirstGrid();});
+window.addEventListener("pagehide",takeFirstGrid);
+
 function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searching=false){
+  const staged=takeFirstGrid();
   hideNeedHover();
   const head = tHeadHTML();
   const cols = colGroupHTML();
@@ -7161,8 +7204,13 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
     return;
   }
   const mw = colSumMinWidth();
-  if(!oldScroll)tableLinkLayout.width=Math.max(0,(colW.links||DEFAULT_COLW.links)-linkColumnInset);
-  const rows = list.length ? list.map(trowHTML).join("")
+  if(!oldScroll)tableLinkLayout.width=initialLinkWidth();
+  // The live order and rendered content are authoritative, including colours,
+  // hidden links, URL matches, due status and changes made during preparation.
+  const markup=list.map(trowHTML);
+  const ready=staged && !oldScroll && !editMode && staged.markup.length>0 &&
+    staged.body.rows.length===staged.markup.length && staged.markup.every((row,i)=>row===markup[i]);
+  const rows = ready ? "" : list.length ? markup.join("")
     : `<tr><td colspan="${tableFields().length + (editMode ? 1 : 0)}" class="tempty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "還沒有物件，點右上「＋ 新增物件」開始建立。"}</td></tr>`;
   const cls = editMode ? "" : "ro";
   const header = `<div class="thead-wrap"><table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead></table></div>`;
@@ -7176,6 +7224,11 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
   }
   const headWrap = tableWrap.querySelector(".thead-wrap");
   const bodyWrap = tableWrap.querySelector(".tbody-wrap");
+  if(ready){
+    const end=staged.markup.length;
+    if(end<markup.length)staged.body.insertAdjacentHTML("beforeend",markup.slice(end).join(""));
+    bodyWrap.querySelector("tbody").replaceWith(staged.body);
+  }
   tableWrap.hidden = false;
   if(syncing || sTop)bodyWrap.scrollTop = sTop;
   if(syncing || sLeft)bodyWrap.scrollLeft = sLeft;
@@ -9389,6 +9442,7 @@ function applyFilter(reason,addedId){
     }
     tableWrap.hidden = true; cardsEl.hidden = false;
     renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search",addedId);
+    stageFirstGrid(list);
   }
   syncTableMode();
   if(viewMode==="table")fitTableDueDates();
@@ -9456,6 +9510,7 @@ function openList(cat){
   window.scrollTo(0,0);
 }
 function showCover(){
+  takeFirstGrid();
   const keepTable = renderedTable && viewMode==="table" && !editMode && !openNeedId && !tselMode &&
     !window.isTableBusy?.() && listView.classList.contains("active") &&
     matchMedia("(min-width:820px)").matches && CSS.supports("content-visibility","hidden");
