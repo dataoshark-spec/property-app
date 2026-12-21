@@ -4534,7 +4534,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.21E";
+const APP_VERSION = "2026.12.21F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -14985,7 +14985,7 @@ function applyBackup(parsed){
 function backupFormatNotice(){
   toast("備份檔格式不正確","請選擇物件總覽匯出的 JSON 檔。");
 }
-function confirmApplyBackup(parsed){
+function confirmApplyBackup(parsed, sourceSignal){
   let n;
   try { n = validateBackup(parsed).items.length; }
   catch (e){
@@ -15007,7 +15007,9 @@ function confirmApplyBackup(parsed){
     cloud.textContent = "Google 雲端資料。";
     desc.append("\n同步後也會更新 ", cloud);
   }
-  askConfirm("匯入備份檔？", desc, () => applyBackup(parsed), {action:"匯入備份",dataReplace:true});
+  const accept = () => { if (!sourceSignal?.aborted) applyBackup(parsed); };
+  askConfirm("匯入備份檔？", desc, accept, {action:"匯入備份",dataReplace:true});
+  sourceSignal?.addEventListener("abort", () => { if (confirmCb === accept) closeConfirm(); }, {once:true});
 }
 let importReadId=0;
 importFile.addEventListener("change", e => {
@@ -16407,7 +16409,7 @@ let syncConnected = false, syncEmail = null;
   const SYNC_WATCHDOG_MS = 40000;
   const SYNC_FAIL_MAX = 3;
 
-  let tokenClient = null, accessToken = null, tokenExpiry = 0;
+  let syncGrantPending = null, accessToken = null, tokenExpiry = 0, connecting = false;
   // A local disconnect invalidates work from this login, including a late GIS callback.
   let syncSession = new AbortController();
   let fileId = null, lastVersion = null, remoteChangePending = false;
@@ -16440,42 +16442,68 @@ let syncConnected = false, syncEmail = null;
     if (gisReady()){ cb(); return; }
     let n = 0; const t = setInterval(function(){ if (gisReady()){ clearInterval(t); cb(); } else if (++n > 120){ clearInterval(t); } }, 100);
   }
-  function initClient(){
-    if (tokenClient || !gisReady()) return;
-    tokenClient = google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPES, callback: function(){} });
+  function linkedEmail(){
+    return syncConnected && syncEmail?.includes("@") ? syncEmail.trim().toLowerCase() : "";
   }
-  function requestToken(interactive){
+  // One GIS client per request. A late popup cannot call the next request's callback.
+  function requestGrant(scope, prompt, signal){
     return new Promise(function(resolve, reject){
-      if (!tokenClient){ reject(new Error("gis")); return; }
+      assertSyncSignal(signal);
+      if (!gisReady()){ reject(new Error("gis")); return; }
       let done = false;
-      const session = syncSession.signal;
       const cancel = () => finish(reject, new DOMException("Disconnected","AbortError"));
       const finish = function(fn, v){
         if (done) return;
-        done = true; clearTimeout(tmr); session.removeEventListener("abort", cancel); fn(v);
+        done = true; clearTimeout(tmr); signal.removeEventListener("abort", cancel); fn(v);
       };
       const tmr = setTimeout(function(){ finish(reject, new Error("token_timeout")); }, TOKEN_MS);
-      session.addEventListener("abort", cancel, {once:true});
-      tokenClient.callback = function(resp){
-        if (done || session.aborted) return;
-        if (resp && resp.error){ finish(reject, resp); return; }
-        accessToken = resp.access_token;
-        tokenExpiry = Date.now() + ((resp.expires_in || 3600) - 90) * 1000;
-        needReauth = false;
-        saveGToken();
-        finish(resolve, accessToken);
-      };
+      signal.addEventListener("abort", cancel, {once:true});
       try {
-        const cfg = { prompt: interactive ? "consent" : "" };
-        if (syncEmail && syncEmail.indexOf("@") >= 0) cfg.hint = syncEmail;   // 指定已連結的帳號,避免每次重開都跳「選擇帳戶」
-        tokenClient.requestAccessToken(cfg);
+        const hint = linkedEmail();
+        const client = google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_ID, scope, include_granted_scopes: false,
+          ...(hint ? {login_hint:hint} : {}),
+          error_callback: e => finish(reject,e),
+          callback(resp){
+            if (!resp?.access_token || resp.error) return finish(reject,resp);
+            const seconds = Number(resp.expires_in ?? 3600);
+            if (!Number.isFinite(seconds) || seconds <= 0) return finish(reject,new Error("token_expired"));
+            finish(resolve,{token:resp.access_token, expires:Date.now()+seconds*1000});
+          }
+        });
+        client.requestAccessToken({prompt,...(hint ? {hint} : {})});
       }
       catch (e){ finish(reject, e); }
     });
   }
+  function requestToken(interactive){
+    if (syncGrantPending) return syncGrantPending;
+    const signal = syncSession.signal;
+    const pending = (async()=>{
+      const grant = await requestGrant(SCOPES,interactive ? "consent" : "",signal);
+      assertSyncSignal(signal);
+      const res = await tfetch("https://www.googleapis.com/oauth2/v2/userinfo",
+        {headers:{Authorization:"Bearer "+grant.token}},FETCH_MS,signal);
+      if (!res.ok) throw {error:"login_required"};
+      const profile = await res.json();
+      assertSyncSignal(signal);
+      const email = String(profile?.email || "").trim();
+      if (!email.includes("@") || (syncConnected && linkedEmail() !== email.toLowerCase()) || Date.now() >= grant.expires)
+        throw {error:"login_required"};
+      accessToken = grant.token;
+      tokenExpiry = grant.expires - 90000;
+      needReauth = false;
+      if (syncConnected) saveGToken();
+      return {token:accessToken,email};
+    })();
+    syncGrantPending = pending;
+    const clear = ()=>{ if (syncGrantPending === pending) syncGrantPending = null; };
+    pending.then(clear,clear);
+    return pending;
+  }
   async function ensureToken(){
     if (accessToken && Date.now() < tokenExpiry) return accessToken;
-    return await requestToken(false);
+    return (await requestToken(false)).token;
   }
 
   // ---- Drive REST helpers ----
@@ -16502,7 +16530,7 @@ let syncConnected = false, syncEmail = null;
     const token = await ensureToken(); assertSyncSignal(signal);
     opts = opts || {}; opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + token });
     let res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal);
-    if (res.status === 401){ accessToken = null; clearGToken(); const t2 = await requestToken(false); assertSyncSignal(signal); opts.headers.Authorization = "Bearer " + t2; res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal); }
+    if (res.status === 401){ accessToken = null; clearGToken(); const t2 = await requestToken(false); assertSyncSignal(signal); opts.headers.Authorization = "Bearer " + t2.token; res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal); }
     if(!res.ok){ const error=new Error("Google 雲端回應失敗（"+res.status+"）"); error.httpStatus=res.status; throw error; }
     return res;
   }
@@ -16587,21 +16615,12 @@ let syncConnected = false, syncEmail = null;
   
 // ---- 備份到「看得到」的 Google Drive(獨立 drive.file 授權,不影響上面的 appDataFolder 同步)----
   const FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-  let fileToken = null, fileTokenExpiry = 0;
-  function requestFileToken(interactive){
-    return new Promise(function(resolve, reject){
-      if (!gisReady()){ reject(new Error("gis")); return; }
-      const client = google.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID, scope: FILE_SCOPE, error_callback: reject,
-        callback(resp){
-          if (!resp || resp.error || !resp.access_token){reject(resp); return;}
-          fileToken = resp.access_token;
-          fileTokenExpiry = Date.now() + ((resp.expires_in || 3600) - 90) * 1000;
-          resolve(fileToken);
-        }
-      });
-      client.requestAccessToken({ prompt: interactive ? "consent" : "" });
-    });
+  const PICKER_APP_ID = CLIENT_ID.split("-")[0];
+  let fileGrant = null, fileAction = null;
+  function resetFileAccess(){
+    fileGrant = null;
+    fileAction?.abort();
+    fileAction = null;
   }
   function fileAuthIssue(error){
     const code = error?.type || error?.error || error?.message || error;
@@ -16609,17 +16628,36 @@ let syncConnected = false, syncEmail = null;
     if (code === "access_denied" || code === "popup_closed" || code === "popup_closed_by_user") return "cancel";
     return "";
   }
-  async function currentFileToken(){
-    if (fileToken && Date.now() < fileTokenExpiry) return fileToken;
-    try { return await requestFileToken(false); }
+  async function currentFileToken(signal, retry){
+    const email = linkedEmail();
+    if (syncConnected && !email) throw new Error("file_account");
+    if (!retry && email && fileGrant?.email === email && Date.now() < fileGrant.expires - 90000)
+      return fileGrant.token;
+    fileGrant = null;
+    let grant;
+    try { grant = await requestGrant(FILE_SCOPE, retry ? "consent" : (email ? "" : "select_account"),signal); }
     catch (error){
-      if (fileAuthIssue(error)) throw error;
-      return requestFileToken(true);
+      if (signal.aborted || retry || fileAuthIssue(error) || error?.error !== "interaction_required") throw error;
+      grant = await requestGrant(FILE_SCOPE,"consent",signal);
     }
+    assertSyncSignal(signal);
+    if (email){
+      // A login hint is not proof of account ownership. drive.file permits this read.
+      const res = await tfetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
+        {headers:{Authorization:"Bearer "+grant.token}},FETCH_MS,signal);
+      if (!res.ok) throw new Error("file_account");
+      const profile = await res.json();
+      assertSyncSignal(signal);
+      if (String(profile?.user?.emailAddress||"").trim().toLowerCase() !== email || email !== linkedEmail())
+        throw new Error("file_account");
+      fileGrant = {...grant,email};
+    }
+    return grant.token;
   }
   function showDriveProblem(error, importing){
     const issue = fileAuthIssue(error);
-    if (issue === "blocked") toast("無法開啟 Google 視窗","請允許彈出式視窗後再試。");
+    if (error?.message === "file_account") toast("無法確認 Google 帳號","請選擇與同步相同的帳號，再試一次。");
+    else if (issue === "blocked") toast("無法開啟 Google 視窗","請允許彈出式視窗後再試。");
     else if (issue === "cancel") toast("已取消");
     else if (importing) toast("無法從 Google 雲端匯入","請重試，或使用「匯入備份檔」。");
     else toast("Google 雲端備份失敗","請重試，或使用「匯出備份檔」。");
@@ -16634,7 +16672,9 @@ let syncConnected = false, syncEmail = null;
       gapi.load("picker", { callback: function(){ pickerLoaded = true; resolve(); }, onerror: function(){ reject(new Error("picker")); } });
     });
   }
-  async function pickBackupTarget(token, folder){
+  async function pickBackupTarget(token, folder, signal){
+    assertSyncSignal(signal);
+    let cancel;
     // Release only our own scroll lock, including on a failed picker build.
     if (!openDrivePickers++){
       lockedByPicker = [document.documentElement, document.body].filter(el=>!el.classList.contains("picker-open"));
@@ -16646,7 +16686,8 @@ let syncConnected = false, syncEmail = null;
         const view = new picker.DocsView(picker.ViewId.DOCS).setParent("root").setIncludeFolders(true);
         if (folder) view.setSelectFolderEnabled(true);
         view.setMimeTypes(folder ? "application/vnd.google-apps.folder" : "application/json").setMode(picker.DocsViewMode.LIST);
-        new picker.PickerBuilder()
+        const dialog = new picker.PickerBuilder()
+          .setAppId(PICKER_APP_ID)
           .setDeveloperKey(PICKER_KEY)
           .setOAuthToken(token)
           .addView(view)
@@ -16661,16 +16702,23 @@ let syncConnected = false, syncEmail = null;
             if (!doc?.[picker.Document.ID]) return reject(new Error("picker"));
             resolve({id:doc[picker.Document.ID],name:doc[picker.Document.NAME]});
           })
-          .build().setVisible(true);
+          .build();
+        cancel = () => {
+          resolve(null);
+          try { dialog.setVisible(false); } catch (_) {}
+        };
+        signal.addEventListener("abort",cancel,{once:true});
+        dialog.setVisible(true);
       });
     } finally {
+      if (cancel) signal.removeEventListener("abort",cancel);
       if (--openDrivePickers === 0){
         if (!_overlayLock) for (const el of lockedByPicker) el.classList.remove("picker-open");
         lockedByPicker = [];
       }
     }
   }
-  async function driveUploadVisible(token, folderId){
+  async function driveUploadVisible(token, folderId, signal){
     const name = backupFileName();
     const metadata = { name: name, mimeType: "application/json" };
     if (folderId) metadata.parents = [folderId];
@@ -16684,32 +16732,60 @@ let syncConnected = false, syncEmail = null;
     const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name", {
       method: "POST",
       headers: { Authorization: "Bearer " + token, "Content-Type": "multipart/related; boundary=" + boundary },
-      body: body
+      body: body, signal
     });
     return { res: res, name: name };
   }
-  async function driveImportBackup(){
-    let reading;
+  async function transferBackup(upload){
     if (!gisReady()){ toast("Google 服務尚未載入","請稍候再試。"); return; }
+    if (connecting){ toast("連結中…"); return; }
+    fileAction?.abort();
+    fileAction = new AbortController();
+    const {signal} = fileAction;
+    let progress, target;
+    const clearProgress = () => {
+      if (progress === noticeRevision) dismissOwnedToast(toastOwner);
+      progress = undefined;
+    };
+    signal.addEventListener("abort",clearProgress,{once:true});
     try {
-      let token = await currentFileToken();
-      await loadPicker();
-      const f = await pickBackupTarget(token, false);
-      if (!f) return;
-      reading = toast("正在讀取備份檔…", null, "working");
-      const dl = function(tk){ return fetch("https://www.googleapis.com/drive/v3/files/" + f.id + "?alt=media", { headers: { Authorization: "Bearer " + tk } }); };
-      let res = await dl(token);
-      if (res.status === 401 || res.status === 403){ fileToken = null; token = await requestFileToken(true); res = await dl(token); }
-      if (!res.ok) throw new Error("download " + res.status);
-      const text = await res.text();
-      let parsed;
-      try { parsed = JSON.parse(text); } catch(e){ backupFormatNotice(); return; }
-      if (reading === noticeRevision) dismissOwnedToast(toastOwner);
-      confirmApplyBackup(parsed);
+      for (let attempt=0; attempt<2; attempt++){
+        const token = await currentFileToken(signal,attempt>0);
+        assertSyncSignal(signal);
+        // An unlinked user may choose a different account on retry. Never reuse its predecessor's selection.
+        if (!target || !syncConnected){
+          await loadPicker();
+          assertSyncSignal(signal);
+          target = await pickBackupTarget(token,upload,signal);
+          if (signal.aborted || !target) return;
+        }
+        if (progress === undefined) progress = toast(upload ? "備份中…" : "正在讀取備份檔…",null,"working");
+        const res = upload ? (await driveUploadVisible(token,target.id,signal)).res :
+          await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(target.id)+"?alt=media",
+            {signal,headers:{Authorization:"Bearer "+token}});
+        assertSyncSignal(signal);
+        if (res.status === 401 || res.status === 403){
+          fileGrant = null;
+          if (!attempt){ if (!syncConnected) clearProgress(); continue; }
+        }
+        if (!res.ok) throw new Error("drive " + res.status);
+        if (upload){
+          if (progress === noticeRevision || !toastEl.classList.contains("show")) toast("已備份到 Google 雲端",target.name,"notice-folder");
+        } else {
+          const text = await res.text();
+          assertSyncSignal(signal);
+          let parsed;
+          try { parsed = JSON.parse(text); } catch(e){ backupFormatNotice(); return; }
+          clearProgress();
+          confirmApplyBackup(parsed,signal);
+        }
+        return;
+      }
     } catch (e){
-      showDriveProblem(e, true);
+      if (!signal.aborted) showDriveProblem(e,!upload);
     } finally {
-      if (reading === noticeRevision) dismissOwnedToast(toastOwner);
+      signal.removeEventListener("abort",clearProgress);
+      clearProgress();
     }
   }
 
@@ -16897,6 +16973,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   function isSyncAuthError(e){ return e && (e.httpStatus === 401 || e.error === "access_denied" || e.error === "interaction_required" || e.error === "login_required"); }
   function isAbortError(e){ return e && (e.name === "AbortError" || e.message === "AbortError" || e.message === "token_timeout"); }
   function markNeedReauth(){
+    resetFileAccess();
     needReauth = true; syncFailCount = 0; pollRecoveryPending = false; syncRetryTimer = null;
     clearTimeout(pushTimer); pushTimer = null;
     setStatus("需要重新連結", "warn"); window.renderSyncCard();
@@ -17119,16 +17196,15 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
 
   // ---- connect / disconnect ----
   async function connect(){
+    if (connecting) return;
+    connecting = true;
+    resetFileAccess();
     const session = syncSession.signal;
     try {
-      initClient();
       setStatus("連結中…", "busy");
-      await requestToken(true);
+      const info = await requestToken(true);
       if (session.aborted) return;
-      const res = await dfetch("https://www.googleapis.com/oauth2/v2/userinfo");
-      const info = await res.json();
-      if (session.aborted) return;
-      syncEmail = info.email || "已連結"; syncConnected = true; needReauth = false;
+      syncEmail = info.email; syncConnected = true; needReauth = false;
       resetSyncSuccess(); bootSyncPending = false;
       saveAuth(); saveGToken(); window.renderSyncCard();
       await syncNow();
@@ -17137,23 +17213,29 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       toast("已連結 Google 雲端");
     } catch (e){
       if (!session.aborted) setStatus("連結失敗", "warn");
+    } finally {
+      if (!session.aborted) connecting = false;
     }
   }
   function stopLocalSync(){
     // Only stop this app on this device. The shared Google grant belongs to the user.
     ++syncGen;
     syncSession.abort(); syncSession = new AbortController();
+    connecting = false; syncGrantPending = null;
+    resetFileAccess();
     syncAbort?.abort(); syncAbort = null;
     stopPolling(); resetSyncSuccess(); clearTimeout(pushTimer); pushTimer = null;
-    syncConnected = false; syncEmail = null; tokenClient = null; accessToken = null; tokenExpiry = 0;
+    syncConnected = false; syncEmail = null; accessToken = null; tokenExpiry = 0;
     fileId = null; lastVersion = null; freshMainFile = false; remoteChangePending = false;
     needReauth = false; inFlight = false; quietCheck = false; bootSyncPending = false;
     completedCheckContent = completedCheckEmail = completedFileId = confirmedRemote = null;
     window.renderSyncCard(); refreshLed();
   }
   window.addEventListener("storage", e => {
-    if (e.key !== "property_app_gauth_v1" || e.storageArea !== localStorage || !e.newValue) return;
-    try { if (JSON.parse(e.newValue)?.connected === false) stopLocalSync(); } catch (_) {}
+    if (e.storageArea !== localStorage || (e.key !== "property_app_gauth_v1" && e.key !== null)) return;
+    let next;
+    try { next = JSON.parse(e.newValue); } catch (_) {}
+    if (!next?.connected || String(next.email||"").trim().toLowerCase() !== linkedEmail()) stopLocalSync();
   });
   function disconnect(){
     askConfirm("解除 Google 連結？", "只會停止這台裝置的同步，雲端資料不會被刪除。", function(){
@@ -17166,26 +17248,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   document.getElementById("gConnect").addEventListener("click", connect);
   document.getElementById("gDisconnect").addEventListener("click", disconnect);
   document.getElementById("gSyncNow").addEventListener("click", function(){ if (needReauth) connect(); else syncNow(); });
-  document.getElementById("cloudBtn").addEventListener("click", async function(){
-    let uploading;
-    if (!gisReady()){ toast("Google 服務尚未載入","請稍候再試。"); return; }
-    try {
-      let token = await currentFileToken();
-      await loadPicker();
-      const folder = await pickBackupTarget(token, true);
-      if (!folder) return;                         // 使用者取消選資料夾
-      uploading = toast("備份中…", null, "working");
-      let r = await driveUploadVisible(token, folder.id);
-      if (r.res.status === 401 || r.res.status === 403){ fileToken = null; token = await requestFileToken(true); r = await driveUploadVisible(token, folder.id); }
-      if (!r.res.ok) throw new Error("upload " + r.res.status);
-      if (uploading === noticeRevision || !toastEl.classList.contains("show")) toast("已備份到 Google 雲端",folder.name,"notice-folder");
-    } catch (e){
-      showDriveProblem(e, false);
-    } finally {
-      if (uploading === noticeRevision) dismissOwnedToast(toastOwner);
-    }
-  });
-  document.getElementById("cloudImportBtn").addEventListener("click", driveImportBackup);
+  document.getElementById("cloudBtn").addEventListener("click", ()=>transferBackup(true));
+  document.getElementById("cloudImportBtn").addEventListener("click", ()=>transferBackup(false));
   document.addEventListener("visibilitychange", function(){
     if (!document.hidden){ if (syncConnected) syncNow(); return; }
     if (window.flushEditing) window.flushEditing();
@@ -17221,7 +17285,6 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   })();
 
   whenGis(function(){
-    initClient();
     const auth = loadAuth();
     if (auth && auth.connected){
       syncConnected = true; syncEmail = auth.email || null;
