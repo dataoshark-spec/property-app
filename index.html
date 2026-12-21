@@ -4497,9 +4497,12 @@ api.showRecovery=()=>{
  }else options.reason=store?.unknownFormat?"無法確認本機資料版本，目前僅能匯出。請先更新物件總覽。":"無法確認本機資料是否完整，目前僅能嘗試匯出。請檢查本機儲存權限。";
  return root.openRecoveryDialog(options);
 };
+api.storageMessage=e=>e?.name==="QuotaExceededError"||e?.code===22||e?.code===1014
+ ? "本機儲存空間不足。請保留原始檔，先匯出資料，再清出可用空間。"
+ : e?.message || "請稍後再試。";
 api.showSaveError=(e,retry,exportPending)=>{
  root._saveBlocked=true;
- const box=panel("尚未儲存成功",e.message+"\n目前輸入仍保留。請重試儲存，或先匯出未儲存資料。",[
+ const box=panel("尚未儲存成功",api.storageMessage(e)+"\n目前輸入仍保留。請重試儲存，或先匯出未儲存資料。",[
   ["重試儲存",async()=>{if(await retry()){root._saveBlocked=false;api.dismissPanel();if(root.onLocalChange)root.onLocalChange("data")}}],
   ["匯出未儲存資料",exportPending],
   ["匯出本機安全副本",()=>api.download(api.local().rawBackup(),"物件總覽_本機安全副本.json")]
@@ -4531,7 +4534,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.21D";
+const APP_VERSION = "2026.12.21E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10258,6 +10261,18 @@ function formatNoticeB(root, msg, requested){
 
 let toastTimer = null;
 let noticeRevision = 0;
+let localNoticeSequence=0;
+function noticeAfterStorage(message){
+  if(window._saveBlocked)return;
+  if(!navigator.locks?.request){toast(message);return;}
+  // A durable journal may fit even when its safety copy cannot be written.
+  // Join the compaction already scheduled by commit. Storage errors have
+  // their own recovery panel; never replace a newer notice with an old one.
+  const seq=++localNoticeSequence,revision=noticeRevision;
+  Promise.resolve().then(()=>PropertyCore.local().compact()).then(ok=>{
+    if(ok && seq===localNoticeSequence && revision===noticeRevision)toast(message);
+  },()=>{});
+}
 function toastCategoryResult(message,count,whenUnused=""){
   toast(message+(count?"，已更新 "+count+" 筆物件":whenUnused),undefined,"picker-result");
 }
@@ -11120,12 +11135,43 @@ function watchCardSections(body,notes,nameField){
 }
 let stopEditSections,stopDetailSections;
 
+let formSerial=0,savingForm=0,formOriginalRow=null;
+// Start the lock request before the click. The active editor can then commit
+// synchronously even if the tab closes immediately after the click.
+const editLockName="property-card-edit-v1";
+let editChannel=null,editLease=null;
+function releaseEditLease(){
+  const lease=editLease;
+  editLease=null;
+  lease?.release?.();
+}
+try{
+  editChannel=new BroadcastChannel(editLockName);
+  editChannel.onmessage=releaseEditLease;
+}catch(_){}
+function reserveEditLease(){
+  if(!editChannel || !navigator.locks?.request || !editingId || document.hidden ||
+     !modalBg.classList.contains("open") || editLease || savingForm===formSerial)return;
+  const lease=editLease={};
+  navigator.locks.request(editLockName,{ifAvailable:true},lock=>{
+    if(editLease!==lease)return;
+    if(!lock){editLease=null;return;}
+    return new Promise(resolve=>{lease.release=resolve;});
+  }).catch(()=>{if(editLease===lease)editLease=null;});
+}
+window.addEventListener("pagehide",releaseEditLease);
+window.addEventListener("blur",releaseEditLease);
+window.addEventListener("focus",reserveEditLease);
+document.addEventListener("visibilitychange",()=>document.hidden?releaseEditLease():reserveEditLease());
 function openForm(id){
+  releaseEditLease();
+  ++formSerial;
   stopEditSections?.();stopEditSections=null;
   window.applyPropertyRefresh?.(true);
   editingId = id || null;
   formPendingNewId=null;formPendingNewBase=null;formPendingNewSaved=false;formPendingNewAliasRaw=null;
   const d = id ? items.find(x => x.id === id) : null;
+  formOriginalRow=d?PropertyCore.clone(d):null;
   document.getElementById("modalTitle").textContent = d ? "編輯物件" : "新增物件";
   document.getElementById("modalDelete").style.display = d ? "inline-flex" : "none";
   F.name.value   = d ? d.name||""    : "";
@@ -11153,6 +11199,7 @@ function openForm(id){
   modalBg.toggleAttribute("data-card-edit",!!d);
   lockOverlay(document.activeElement,true);
   modalBg.classList.add("open");
+  reserveEditLease();
   const draft=loadFormDraft();
   if(draft){applyFormDraft(PropertyCore.mergeDraft(draft.base,draft.values,formBaseRec),draft);toast("已還原上次修改的欄位","按「儲存」即可套用。","form-draft");}
   showLegacyDraftNotice();
@@ -11170,6 +11217,7 @@ function applyPendingMergeIfAny(cardId){
   }
 }
 function closeForm(event,cardId){
+  releaseEditLease();
   if(event)rememberClosingPress(event);
   closeCatSel();
   closeNeedOrderUI();
@@ -11471,7 +11519,10 @@ function saveFormDraft(){
   if(formCatColor)payload.categoryColor=formCatColor;
   if(pendingNew)payload.pendingNewId=formPendingNewId;
   sessionStorage.setItem(key,JSON.stringify(payload));
-  if(formConflict)sessionStorage.setItem(key+":retained",JSON.stringify(payload));
+  if(formConflict){
+    sessionStorage.setItem(key+":retained",JSON.stringify(payload));
+    sessionStorage.removeItem(key);
+  }
   if(formPendingNewSaved)clearPendingNewAlias();
  }catch(e){toast("草稿暫存失敗","請保持表單開啟並按「儲存」。","form-draft")}
 }
@@ -11494,6 +11545,14 @@ function loadFormDraft(){
   if(r && r.resetAt!==formBaseResetAt){sessionStorage.setItem(draftKey()+":retained",raw);sessionStorage.removeItem(draftKey());return null;}
   if(!r||r.version!==3||r.id!==(editingId||null))return null;
   const base=PropertyCore.draftValues(r.base),values=PropertyCore.draftValues(r.values);
+  if(editingId && Object.keys(values).some(k=>{
+    const prev=JSON.stringify(base[k]),now=JSON.stringify(formBaseRec[k]);
+    return prev!==now && prev!==JSON.stringify(values[k]) && now!==JSON.stringify(values[k]);
+  })){
+    sessionStorage.setItem(draftKey()+":retained",raw);
+    sessionStorage.removeItem(draftKey());
+    return null;
+  }
   if(r.pendingNewId){
    if(editingId || typeof r.pendingNewId!=="string" || !/^[A-Za-z0-9_-]{1,160}$/.test(r.pendingNewId))return null;
    const latest=PropertyCore.local().readLatest();
@@ -11520,7 +11579,7 @@ function showLegacyDraftNotice(){
   if(retained){raw=retained;draftStorage=sessionStorage;key=draftKey()+":retained";}
  }catch(e){}
  if(!raw)return;
- const p=document.createElement("div");p.textContent="找到舊版未完成的草稿，已保留原檔。為避免蓋掉新資料，請先匯出核對，再填入需要的內容。";
+ const p=document.createElement("div");p.textContent="找到未完成的草稿，已保留原檔。為避免蓋掉新資料，請先匯出核對，再填入需要的內容。";
  notice.appendChild(p);
  const download=document.createElement("button");download.type="button";download.className="nseg-hbtn";download.textContent="匯出舊草稿";download.style.marginTop="8px";
  download.onclick=()=>{let fields;try{fields=JSON.parse(raw)}catch(e){fields={raw}}PropertyCore.download({app:"property-form-draft",id:editingId||null,fields},"物件總覽_舊草稿.json")};
@@ -11561,10 +11620,29 @@ function applyFormDraft(d,draft){
 })();
 function commitFormIfOpen(){ saveFormDraft(); }
 function saveForm(event){
+  if(!editingId || !navigator.locks?.request || editLease?.release)return saveFormNow(event);
+  // Serialize edits from this origin. Additions still have independent IDs.
+  const serial=formSerial;
+  if(savingForm===serial)return;
+  savingForm=serial;
+  saveFormDraft();
+  releaseEditLease();
+  // Only a competing save needs the idle editor to yield. No record data
+  // or identifiers are sent across tabs.
+  editChannel?.postMessage("yield");
+  return navigator.locks.request(editLockName,()=>{
+    if(serial===formSerial)saveFormNow(event);
+  }).catch(()=>{
+    if(serial===formSerial && modalBg.classList.contains("open"))
+      showFormConflict("無法確認其他分頁的更新。請先匯出草稿，再重新開啟核對。");
+  }).finally(()=>{if(savingForm===serial)savingForm=0;});
+}
+function saveFormNow(event){
   if(!modalBg.classList.contains("open"))return;
   settlePendingNewDraft();
   let rec;
   try{rec=buildFormRec()}catch(e){toast(e.message);F.price.focus();return;}
+  let latestRow;
   const addCategory=rec.cat && rec.cat!==formBaseRec?.cat && !cats.some(c=>c.key===rec.cat);
   try{
     const latest=editingId?PropertyCore.local().readLatest():PropertyCore.local().beforeCardAdd();
@@ -11572,7 +11650,8 @@ function saveForm(event){
     if(addCategory && JSON.stringify(latest.cats)!==JSON.stringify(cats)){
       showFormConflict("類別清單已在其他視窗更新，草稿已保留。請關閉並重新開啟表單後再確認類別。");return;
     }
-    if(editingId && !latest.items.some(x=>x.id===editingId)){showFormConflict("此物件已被刪除，這份草稿先保留，請核對資料。");return;}
+    if(editingId)latestRow=latest.items.find(x=>x.id===editingId);
+    if(editingId && !latestRow){showFormConflict("此物件已被刪除，這份草稿先保留，請核對資料。");return;}
   }catch(e){saveFormDraft();toast("尚未儲存",e.message);return;}
   const isEdit=!!editingId;
   if(addCategory && (rec.cat.length>80 || cats.length>=200)){
@@ -11584,6 +11663,16 @@ function saveForm(event){
     const raw=readDraftRec(),next={...items[i]};
     for(const key of PropertyCore.recordFields(rec)){
       if(!Object.prototype.hasOwnProperty.call(rec,key)||JSON.stringify(raw[key])===JSON.stringify((formBaseRec||{})[key]))continue;
+      // Compare only fields the user changed. A stale form may still merge
+      // disjoint edits, but must not silently overwrite a conflicting value.
+      if(formOriginalRow && latestRow){
+        const value=row=>JSON.stringify(key==="due"?dueValue(row):row[key]);
+        const fresh=value(latestRow);
+        if(fresh!==value(formOriginalRow) && fresh!==JSON.stringify(rec[key])){
+          showFormConflict("同一欄位已在其他分頁更新，未覆蓋新資料。請先匯出草稿，再重新開啟核對。");
+          return;
+        }
+      }
       if(key==="due")setDueValue(next,rec.due);
       else next[key]=rec[key];
     }
@@ -14531,7 +14620,7 @@ function applyExpFocus(){
   const b = document.getElementById("expFocusBtn");
   if (b){ b.classList.toggle("on", expFocus); b.setAttribute("aria-pressed", expFocus ? "true" : "false"); }
 }
-(function(){ const b = document.getElementById("expFocusBtn"); if (b) b.addEventListener("click", () => { expFocus = !expFocus; saveExpFocus(); applyExpFocus(); onLocalChange("settings"); toast(expFocus ? "展開聚焦：開" : "展開聚焦：關"); }); applyExpFocus(); })();
+(function(){ const b = document.getElementById("expFocusBtn"); if (b) b.addEventListener("click", () => { expFocus = !expFocus; saveExpFocus(); applyExpFocus(); onLocalChange("settings"); noticeAfterStorage(expFocus ? "展開聚焦：開" : "展開聚焦：關"); }); applyExpFocus(); })();
 
 // 游標是否緊鄰「連結」標籤之後(允許中間隔著零寬錨點)——用來決定貼上時要不要補分隔
 function caretAfterChip(ed){
@@ -14859,13 +14948,29 @@ document.getElementById("exportBtn").addEventListener("click", () => {
 });
 // 「備份到 Google 雲端」的實作在下方 Google 雲端同步 IIFE 內(用獨立的 drive.file 授權,不影響同步)
 const importFile = document.getElementById("importFile");
+// During a restore the new journal and compacted head coexist with both
+// safety copies. Also allow the next edit to back up the imported head,
+// even on a new installation with no previous head.
+function checkRestoreSpace(next,before){
+  const head=PropertyCore.KEY,old=localStorage.getItem(head)||"";
+  const extra=(key,n)=>Math.max(0,n-(localStorage.getItem(key)||"").length);
+  const n=JSON.stringify(next).length;
+  const peak=n+Math.max(0,n-old.length)+extra("property_app_before_restore_v1",before.length)
+    +extra(head+":before-merge",Math.max(before.length,n))+4096;
+  let probe;
+  do{probe="property_restore_space_test_"+uid()}while(localStorage.getItem(probe)!==null);
+  localStorage.setItem(probe,"測".repeat(peak));
+  localStorage.removeItem(probe);
+}
 function applyBackup(parsed){
   let next;
   try{
     next=PropertyCore.restore(PropertyCore.local().readLatest(),parsed,Date.now());
-    localStorage.setItem("property_app_before_restore_v1",JSON.stringify(latestBackupData()));
+    const before=JSON.stringify(latestBackupData());
+    checkRestoreSpace(next,before);
+    localStorage.setItem("property_app_before_restore_v1",before);
     next=PropertyCore.local().commit(next,{track:false});
-  }catch(e){toast("匯入未完成",e.message || "請稍後再試。");return false;}
+  }catch(e){toast("匯入未完成",PropertyCore.storageMessage(e));return false;}
   window._pendingMerge=null;openNeedId=null;
   try{for(const key of Object.keys(sessionStorage)){if(key.startsWith(FORM_DRAFT_KEY+":")&&!key.endsWith(":retained"))sessionStorage.removeItem(key);}}catch(e){}
   if(typeof hideNeedHover==="function") hideNeedHover();
@@ -14873,7 +14978,7 @@ function applyBackup(parsed){
   window.__catsTs=next.catsTs;window.__settingsTs=next.settingsTs;
   applySettings(next.settings,DEFAULT_SORT);resetListFilters();visiblePreferences=PropertyCore.clone(collectSettings());
   renderCover();renderTabs();renderCatOptions();applyFilter();
-  onLocalChange("data");toast("已匯入 "+items.length+" 筆物件");
+  onLocalChange("data");if(window._saveBlocked)return false;noticeAfterStorage("已匯入 "+items.length+" 筆物件");
   return true;
 }
 
@@ -16303,6 +16408,8 @@ let syncConnected = false, syncEmail = null;
   const SYNC_FAIL_MAX = 3;
 
   let tokenClient = null, accessToken = null, tokenExpiry = 0;
+  // A local disconnect invalidates work from this login, including a late GIS callback.
+  let syncSession = new AbortController();
   let fileId = null, lastVersion = null, remoteChangePending = false;
   let inFlight = false, needReauth = false, pollTimer = null, retryMs = 5000;
   let syncAbort = null, syncFailCount = 0, bootSyncPending = false;
@@ -16341,9 +16448,16 @@ let syncConnected = false, syncEmail = null;
     return new Promise(function(resolve, reject){
       if (!tokenClient){ reject(new Error("gis")); return; }
       let done = false;
-      const finish = function(fn, v){ if (done) return; done = true; clearTimeout(tmr); fn(v); };
+      const session = syncSession.signal;
+      const cancel = () => finish(reject, new DOMException("Disconnected","AbortError"));
+      const finish = function(fn, v){
+        if (done) return;
+        done = true; clearTimeout(tmr); session.removeEventListener("abort", cancel); fn(v);
+      };
       const tmr = setTimeout(function(){ finish(reject, new Error("token_timeout")); }, TOKEN_MS);
+      session.addEventListener("abort", cancel, {once:true});
       tokenClient.callback = function(resp){
+        if (done || session.aborted) return;
         if (resp && resp.error){ finish(reject, resp); return; }
         accessToken = resp.access_token;
         tokenExpiry = Date.now() + ((resp.expires_in || 3600) - 90) * 1000;
@@ -16379,10 +16493,12 @@ let syncConnected = false, syncEmail = null;
     }
     const timer = setTimeout(function(){ ac.abort(); }, ms);
     const o = Object.assign({}, opts, { signal: ac.signal });
-    return fetch(url, o).then(function(res){ assertSyncSignal(ac.signal); return res; }).finally(function(){ clearTimeout(timer); });
+    return fetch(url, o).then(function(res){ assertSyncSignal(ac.signal); return res; }).finally(function(){
+      clearTimeout(timer); parent?.removeEventListener("abort", abort);
+    });
   }
   async function dfetch(url, opts){
-    const signal = syncAbort && syncAbort.signal;
+    const signal = syncAbort?.signal || syncSession.signal;
     const token = await ensureToken(); assertSyncSignal(signal);
     opts = opts || {}; opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + token });
     let res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal);
@@ -16638,6 +16754,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   const SNAP_KEEP_DAYS = 30;
   const localDay = d => { const t = d || new Date(); return t.getFullYear() + "-" + String(t.getMonth()+1).padStart(2,"0") + "-" + String(t.getDate()).padStart(2,"0"); };   // 以本地(台灣)日期切「一天」,不用 UTC(避免早上 8 點才換日)
   async function pruneSnapshots(){
+    const session = syncSession.signal;
     try {
       const q = encodeURIComponent("name contains 'sync-backup-' and trashed=false");
       const res = await dfetch("https://www.googleapis.com/drive/v3/files?q=" + q + "&spaces=appDataFolder&fields=files(id,name)&pageSize=1000");
@@ -16646,6 +16763,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - SNAP_KEEP_DAYS);
       const cutoffStr = localDay(cutoff);   // YYYY-MM-DD 同格式,字串比較即可
       for (const f of files){
+        if (session.aborted) return;
         const m = /^sync-backup-(\d{4}-\d{2}-\d{2})\.json$/.exec(f.name || "");   // 只認快照檔名,絕不動 sync-main.json
         if (m && m[1] < cutoffStr){
           try { await dfetch("https://www.googleapis.com/drive/v3/files/" + f.id, { method: "DELETE" }); } catch(e){}
@@ -16654,14 +16772,16 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     } catch(e){}
   }
   async function maybeSnapshot(obj){
+    const session = syncSession.signal;
     try {
       const day = localDay();
       const name = "sync-backup-" + day + ".json";
       const existing = await findFile(name);
-      if (existing) return;
+      if (existing || session.aborted) return;
       const id = await createFile(name);
+      if (session.aborted) return;
       await upload(id, obj);
-      pruneSnapshots();   // 建立當天新快照後,順手清掉 30 天前的舊快照(一天最多跑一次)
+      if (!session.aborted) pruneSnapshots();   // 建立當天新快照後,順手清掉 30 天前的舊快照(一天最多跑一次)
     } catch(e){}
   }
 
@@ -16818,12 +16938,14 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   }
   // ---- core two-way sync ----
   async function syncNow(force){
+    const session = syncSession.signal;
     const locks=navigator.locks;
     if(!locks || typeof locks.request!=="function")return syncNowUnlocked(force);
     // Coordinate only the network operation. Every window remains usable.
     let entered=false;
     try{return await locks.request("property-app-cloud-sync-v1",{ifAvailable:true},lock=>{
       entered=true;
+      if(session.aborted || !syncConnected)return {ok:false,reason:"not_ready"};
       if(lock)return syncNowUnlocked(force);
       clearTimeout(pushTimer);pushTimer=setTimeout(()=>syncNow(force),2000);
       return {ok:false,reason:"busy"};
@@ -16837,7 +16959,9 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }
     if (inFlight){
       if (force){
+        const session = syncSession.signal;
         const idle = await waitSyncIdle(45000);
+        if(session.aborted)return {ok:false,reason:"superseded"};
         if (!dirty && idle) return { ok: true };
         if (inFlight) return { ok: false, reason: "busy" };
       } else {
@@ -16953,8 +17077,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         bumpSyncFail(); setStatus((e.message||"同步失敗")+"，稍後重試", "warn"); scheduleSyncRetry();
       }
     } finally {
+      clearTimeout(__wd);
       if (thisRun === syncGen){
-        clearTimeout(__wd);
         if (syncAbort === runAbort) syncAbort = null;
         quietCheck = false;
         inFlight = false;
@@ -16966,6 +17090,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   window.__syncNow = syncNow;
 
   function startPolling(){
+    if (!syncConnected) return;
     stopPolling();
     pollTimer = setInterval(async function(){
       if (!syncConnected || document.hidden || inFlight || needReauth || (syncRetryTimer !== null && pushTimer === syncRetryTimer && syncFailCount > 0)) return;
@@ -16994,29 +17119,45 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
 
   // ---- connect / disconnect ----
   async function connect(){
+    const session = syncSession.signal;
     try {
       initClient();
       setStatus("連結中…", "busy");
       await requestToken(true);
+      if (session.aborted) return;
       const res = await dfetch("https://www.googleapis.com/oauth2/v2/userinfo");
       const info = await res.json();
+      if (session.aborted) return;
       syncEmail = info.email || "已連結"; syncConnected = true; needReauth = false;
       resetSyncSuccess(); bootSyncPending = false;
       saveAuth(); saveGToken(); window.renderSyncCard();
       await syncNow();
+      if (session.aborted) return;
       startPolling();
       toast("已連結 Google 雲端");
     } catch (e){
-      setStatus("連結失敗", "warn");
+      if (!session.aborted) setStatus("連結失敗", "warn");
     }
   }
+  function stopLocalSync(){
+    // Only stop this app on this device. The shared Google grant belongs to the user.
+    ++syncGen;
+    syncSession.abort(); syncSession = new AbortController();
+    syncAbort?.abort(); syncAbort = null;
+    stopPolling(); resetSyncSuccess(); clearTimeout(pushTimer); pushTimer = null;
+    syncConnected = false; syncEmail = null; tokenClient = null; accessToken = null; tokenExpiry = 0;
+    fileId = null; lastVersion = null; freshMainFile = false; remoteChangePending = false;
+    needReauth = false; inFlight = false; quietCheck = false; bootSyncPending = false;
+    completedCheckContent = completedCheckEmail = completedFileId = confirmedRemote = null;
+    window.renderSyncCard(); refreshLed();
+  }
+  window.addEventListener("storage", e => {
+    if (e.key !== "property_app_gauth_v1" || e.storageArea !== localStorage || !e.newValue) return;
+    try { if (JSON.parse(e.newValue)?.connected === false) stopLocalSync(); } catch (_) {}
+  });
   function disconnect(){
     askConfirm("解除 Google 連結？", "只會停止這台裝置的同步，雲端資料不會被刪除。", function(){
-      if (accessToken && window.google && google.accounts && google.accounts.oauth2){ try { google.accounts.oauth2.revoke(accessToken, function(){}); } catch(e){} }
-      if(syncAbort)syncAbort.abort();clearTimeout(pushTimer);pushTimer=null;
-      syncConnected = false; syncEmail = null; accessToken = null; tokenExpiry = 0; fileId = null; lastVersion = null; remoteChangePending = false; needReauth = false;
-      clearGToken();
-      stopPolling(); saveAuth(); window.renderSyncCard(); refreshLed();
+      stopLocalSync(); clearGToken(); saveAuth();
       toast("已解除連結");
     }, {action:"解除連結"});
   }
