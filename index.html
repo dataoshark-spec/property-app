@@ -4558,7 +4558,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.22B";
+const APP_VERSION = "2026.12.22C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7021,11 +7021,11 @@ function flexMinWidth(){
 }
 function colSumMinWidth(){ let s = 0; for (const f of tableFields()) if(f!==FLEX_FIELD)s += (colW[f] || DEFAULT_COLW[f]); return s + flexMinWidth() + DEL_W; }   // 固定欄總和 + 備註最小寬 + 40px；查看時由備註吸收，切換模式總寬不變。
 // 產生 colgroup:固定欄用 colW(px)、彈性欄不給寬、編輯模式尾端加刪除欄
-function colGroupHTML(){
+function colGroupHTML(withDelete=editMode){
   return tableFields().map(f => f === FLEX_FIELD
     ? `<col data-field="${f}">`
     : `<col data-field="${f}" style="width:${colW[f] || DEFAULT_COLW[f]}px">`
-  ).join("") + (editMode ? `<col data-field="_del" style="width:${DEL_W}px">` : "");
+  ).join("") + (withDelete ? `<col data-field="_del" style="width:${DEL_W}px">` : "");
 }
 // 產生表頭:每個 th 包 .th-label(供量測欄名)+ 可調欄加 .col-resize 把手(彈性欄/刪除欄不加)
 const FILTERABLE = Object.fromEntries(T_FIELDS.map(f=>[f,true]));
@@ -7324,7 +7324,7 @@ const touchedRows = new WeakSet();
 // Use the last immutable render key, not the live mutable records. Only keep
 // rows still on screen, with matching display settings and identical data.
 // Discard filtered-out rows rather than retaining hidden copies of them.
-function patchList(parent, list, previousKey, render){
+function patchList(parent, list, previousKey, render, exitEdit=false){
   const [appearance, links, lookup, day, previous] = JSON.parse(previousKey);
   if(previous.length!==parent.childElementCount || !previous.length ||
      day!==new Date().toDateString() || lookup!==activeLinkLookup ||
@@ -7346,6 +7346,12 @@ function patchList(parent, list, previousKey, render){
     if(old && JSON.stringify(item)===JSON.stringify(old.item))kept.set(item.id,old.node);
   }
   if(!kept.size || new Set(list.map(item=>item.id)).size!==list.length)return false;
+  // On return from cards only unchanged rows still have edit controls.
+  // New and dirty rows below are parsed directly in the current (read) mode.
+  if(exitEdit){
+    const same=list.filter(item=>kept.has(item.id));
+    updateTableModeRows(same.map(item=>kept.get(item.id)),same);
+  }
   for(const node of nodes)if(!kept.has(node.dataset.id))node.remove();
   // Insert adjacent new records in a single parse, moving retained nodes
   // only when their order changed. No layout reads inside the loop.
@@ -7410,7 +7416,13 @@ function endCoverTableReturn(){
 tableWrap.addEventListener("contextmenu", () => { renderedTable = null; modeSource=null; }, true);
 tableWrap.addEventListener("input", e => {
   renderedTable=null;
-  if(modeSource?.addedId && e.target.closest("tr[data-id]")?.dataset.id===modeSource.addedId)modeSource.changed=modeSource.addedId;
+  const row=e.target.closest("tr[data-id]");
+  if(modeSource?.addedId && row?.dataset.id===modeSource.addedId && !modeSource.edited)modeSource.changed=modeSource.addedId;
+  else if(modeSource?.edit && row && row.parentElement===modeSource.body && e.target.closest(".tcell")){
+    // Never reuse an inline editor, even when its value was restored by undo.
+    touchedRows.add(row);
+    modeSource={body:row.parentElement,edit:true,dataKey:modeSource.dataKey,cols:modeSource.cols,changed:true,edited:true};
+  }
   else modeSource=null;
 }, true);
 function tableDataKey(list){
@@ -7421,7 +7433,7 @@ function tableDataKey(list){
 // the unchanged sequence, with identical columns, dates, colors and links.
 function insertTableAddition(body,list,addedId,head,cols,dataKey){
   const source=modeSource;
-  if(!source || !body || source.body!==body || !editMode || !body.rows.length ||
+  if(!source || source.edited || !body || source.body!==body || !editMode || !body.rows.length ||
      (source.edit && (source.head!==head || source.cols!==cols)) || body.rows.length+1!==list.length ||
      openNeedId || tselMode || duplicateHighlightId || duplicatePendingId ||
      tableWrap.matches(".bulk-on,.tsel-on") ||
@@ -7541,10 +7553,19 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
   // Switching to cards exits edit mode. If that was the only change, the
   // returning table can switch its controls in place just like the pencil.
   const returningFromEdit=reopening && wasHidden && !editMode && modeSource?.edit;
-  if((modeSwitch || returningFromEdit) && !openNeedId && !tselMode && !duplicateHighlightId && list.length &&
-     modeSource && !modeSource.changed && modeSource.body===body && modeSource.edit!==editMode && modeSource.dataKey===dataKey &&
+  const canSwitch=(modeSwitch || returningFromEdit) && !openNeedId && !tselMode && !duplicateHighlightId && list.length &&
+     modeSource && modeSource.body===body && modeSource.edit!==editMode;
+  const identical=canSwitch && !modeSource.changed && modeSource.dataKey===dataKey &&
      body.rows.length===list.length && list.every((item,i)=>body.rows[i].dataset.id===item.id) &&
-     !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row')){
+     !tableWrap.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row');
+  // A card save or a committed cell can invalidate just part of the hidden
+  // edit grid. Keep the existing full rebuild on any incompatible state.
+  const patched=!identical && canSwitch && returningFromEdit && (!modeSource.changed || modeSource.edited) &&
+     modeSource.cols===colGroupHTML(true) && !catTrigger && !duplicatePendingId &&
+     !tableWrap.matches(".bulk-on,.tsel-on") && !body.contains(document.activeElement) &&
+     !body.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row,.duplicate-new,.trow-removing,[aria-invalid="true"]') &&
+     patchList(body,list,modeSource.dataKey,trowHTML,true);
+  if(identical || patched){
     // Restore the read controls before measuring the returning grid. Measuring
     // its old edit header would force a second style/layout pass over every row.
     const mw=wasHidden?null:colSumMinWidth();
@@ -7554,7 +7575,12 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
       table.querySelector("colgroup").innerHTML=cols;table.classList.toggle("ro",!editMode);
       if(!wasHidden)table.style.minWidth=mw+"px";
     }
-    updateTableModeRows(Array.from(body.rows),list);
+    if(!patched)updateTableModeRows(Array.from(body.rows),list);
+    else{
+      hideTableRowActions();
+      tableDueLayout=null;
+      observeTableLinks();
+    }
     bindTrashTouches();
     modeSource={body,dataKey,edit:editMode,head,cols};
     if(wasHidden){
