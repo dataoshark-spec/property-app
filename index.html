@@ -1699,7 +1699,7 @@ try{
   .needexp-wrap .nseg-btns{flex-wrap:wrap;max-width:100%;}
   /* 展開聚焦模式:有展開列時,其他列淡化,視線集中在展開區塊 */
   /* opacity on <tr> is ignored by Chromium table layout — fade cells instead */
-  .exp-focus-on .tbody-wrap table:has(tr.exp-open) tbody tr:not(.exp-open):not(.needexp) > td{opacity:.32;transition:opacity .2s;}
+  .tbody-wrap table.ptable tbody.exp-focus-dim tr:not(.exp-open):not(.needexp) > td{opacity:.32;transition:opacity .2s;}
   /* 展開聚焦切換鈕(只在表格檢視顯示) */
   .exp-focus-btn{display:none;}
   .table-mode .exp-focus-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink-soft);cursor:pointer;flex:none;}
@@ -4558,7 +4558,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.22A";
+const APP_VERSION = "2026.12.22B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4988,7 +4988,7 @@ function persistLocal(opts){
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
     visiblePreferences=PropertyCore.clone(shown);window._saveBlocked=false;
-    window.queuePropertyRefresh?.(opts.sortPainted ? state : undefined);
+    window.queuePropertyRefresh?.(opts.sortPainted ? state : undefined,opts.focusToggle ? state.settingsTs : undefined);
     return true;
   }catch(e){
     PropertyCore.showSaveError(e,()=>persistLocal({retry:true}),()=>PropertyCore.download(backupData(),"物件總覽_未儲存資料.json"));
@@ -7368,13 +7368,26 @@ let renderedCards = null;
 let coverTableTimer = 0;
 let modeSource=null;
 function updateTableModeRows(rows,list){
+  // Parse repeated controls once per mode switch. Only identical escaped markup
+  // shares a template, never a live node, event handlers or state across renders.
+  const template=document.createElement("template"), parts=new Map();
+  function control(html){
+    let node=parts.get(html);
+    if(!node){
+      template.innerHTML=html;
+      node=template.content.firstElementChild;
+      if(parts.size<96)parts.set(html,node);
+    }
+    return node.cloneNode(true);
+  }
+  const del=editMode?tableDeleteCell():"";
   for(let i=0;i<rows.length;i++){
     const tr=rows[i],d=list[i];
     // Same row and data. Start at the fitted label to avoid laying out a full
     // date and immediately shortening it again. The normal sizing pass still runs.
     const due=tr.querySelector("[data-full-due]");
-    due.outerHTML=tableDueControl(d,dueStatus(d.due),due.textContent);
-    tr.querySelector(".tcat > :is(.tcat-trigger,.tcat-badge)").outerHTML=tableCategoryControl(d);
+    due.replaceWith(control(tableDueControl(d,dueStatus(d.due),due.textContent)));
+    tr.querySelector(".tcat > :is(.tcat-trigger,.tcat-badge)").replaceWith(control(tableCategoryControl(d)));
     const name=tr.querySelector(".tname");
     if(editMode)name.textContent=d.name||"";else name.innerHTML=nameSegmentsHTML(d.name);
     for(const el of tr.querySelectorAll(".tcell:not(.tdue)")){
@@ -7385,7 +7398,7 @@ function updateTableModeRows(rows,list){
         chip.setAttribute("role",editMode?"button":"link");chip.tabIndex=0;
       }else{chip.removeAttribute("role");chip.removeAttribute("tabindex");}
     }
-    if(editMode)tr.insertAdjacentHTML("beforeend",tableDeleteCell());else tr.lastElementChild.remove();
+    if(editMode)tr.append(control(del));else tr.lastElementChild.remove();
     tr.classList.remove("row-actions-open","table-row-hover");
   }
 }
@@ -13149,6 +13162,7 @@ function openNeedExp(tr, doFocus){
   const seg = (sg) => `<div class="nseg" data-need-font-seg="${sg}">${head(sg)}${body(sg)}</div>`;
   exp.innerHTML = `<td colspan="${nCols}"><div class="needexp-wrap"><div class="nseg-grid">${needOrder(it).map(seg).join("")}</div></div></td>`;
   tr.after(exp); tr.classList.add("exp-open"); tr.classList.toggle("exp-editing", editMode); openNeedId = id;
+  tr.parentElement.classList.toggle("exp-focus-dim",expFocus);
   initNeedFontControls(exp,()=>items.find(x=>x.id===id),(sg,size)=>commitNeedFontSize(id,sg,size));
   initNeedOrderControls(exp.querySelector(".nseg-grid"),()=>items.find(x=>x.id===id),order=>{commitAllSegs(exp);return !window._saveBlocked && commitNeedOrder(id,order)});
   if (typeof hideNeedHover === "function") hideNeedHover();   // 展開時收掉可能還開著的懸浮預覽
@@ -13754,6 +13768,7 @@ function closeNeedExp(){
   if(window._saveBlocked)return false;
   const pane=ex.closest(".tbody-wrap"), top=tr?.getBoundingClientRect().top;
   clearNeedPin();
+  ex.parentElement?.classList.remove("exp-focus-dim");
   ex.remove();
   if(tr){
     touchedRows.add(tr);
@@ -14641,6 +14656,9 @@ let expFocus = loadExpFocus();
 function saveExpFocus(){ if (storageOK){ try { localStorage.setItem("property_app_expfocus_v1", expFocus ? "1" : "0"); } catch(e){} } }
 function applyExpFocus(){
   tableWrap.classList.toggle("exp-focus-on", expFocus);
+  // Only an expanded note can dim the other rows. No grid-wide style
+  // invalidation when the user changes this preference with notes closed.
+  tableWrap.querySelector("tr.needexp")?.parentElement.classList.toggle("exp-focus-dim",expFocus);
   const b = document.getElementById("expFocusBtn");
   if (b){ b.classList.toggle("on", expFocus); b.setAttribute("aria-pressed", expFocus ? "true" : "false"); }
 }
@@ -17509,7 +17527,26 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
   const {sort,_updatedAt,linkSlotMeta,deletedLinkSlots=[],...settings}=main.settings;
   return JSON.stringify({...main,settings:{...settings,deletedLinkSlots}});
  }
- function queue(sortPainted){
+ let paintedFocusTs=null;
+ // Only the locally committed focus flag is already on screen. Always reread
+ // storage, and repaint on any other difference, including rows and tombstones.
+ function matchesPaintedFocus(state,signature){
+   if(!paintedFocusTs || state.settingsTs!==paintedFocusTs || state.settings.expfocus!==expFocus ||
+      visiblePreferences?.expfocus!==expFocus || window._pendingMerge ||
+      visibleInlineEdits.size || visibleInlineAdditions.size)return false;
+   const expected=JSON.parse(lastPaint);
+   const filters=state.settings.colFilter || state.settings.fltP || state.settings.fltF;
+   if(filters && filterSource!==filterRevision(expected.settings,expected.settings._updatedAt))return false;
+   expected.settings=PropertyCore.settings({...expected.settings,expfocus:expFocus,_updatedAt:state.settingsTs});
+   if(JSON.stringify(expected)!==signature)return false;
+   if(filters){
+     filterSource=filterRevision(state.settings,state.settingsTs);
+     saveColFilterState();
+   }
+   return true;
+ }
+ function queue(sortPainted,focusTs){
+  if(focusTs)paintedFocusTs=focusTs;
   // Sorting already painted this preference. Keep the normal readback for any
   // other data or settings that the transaction may have merged.
   if(sortPainted?.settings?.sort===currentSort){
@@ -17558,11 +17595,13 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    const latest=PropertyCore.local().readLatest();
    const nextSignature=signature(latest);
    if(nextSignature!==lastPaint){
-     if(force || !matchesVisibleInlineEdits(latest,lastPaint,nextSignature))paintPropertyState(latest,"sync");
+     if(force || (!(scheduledReadback && matchesPaintedFocus(latest,nextSignature)) &&
+        !matchesVisibleInlineEdits(latest,lastPaint,nextSignature)))paintPropertyState(latest,"sync");
      lastPaint=nextSignature;
    }
    visibleInlineEdits.clear();
    visibleInlineAdditions.clear();
+   paintedFocusTs=null;
    pending=false;
    if(window._pendingMerge)applyPendingMergeIfAny();
   }catch(e){
