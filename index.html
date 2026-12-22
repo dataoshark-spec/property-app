@@ -4073,18 +4073,18 @@ function createStore(storage){
  let history=emptyHistory(0);
  const prefix=KEY+":pending:";
  let current=null,blocked=false,initialState=null,compacting=null;
- let recentAppend=null,checkedHead=null,cardWrite=null;
- // A verified local append has exactly two inputs, the original head and our
+ let recentAppend=null,checkedHead=null,verifiedWrite=null;
+ // A verified local write has exactly two inputs, the original head and our
  // immutable journal. Recheck both byte strings under the compaction lock too.
- function matchesCardWrite(entries){
-  return cardWrite && current===cardWrite.current && entries.length===2 &&
-    entries[0].key===cardWrite.key && entries[0].raw===cardWrite.packet &&
-    entries[1].key===KEY && entries[1].raw===cardWrite.head;
+ function matchesVerifiedWrite(entries){
+  return verifiedWrite && current===verifiedWrite.current && entries.length===2 &&
+    entries[0].key===verifiedWrite.key && entries[0].raw===verifiedWrite.packet &&
+    entries[1].key===KEY && entries[1].raw===verifiedWrite.head;
  }
  function cardPaint(id,previous){
-  if(blocked || !cardWrite || cardWrite.id!==id || !matchesCardWrite(rawEntries()))return null;
-  if(JSON.stringify(mainFrom(cardWrite.old))!==previous)return null;
-  return JSON.stringify(mainFrom(cardWrite.state));
+  if(blocked || !verifiedWrite || verifiedWrite.focusOnly || verifiedWrite.id!==id || !matchesVerifiedWrite(rawEntries()))return null;
+  if(JSON.stringify(mainFrom(verifiedWrite.old))!==previous)return null;
+  return JSON.stringify(mainFrom(verifiedWrite.state));
  }
  function beforeCardAdd(){
   if(blocked)fail("資料需要先還原，已停止覆寫");
@@ -4228,19 +4228,19 @@ function createStore(storage){
   if(!locks||typeof locks.request!=="function")return false;
   compacting=locks.request(compactLock,async()=>{
    if(blocked)return false;
-   const entries=rawEntries(),card=matchesCardWrite(entries)?cardWrite:null;
-   const snap=card?{state:card.state,entries,eventKeys:[card.key]}:capture(false,entries);
+   const entries=rawEntries(),verified=matchesVerifiedWrite(entries)?verifiedWrite:null;
+   const snap=verified?{state:verified.state,entries,eventKeys:verified.focusOnly?[]:[verified.key]}:capture(false,entries);
    if(!snap.state)return true;
    const journals=snap.entries.filter(e=>e.key!==KEY);if(!journals.length)return true;
    const previous=snap.entries.find(e=>e.key===KEY);
    if(previous){
-    let old=card?.old;if(!old)try{old=validateState(JSON.parse(previous.raw))}catch(e){}
-    if(old&&(old.items.length!==snap.state.items.length||content(old)!==content(snap.state)))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
+    let old=verified?.old;if(!old)try{old=validateState(JSON.parse(previous.raw))}catch(e){}
+    if(old&&(verified?.focusOnly||old.items.length!==snap.state.items.length||content(old)!==content(snap.state)))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
    }
-   const raw=JSON.stringify({...snap.state,localHistory:card?card.history:history,appliedLocalEvents:snap.eventKeys});
+   const raw=JSON.stringify({...snap.state,localHistory:verified?verified.history:history,appliedLocalEvents:snap.eventKeys});
    storage.setItem(KEY,raw);
-   if(card){checkedHead={raw,state:card.state};history=card.history;}
-   cardWrite=null;
+   if(verified){checkedHead={raw,state:verified.state};history=verified.history;}
+   verifiedWrite=null;
    // Keys are unique and never reused. Only the immutable entries included in
    // this head are removed; a concurrent commit remains in its own journal.
    for(const e of journals)if(storage.getItem(e.key)===e.raw)storage.removeItem(e.key);
@@ -4264,7 +4264,20 @@ function createStore(storage){
   if(opts.verifyLatest)opts.verifyLatest(latest);
   // For a pure reorder, don't merge every unchanged note twice. Both snapshots
   // have been validated. Any concurrent change or mixed edit takes the full path.
-  let siblings=null,at=-1;
+  let siblings=null,at=-1,focusRows=null;
+  // A focus toggle has no row edits only if the validated rows, clocks and
+  // deletion/reset state are identical. Any concurrent write, mixed edit or
+  // pending journal uses the regular full merge. Always merge preferences.
+  if(opts.focusToggle && opts.track && !opts.changedRow && !opts.noteOrderId &&
+     !opts.recover && !opts.move && !opts.verifyLatest && base && snap.state &&
+     snap.entries.length===1 && snap.entries[0].key===KEY &&
+     next.resetAt===base.resetAt && same(next.deleted,base.deleted) &&
+     same(next.settings.deletedLinkSlots??[],base.settings.deletedLinkSlots??[]) &&
+     same(next.cats,base.cats) && same(next.items,base.items) &&
+     same({...base,settings:prefValue(base.settings)},{...latest,settings:prefValue(latest.settings)})){
+    focusRows=next.items;
+    base={...base,items:[]};latest={...latest,items:[]};next={...next,items:[]};
+  }
   // Reduce only an isolated append or a follow-up edit to its last row.
   // Snapshot equality covers every field, timestamp, tombstone and preference.
   // Concurrent changes, reordered rows and mixed edits keep the full merge.
@@ -4332,7 +4345,7 @@ function createStore(storage){
   }
   const comparable=latest||base;
   if(!replay&&!opts.recover&&comparable&&content(next)===content(comparable)&&snap.entries.length){
-   if(siblings)next.items=siblings;
+   if(focusRows)next.items=focusRows;else if(siblings)next.items=siblings;
    current=next;blocked=false;
    if(snap.entries.some(e=>e.key!==KEY))Promise.resolve().then(()=>compact()).catch(noteError);
    return clone(current);
@@ -4349,7 +4362,7 @@ function createStore(storage){
    if(!event.move)event.id=key;
    packet.localEvent=event;
   }
-  if(siblings)next.items=siblings;
+  if(focusRows)next.items=focusRows;else if(siblings)next.items=siblings;
   const raw=JSON.stringify(packet);
   if(opts.recover)opts.checkRecovery?.();
   storage.setItem(key,raw);
@@ -4357,7 +4370,18 @@ function createStore(storage){
   if(history.epoch!==next.resetAt)history=emptyHistory(next.resetAt);
   if(event)foldHistory(history,event);
   current=next;blocked=false;
-  cardWrite=null;
+  verifiedWrite=null;
+  // Reuse the validated journal for compaction only when the metadata
+  // merge is also a no-op. Both serialized inputs are checked under lock.
+  if(focusRows && !event){
+    try{
+      const meta={...next,items:[]},state=join(meta,latest);
+      if(same(state,meta)){
+        state.items=focusRows;
+        verifiedWrite={key,packet:raw,head:snap.entries[0].raw,old:snap.state,current:next,state,history:clone(history),focusOnly:true};
+      }
+    }catch(e){ /* Optional reuse. The full journal is already durable. */ }
+  }
   // The ordinary append checks above established identical old rows, clocks,
   // tombstones and reset generation. A new category or preference takes the
   // full path. Check that joining the two metadata sets is also a no-op.
@@ -4370,7 +4394,7 @@ function createStore(storage){
         const state=join(tail,prior);
         if(same(state,tail)){
           state.items=old.items.concat(state.items);
-          cardWrite={key,packet:raw,id:opts.changedRow,head:snap.entries[0].raw,old,current:next,state,history:clone(history)};
+          verifiedWrite={key,packet:raw,id:opts.changedRow,head:snap.entries[0].raw,old,current:next,state,history:clone(history)};
         }
       }
     }catch(e){ /* Optional reuse must never turn a durable save into a failure. */ }
@@ -4534,7 +4558,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.21F";
+const APP_VERSION = "2026.12.22A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4947,7 +4971,7 @@ function persistLocal(opts){
   opts=opts||{};
   if(!PropertyCore.ready || (window._saveBlocked && !opts.retry)) return false;
   try{
-    const previous=opts.cardAddition?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
+    const previous=(opts.cardAddition||opts.focusToggle)?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
     // Keep unpainted remote preferences; only changes made in this view count as local edits.
     const effective={...previous.settings};
     for(const [key,value] of Object.entries(shown)){
@@ -4959,7 +4983,7 @@ function persistLocal(opts){
     const state=PropertyCore.local().commit({
       items,cats,deleted,settings:effective,resetAt:window._resetAt||0,
       catsTs:window.__catsTs||previous.catsTs,settingsTs:window.__settingsTs||previous.settingsTs
-    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition});
+    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition,focusToggle:opts.focusToggle});
     window.propertyUndo?.refresh();
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -14620,7 +14644,7 @@ function applyExpFocus(){
   const b = document.getElementById("expFocusBtn");
   if (b){ b.classList.toggle("on", expFocus); b.setAttribute("aria-pressed", expFocus ? "true" : "false"); }
 }
-(function(){ const b = document.getElementById("expFocusBtn"); if (b) b.addEventListener("click", () => { expFocus = !expFocus; saveExpFocus(); applyExpFocus(); onLocalChange("settings"); noticeAfterStorage(expFocus ? "展開聚焦：開" : "展開聚焦：關"); }); applyExpFocus(); })();
+(function(){ const b = document.getElementById("expFocusBtn"); if (b) b.addEventListener("click", () => { expFocus = !expFocus; saveExpFocus(); applyExpFocus(); onLocalChange("settings",{focusToggle:true}); noticeAfterStorage(expFocus ? "展開聚焦：開" : "展開聚焦：關"); }); applyExpFocus(); })();
 
 // 游標是否緊鄰「連結」標籤之後(允許中間隔著零寬錨點)——用來決定貼上時要不要補分隔
 function caretAfterChip(ed){
@@ -16920,7 +16944,27 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   window.addEventListener("storage",e=>{if(e.key===null||e.key===PropertyCore.KEY||e.key?.startsWith(PropertyCore.KEY+":")||e.key==="property_app_gauth_v1")queueSyncCheck();});
   // completion-check-only:end
 
-  function setLed(cls){   // 同時更新列表 + 封面兩顆同步燈(封面那顆保留 cover-led 容器樣式)
+  // Only a manual lamp check gets a minimum visible pulse. No network
+  // operation, unsaved change or error waits for this presentation timer.
+  let lampUntil=0, lampTimer=0;
+  function endLampPulse(){
+    clearTimeout(lampTimer);lampTimer=0;lampUntil=0;
+  }
+  function startLampPulse(){
+    endLampPulse();
+    lampUntil=performance.now()+350;
+  }
+  function setLed(cls){
+    if(lampUntil && cls!=="busy"){
+      const remaining=lampUntil-performance.now();
+      if(cls==="ok" && remaining>0 && syncCheckMatches()){
+        cls="busy";
+        if(!lampTimer)lampTimer=setTimeout(()=>{
+          endLampPulse();
+          refreshLed();
+        },Math.ceil(remaining));
+      }else endLampPulse();
+    }   // 同時更新列表 + 封面兩顆同步燈(封面那顆保留 cover-led 容器樣式)
     ["listLed","coverLed"].forEach(function(id){
       const el = document.getElementById(id); if (!el) return;
       el.className = (id === "coverLed" ? "sync-led cover-led" : "sync-led") + (cls ? " " + cls : "");
@@ -16955,7 +16999,14 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }
   }
   window.refreshLed = refreshLed;
-  window.ledAction = function(){ if (!syncConnected || needReauth) connect(); else syncNow(); };
+  window.ledAction = function(){
+    if(!syncConnected || needReauth){connect();return;}
+    if(inFlight && navigator.onLine && !window._saveBlocked){
+      startLampPulse();
+      showSyncWork();
+    }
+    syncNow(false,true);
+  };
   function fmtSyncTime(ts){ const d=new Date(ts); const p=n=>String(n).padStart(2,"0"); return d.getFullYear()+"/"+p(d.getMonth()+1)+"/"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()); }
   window.renderLastSync = function(){ const el=document.getElementById("gLastSync"); if(!el) return; let ts=0; try{ ts=parseInt(localStorage.getItem("property_app_lastsync_v1")||"0",10);}catch(e){} el.textContent = ts ? fmtSyncTime(ts) : "尚未同步"; };
   window.renderSyncCard = function(){
@@ -17014,21 +17065,21 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     });
   }
   // ---- core two-way sync ----
-  async function syncNow(force){
+  async function syncNow(force,manual=false){
     const session = syncSession.signal;
     const locks=navigator.locks;
-    if(!locks || typeof locks.request!=="function")return syncNowUnlocked(force);
+    if(!locks || typeof locks.request!=="function")return syncNowUnlocked(force,manual);
     // Coordinate only the network operation. Every window remains usable.
     let entered=false;
     try{return await locks.request("property-app-cloud-sync-v1",{ifAvailable:true},lock=>{
       entered=true;
       if(session.aborted || !syncConnected)return {ok:false,reason:"not_ready"};
-      if(lock)return syncNowUnlocked(force);
+      if(lock)return syncNowUnlocked(force,manual);
       clearTimeout(pushTimer);pushTimer=setTimeout(()=>syncNow(force),2000);
       return {ok:false,reason:"busy"};
-    });}catch(e){if(!entered)return syncNowUnlocked(force);throw e;}
+    });}catch(e){if(!entered)return syncNowUnlocked(force,manual);throw e;}
   }
-  async function syncNowUnlocked(force){
+  async function syncNowUnlocked(force,manual){
     if (!syncConnected || window._saveBlocked || !PropertyCore.ready) return { ok: false, reason: "not_ready" };
     if (!navigator.onLine && !force){
       if (window.refreshLed) window.refreshLed();
@@ -17048,7 +17099,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }
     const wasDirty = dirty;
     if (window.isTableBusy && window.isTableBusy()){ clearTimeout(pushTimer); pushTimer = setTimeout(function(){ syncNow(); }, 2000); return { ok: false, reason: "busy" }; }
-    quietCheck = !pollRecoveryPending && syncCheckMatches();
+    if(manual)startLampPulse();
+    quietCheck = !manual && !pollRecoveryPending && syncCheckMatches();
     pollRecoveryPending = false;
     const thisRun = ++syncGen;
     syncAbort = new AbortController();
