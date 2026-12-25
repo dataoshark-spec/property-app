@@ -4086,13 +4086,15 @@ function createStore(storage){
   if(JSON.stringify(mainFrom(verifiedWrite.old))!==previous)return null;
   return JSON.stringify(mainFrom(verifiedWrite.state));
  }
- function beforeCardAdd(){
+ function beforeCardAdd(id){
   if(blocked)fail("資料需要先還原，已停止覆寫");
   try{
    const entries=rawEntries();
    const one=entries.length===1 && entries[0].key===KEY && checkedHead?.raw===entries[0].raw;
    const state=one?checkedHead.state:readLatest();
-   return {resetAt:state.resetAt,cats:clone(state.cats)};
+   const result={resetAt:state.resetAt,cats:clone(state.cats)};
+   if(id)result.items=clone(state.items.filter(row=>row.id===id));
+   return result;
   }catch(e){blocked=true;throw e}
  }
  const stable=v=>JSON.stringify((function order(x){if(Array.isArray(x))return x.map(order);if(x&&typeof x==="object"){const y={};for(const k of Object.keys(x).sort())y[k]=order(x[k]);return y;}return x})(v));
@@ -4201,6 +4203,13 @@ function createStore(storage){
    }
    throw new Error("本機資料無法安全讀取："+e.message);
   }
+ }
+ function matchesPaint(previous){
+  if(blocked || !checkedHead || !previous)return false;
+  const entries=rawEntries();
+  if(entries.length!==1 || entries[0].key!==KEY || entries[0].raw!==checkedHead.raw)return false;
+  checkedHead.paint??=JSON.stringify(mainFrom(checkedHead.state));
+  return checkedHead.paint===previous;
  }
  function readLatest(){
   if(blocked)fail("資料需要先還原，已停止覆寫");
@@ -4410,7 +4419,7 @@ function createStore(storage){
   return out;
  }
  return {get recoveryGuard(){return recoveryGuard},get unknownFormat(){return unknownFormat},
- load,commit,readLatest,beforeCardAdd,cardPaint,makeSignatureReader,acknowledge,compact,rawBackup,
+ load,commit,readLatest,beforeCardAdd,cardPaint,matchesPaint,makeSignatureReader,acknowledge,compact,rawBackup,
  get preferences(){return clone({settings:current.settings,catsTs:current.catsTs,settingsTs:current.settingsTs})},get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
 }
 
@@ -4526,6 +4535,7 @@ api.storageMessage=e=>e?.name==="QuotaExceededError"||e?.code===22||e?.code===10
  : e?.message || "請稍後再試。";
 api.showSaveError=(e,retry,exportPending)=>{
  root._saveBlocked=true;
+ root.refreshLed?.();
  const box=panel("尚未儲存成功",api.storageMessage(e)+"\n目前輸入仍保留。請重試儲存，或先匯出未儲存資料。",[
   ["重試儲存",async()=>{if(await retry()){root._saveBlocked=false;api.dismissPanel();if(root.onLocalChange)root.onLocalChange("data")}}],
   ["匯出未儲存資料",exportPending],
@@ -4550,6 +4560,7 @@ api.start=function(src){
 root.addEventListener("storage",e=>{
  if(api.ready && (e.key==="property_app_data_v4"||e.key==="property_app_cats_v4")){
   root._saveBlocked=true;
+  root.refreshLed?.();
   panel("偵測到舊版視窗修改資料","請關閉舊版物件總覽，先分別備份兩版資料，再從同一個新版視窗繼續。",[
    ["匯出本視窗資料",()=>{if(root.backupData)api.download(root.backupData(),"物件總覽_視窗資料備份.json")}]
   ],true);
@@ -4558,7 +4569,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.22C";
+const APP_VERSION = "2026.12.26A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6356,6 +6367,7 @@ function renderFloorFilter(body){
   hint.textContent=invalid.size?"請輸入整數；地下樓層可填 B1，總樓高須大於零。":reversed.length?"下限不可大於上限；保留上次有效範圍。":"";
   hint.classList.toggle("invalid",!!bad);
   if(bad)return;
+  if(!colFilter.floor?.size && fields.every(([key])=>fltF[key]===next[key]))return;
   Object.assign(fltF,next);colFilter.floor=null;
   body.querySelector(".floor-filter-legacy").hidden=true;
   saveColFilterState();applyFilter();onLocalChange("settings");refreshCount();
@@ -6459,6 +6471,7 @@ document.getElementById("fltGen").addEventListener("click", () => {
 document.getElementById("fltClear").addEventListener("click", () => {
 
   const wasFloor=fltField==="floor";
+  const changedFloor=wasFloor && (floorRangeOn() || !!colFilter.floor?.size);
   if(fltField==="note")noteKeyword="";
   resetFilterSearch(fltField);
   if(wasFloor){Object.assign(fltF,{lo:null,hi:null,totalLo:null,totalHi:null});colFilter.floor=null;}
@@ -6469,7 +6482,7 @@ document.getElementById("fltClear").addEventListener("click", () => {
   else if (fltField === "price"){ fltP.lo = null; fltP.hi = null; } else if (fltField){ colFilter[fltField] = null; }
   saveColFilterState();
   renderFltBody();document.getElementById("fltBody").scrollTop=0; applyFilter();
-  if(wasFloor)onLocalChange("settings");
+  if(changedFloor)onLocalChange("settings");
 });
 fltBg.addEventListener("click", e => { if (e.target === fltBg) closeColFlt(); });
 document.getElementById("fltClearAll").addEventListener("click", () => {
@@ -6615,9 +6628,8 @@ function orderSource(el){
   if(key&&cats.some(c=>c.key===key))return {row:button,f:"cat",key};
 }
 function orderSnapshot(f){
-  const current=PropertyCore.local().current;
   const names=f==="cat"?(draftCatOrder||cats.map(c=>c.key)).slice():filterChoiceValues(f);
-  return {names,epoch:window._resetAt||0,prior:JSON.stringify(f==="cat"?cats:current.settings.fltorder?.[f])};
+  return {names,epoch:window._resetAt||0,prior:JSON.stringify(f==="cat"?cats:PropertyCore.local().preferences.settings.fltorder?.[f])};
 }
 // Keep the original nodes, selected value, search and scroll offset while moving existing choices.
 function reorderActiveChoices(keys){
@@ -7716,6 +7728,7 @@ function autoFitColumn(field){
   if (!headTbl || !bodyTbl) return;
   if(field==="links"){
     const w=Math.min(COLW_MAX,Math.max(colHeaderMin(idx),naturalLinkColumnWidth(bodyTbl)));
+    if(colW.links===w)return;
     colW.links=w;setColWidth("links",w);saveColW();onLocalChange("settings");return;
   }
   let maxW = 0;
@@ -7746,6 +7759,7 @@ function autoFitColumn(field){
     }
   });
   const w = Math.max(hMin, Math.min(COLW_MAX, Math.ceil(maxW) + 10));
+  if(colW[field]===w)return;
   colW[field] = w; setColWidth(field, w); saveColW(); onLocalChange("settings");
 }
 // 拖曳 + 雙擊偵測(滑鼠/手機皆可)
@@ -7765,7 +7779,7 @@ tableWrap.addEventListener("pointerdown", e => {
   if (field === _lastRzField && (now - _lastRzTime) < 500){ _lastRzTime = 0; _lastRzField = null; autoFitColumn(field); return; }  // 350ms 內同欄再按=雙擊自適應
   _lastRzField = field; _lastRzTime = now;
   const th = h.closest("th"), idx = tableFields().indexOf(field);
-  _rz = { id:e.pointerId, field, startX: e.clientX, startW: th.offsetWidth, hMin: colHeaderMin(idx), h, moved: false };
+  _rz = { id:e.pointerId, field, startX: e.clientX, startW: th.offsetWidth, savedW: colW[field], hMin: colHeaderMin(idx), h, moved: false };
   h.classList.add("dragging"); document.body.classList.add("col-resizing");
 });
 tableWrap.addEventListener("dblclick", e => {
@@ -7781,12 +7795,16 @@ window.addEventListener("pointermove", e => {
 });
 function _rzEnd(event){
   if(!_rz || (event?.pointerId!=null && event.pointerId!==_rz.id))return;
-  const {moved,h}=_rz;
+  const {moved,h,field,startW,savedW}=_rz;
   // Only two completed taps, never drags or interruptions, mean auto-fit.
   if(moved || event?.type!=="pointerup"){_lastRzField=null;_lastRzTime=0;}
   h.classList.remove("dragging");document.body.classList.remove("col-resizing");
   _rz=null;
-  if(moved){saveColW();onLocalChange("settings");}
+  if(!moved)return;
+  if(event?.type==="pointercancel" || colW[field]===startW){
+    colW[field]=savedW;setColWidth(field,savedW);return;
+  }
+  if(colW[field]!==savedW){saveColW();onLocalChange("settings");}
 }
 window.addEventListener("pointerup", _rzEnd);
 window.addEventListener("pointercancel", _rzEnd);
@@ -7900,8 +7918,8 @@ function tCommitCell(cell){                       // 回傳 true=值有變更(�
   let val = cell.textContent.trim();
   if (field === "name") val = normalizeName(val);
   if (field === "price"){
-    try { val=PropertyCore.price(val); cell.removeAttribute("aria-invalid"); }
-    catch(e){ cell.setAttribute("aria-invalid","true"); toast(e.message); return false; }
+    try { val=PropertyCore.price(val); if(cell.hasAttribute("aria-invalid")){cell.removeAttribute("aria-invalid");window.refreshLed?.();} }
+    catch(e){ cell.setAttribute("aria-invalid","true"); window.refreshLed?.(); toast(e.message); return false; }
   }
   if (field === "name" && cell.textContent.trim() !== val && !tCellIsEditing(cell)) cell.textContent = val;   // 編輯中不重寫 DOM,避免 normalizeName 大寫化時游標跳回開頭
   if (it[field] !== val){
@@ -8260,7 +8278,7 @@ tableWrap.addEventListener("keydown", e=>{
       e.preventDefault();
       e.stopPropagation();
       c.textContent = tFindItem(c)?.[c.dataset.field] ?? "";
-      c.removeAttribute("aria-invalid");
+      if(c.hasAttribute("aria-invalid")){c.removeAttribute("aria-invalid");window.refreshLed?.();}
       tCellExitEdit(c,{commit:false});
       tCellSelect(c);
     }
@@ -9215,7 +9233,6 @@ function openCatMenu(trigger,keyboard=false){
     button.focus({preventScroll:true});
   };
   catmenu.classList.add("show");
-  if (window.refreshLed) window.refreshLed();
   positionTableCategoryMenu();
   catmenu.scrollTop=0;
   if(categorySheet.contains(catmenu))categorySheet.style.setProperty("--category-top",(-categorySheet.getBoundingClientRect().height/2)+"px");
@@ -9227,7 +9244,7 @@ function catMenuOutside(e){
   if(categorySheet.contains(catmenu) || e.target.closest("#fieldOrder,#tableCategoryPalette,#catmenu,.tcat-trigger"))return;
   closeCatMenu();
 }
-function closeCatMenu(){ previewTableCategory(null);document.removeEventListener("click",catMenuOutside,true); releaseCategorySheet(catmenu);catmenu.classList.remove("show"); catTrigger = null; if (window.refreshLed) window.refreshLed(); }
+function closeCatMenu(){ previewTableCategory(null);document.removeEventListener("click",catMenuOutside,true); releaseCategorySheet(catmenu);catmenu.classList.remove("show"); catTrigger = null; }
 catmenu.addEventListener("click", e=>{
   if (!catTrigger) return;
   const button = e.target.closest("button");
@@ -9524,7 +9541,6 @@ function openLinkPop(source,slot=Number(source.dataset.slot)){
   lpInput.value=propertyLocalPath(lpTableTarget.originalValue)||lpTableTarget.originalValue;
   lpTableTarget.initialValue=lpInput.value;
   lpop.classList.add("show");
-  if (window.refreshLed) window.refreshLed();
   lpRefresh();
   lpop.classList.add("table-link-editor");
   positionTableLinkEditor();
@@ -9557,7 +9573,6 @@ function openLinkPopNeed(chip){
   lpInput.value = chip.getAttribute("data-url") || "";
   const r = chip.getBoundingClientRect();
   lpop.classList.add("show");
-  if (window.refreshLed) window.refreshLed();
   lpRefresh();
   const w = lpop.offsetWidth;
   const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;   // clientWidth 不含捲軸;innerWidth 含捲軸會讓面板壓進捲軸底下,看起來跑出視窗外
@@ -9607,7 +9622,7 @@ function commitLink(refreshTable=true){
   if(refreshTable!==false&&it&&!getFilteredItems().some(d=>d.id===it.id)){applyFilter();return;}
   listCounter.refresh(getFilteredItems());
 }
-function closeLinkPop(){ lpSession++; document.removeEventListener("click", lpOutside); lpop.classList.remove("show"); lpTableTarget = null; lpNeed = null; if (window.refreshLed) window.refreshLed(); }
+function closeLinkPop(){ lpSession++; document.removeEventListener("click", lpOutside); lpop.classList.remove("show"); lpTableTarget = null; lpNeed = null; }
 function finishLinkEditor(save){
   const target=lpTableTarget;
   if(save)commitLink();else closeLinkPop();
@@ -10125,8 +10140,7 @@ document.getElementById("backBtn").addEventListener("click", showCover);
   });
   });
 })();
-tableWrap.addEventListener("focusin", function(){ if (window.refreshLed) window.refreshLed(); });
-tableWrap.addEventListener("focusout", function(){ setTimeout(function(){ if (window.refreshLed) window.refreshLed(); }, 0); });
+// Changes and invalid fields notify the lamp independently of table selection.
 
 // ---- Card density (正常 / 緊湊): 滑鼠右鍵切換，非編輯模式亦可長按 ----
 function loadDensity(){ if (storageOK){ try { return localStorage.getItem("property_app_density_v1") || "normal"; } catch (e) {} } return "normal"; }
@@ -11277,6 +11291,7 @@ function applyPendingMergeIfAny(cardId){
     const merged=window.__mergeMain(window.__buildLocal(),window._pendingMerge);
     window._pendingMerge=null;
     window.__applyMerged(merged);
+    window.refreshLed?.();
   }
 }
 function closeForm(event,cardId){
@@ -11708,7 +11723,7 @@ function saveFormNow(event){
   let latestRow;
   const addCategory=rec.cat && rec.cat!==formBaseRec?.cat && !cats.some(c=>c.key===rec.cat);
   try{
-    const latest=editingId?PropertyCore.local().readLatest():PropertyCore.local().beforeCardAdd();
+    const latest=PropertyCore.local().beforeCardAdd(editingId);
     if(latest.resetAt!==formBaseResetAt){showFormConflict("資料已從備份還原，這份草稿先保留，請核對新資料後再修改。");return;}
     if(addCategory && JSON.stringify(latest.cats)!==JSON.stringify(cats)){
       showFormConflict("類別清單已在其他視窗更新，草稿已保留。請關閉並重新開啟表單後再確認類別。");return;
@@ -11738,6 +11753,11 @@ function saveFormNow(event){
       }
       if(key==="due")setDueValue(next,rec.due);
       else next[key]=rec[key];
+    }
+    // No effective field change: keep timestamps, history and the outbox untouched.
+    if(!addCategory && !formPendingNewId && !formConflict && !window._saveBlocked &&
+       JSON.stringify(next)===JSON.stringify(items[i])){
+      closeForm(event);return;
     }
     items[i]={...next,updatedAt:Date.now()};
   } else {
@@ -13222,7 +13242,6 @@ function openNeedExp(tr, doFocus){
     if(Math.abs(shift)>.5)tr.closest(".tbody-wrap").scrollTop+=shift;
   }
   syncNeedPin();
-  if (window.refreshLed) window.refreshLed();
 }
 // 把目前選取的文字加上/取消刪除線。
 // 不用 document.execCommand("strikeThrough"):它的「取消」在部分情境會沉默失效(已廢棄 API,行為不保證),
@@ -15194,6 +15213,7 @@ function applyTheme(){
 }
 document.getElementById("themePicker").addEventListener("click", e=>{
   const b = e.target.closest("button"); if (!b) return;
+  if(theme===b.dataset.themeVal)return;
   theme = b.dataset.themeVal; saveTheme(); applyTheme();
   renderTabs();                // 重繪篩選膠囊:選中類別的字色依新主題重算
   applyFilter();               // 重繪:類別膠囊字色會依新主題底色重新判斷
@@ -15684,7 +15704,6 @@ function openCatManager(){
   sizeCatManager();
   catListEl.parentElement.scrollTop=0;
   document.getElementById("catCloseX").focus({preventScroll:true});
-  window.refreshLed?.();
 }
 function closeCatManager(){
   cancelCatDrag?.();
@@ -15694,7 +15713,6 @@ function closeCatManager(){
   catBg.classList.remove("open");
   unlockOverlay();
   applyPendingMergeIfAny();
-  window.refreshLed?.();
 }
 
 function openCategoryDelete(oldKey,anchor,opener){
@@ -16502,7 +16520,18 @@ let syncConnected = false, syncEmail = null;
   window.onLocalChange = function(kind,opts){ if(window._saveBlocked)return; if(kind==="cats")window.touchCats();if(kind==="settings")window.touchSettings(); if(!persistLocal(opts))return; window.scheduleSync(); };
   let pushTimer = null;
   let dirty = false;
-  window.scheduleSync = function(){ if(window._saveBlocked || !PropertyCore.ready)return; dirty = true; clearSyncCheck(); if (!syncConnected) return; refreshLed(); clearTimeout(pushTimer); pushTimer = setTimeout(function(){ syncNow(); }, 1500); };
+  function pushSavedChange(){
+    pushTimer=null;
+    if(!dirty || !syncConnected || window._saveBlocked)return;
+    if(inFlight){pushTimer=setTimeout(pushSavedChange,300);return;}
+    syncNow();
+  }
+  window.scheduleSync = function(){
+    if(window._saveBlocked || !PropertyCore.ready)return;
+    dirty=true;clearSyncCheck();
+    if(!syncConnected)return;
+    refreshLed();clearTimeout(pushTimer);pushTimer=setTimeout(pushSavedChange,1500);
+  };
 
   // ---- GIS token flow ----
   function gisReady(){ return !!(window.google && google.accounts && google.accounts.oauth2); }
@@ -16958,7 +16987,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         navigator.onLine && !dirty && !sortSavePending && !needReauth && syncFailCount===0 &&
         !window._saveBlocked && !window._pendingMerge && !remoteChangePending && !!lastVersion &&
         completedFileId===fileId && confirmedRemote?.version===lastVersion && !freshMainFile &&
-        !window.isTableBusy({includeCategoryManager:false}) && !document.querySelector?.('.tcell[aria-invalid="true"]') &&
+        !PropertyCore.local().blocked && !document.querySelector?.('.tcell[aria-invalid="true"]') &&
         savedSyncContent()===completedCheckContent;
     }catch(_){return false;}
   }
@@ -16981,10 +17010,17 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     if(typeof requestAnimationFrame==="function")requestAnimationFrame(check);
     else Promise.resolve().then(check);
   }
-  for(const type of ["input","compositionstart","compositionend"]){document.addEventListener(type,e=>{
-    if(e.target?.closest?.("#tableWrap, #modalBg")){showSyncWork();clearSyncCheck();}
-  },true);}
-  for(const type of ["click","pointerup","keydown","focusin","focusout","change"]){document.addEventListener(type,queueSyncCheck,true);}
+  // Selection changes and unsaved forms do not invalidate a verified snapshot.
+  // Notes are live edits. During composition wait for the selected text to be committed.
+  const liveNote='#tableWrap .nseg-ed[contenteditable=true],#tableWrap .nseg-t[contenteditable=true]';
+  for(const type of ["input","compositionstart","compositionend"]){
+    document.addEventListener(type,e=>{
+      if(e.target?.matches?.(liveNote))clearSyncCheck();
+    },true);
+  }
+  document.addEventListener("focusout",e=>{
+    if(e.target?.matches?.(liveNote))queueSyncCheck();
+  },true);
   window.addEventListener("storage",e=>{if(e.key===null||e.key===PropertyCore.KEY||e.key?.startsWith(PropertyCore.KEY+":")||e.key==="property_app_gauth_v1")queueSyncCheck();});
   // completion-check-only:end
 
@@ -17011,24 +17047,28 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }   // 同時更新列表 + 封面兩顆同步燈(封面那顆保留 cover-led 容器樣式)
     ["listLed","coverLed"].forEach(function(id){
       const el = document.getElementById(id); if (!el) return;
-      el.className = (id === "coverLed" ? "sync-led cover-led" : "sync-led") + (cls ? " " + cls : "");
+      const target=(id === "coverLed" ? "sync-led cover-led" : "sync-led") + (cls ? " " + cls : "");
+      if(el.className!==target && !(cls==="ok" && el.className===target+" sync-complete"))el.className=target;
     });
     const dot = document.getElementById("gDot");
-    if (dot) dot.className = "sync-dot" + (cls ? " " + cls : "");
+    const target="sync-dot" + (cls ? " " + cls : "");
+    if(dot && dot.className!==target && !(cls==="ok" && dot.className===target+" sync-complete"))dot.className=target;
     updateSyncCheck(cls);
   }
   function setStatus(text, kind){
     const st = document.getElementById("gStatus");
-    if (st) st.textContent = text;
+    if (st && st.textContent!==text) st.textContent = text;
     setLed(kind || "");
   }
   function refreshLed(){
-    if (syncConnected && !navigator.onLine){
+    if(window._saveBlocked){
+      setStatus("本機儲存受阻，已暫停同步","warn");
+    } else if (syncConnected && !navigator.onLine){
       setStatus("目前離線，連上網路後會自動同步", "offline");
     } else if (inFlight){
       if(quietCheck)updateSyncCheck();
       else setLed("busy");
-    } else if (!syncConnected || window._saveBlocked || needReauth || syncFailCount > 0){
+    } else if (!syncConnected || needReauth || syncFailCount > 0){
       setLed("warn");
     } else if (remoteChangePending || window._pendingMerge){
       setStatus("雲端有更新，等待同步", "pending");
@@ -17036,8 +17076,6 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       setStatus("仍有變更等待同步", "pending");
     } else if (!lastVersion || completedCheckContent===null){
       setStatus("等待核對雲端資料", "pending");
-    } else if (window.isTableBusy({includeCategoryManager:false})){
-      setLed("pending");
     } else {
       setLed("ok");
     }
@@ -17152,6 +17190,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     const assertRun = function(){
       if(thisRun !== syncGen){ const error=new Error("AbortError"); error.name="AbortError"; throw error; }
       assertSyncSignal(runAbort.signal);
+      if(window._saveBlocked)throw new Error("本機儲存受阻");
     };
     const readVersion = async function(){
       const version=await getVersion(); assertRun();
@@ -17174,9 +17213,10 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         // Drive versions identify immutable revisions of a specific file. Reuse only a confirmed match.
         if (!force && !wasDirty && !dirty && !freshMainFile && !remoteChangePending && !needReauth &&
             !syncFailCount && !sortSavePending && !window._pendingMerge && !window._saveBlocked &&
-            !window.isTableBusy() && completedCheckContent !== null && completedCheckEmail === syncEmail &&
+            completedCheckContent !== null && completedCheckEmail === syncEmail &&
             completedFileId === fileId && versionBefore === lastVersion &&
-            savedSyncContent() === completedCheckContent && canonical(buildLocal()) === completedCheckContent) {
+            (window.isTableBusy() ? syncCheckMatches() :
+             savedSyncContent() === completedCheckContent && canonical(buildLocal()) === completedCheckContent)) {
           syncComplete = true;
           break;
         }
@@ -17187,9 +17227,11 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         const remote = reuseRemote ? JSON.parse(confirmedRemote.body) : await download(); assertRun();
         if(versionBefore!==await readVersion()) continue;
         if(window.isTableBusy()){
-          // The manager still defers writes and repainting; an exact read-only match is safe.
+          // Keep an editor or selection in place. A known exact match requires no repaint.
           if(lastVersion && remote && !remote.__syncCorrupt && !dirty && !window._saveBlocked && !window._pendingMerge &&
-             !window.isTableBusy({includeCategoryManager:false}) && savedSyncContent()===canonical(remote)){
+             (!window.isTableBusy({includeCategoryManager:false}) ||
+              (!wasDirty && versionBefore===lastVersion && syncCheckMatches())) &&
+             savedSyncContent()===canonical(remote)){
             lastVersion = versionBefore;
             syncComplete = true;
             confirmSyncCheck(remote);
@@ -17240,6 +17282,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     } catch (e){
       if(thisRun !== syncGen) return { ok:false, reason:"superseded" };
       dirty = dirty || wasDirty;
+      if(window._saveBlocked)return {ok:false,reason:"not_ready"};
       if(e && e.message==="editing_busy"){
         dirty=true;setStatus("編輯中，完成後同步","busy");scheduleSyncRetry();
       } else if (isSyncAuthError(e)){
@@ -17618,12 +17661,14 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
     lastPaint=painted;pending=false;
     return;
    }
-   const latest=PropertyCore.local().readLatest();
-   const nextSignature=signature(latest);
-   if(nextSignature!==lastPaint){
+   if(!PropertyCore.local().matchesPaint(lastPaint)){
+     const latest=PropertyCore.local().readLatest();
+     const nextSignature=signature(latest);
+     if(nextSignature!==lastPaint){
      if(force || (!(scheduledReadback && matchesPaintedFocus(latest,nextSignature)) &&
         !matchesVisibleInlineEdits(latest,lastPaint,nextSignature)))paintPropertyState(latest,"sync");
-     lastPaint=nextSignature;
+       lastPaint=nextSignature;
+     }
    }
    visibleInlineEdits.clear();
    visibleInlineAdditions.clear();
