@@ -4661,7 +4661,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27D";
+const APP_VERSION = "2026.12.27E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -9955,17 +9955,19 @@ function retainAddressEditPositions(sorted){
   for(const {index,item} of pinned)result.splice(index,0,item);
   return result;
 }
-let _searchDeb = null;
+let _searchDeb = null, queuedSearch = null, appliedSearch = "";
 function applyFilter(reason,addedId){
   if (switchingListView) return;
   clearTimeout(_searchDeb);
+  queuedSearch = null;
   if(checkedFilterFrame!==null||checkedFilterTask!==null)cancelCheckedFilterRefresh();
   if(reason!=="sync")editedTableAddresses.clear();
   window.propertyUndo?.refresh();
   closeTableMoreLinks();
   // 先提交連結，再算結果；避免分類/搜尋切換用到提交前的篩選清單。
   if (lpTableTarget || (lpNeed && tableWrap.contains(lpNeed.ed))) commitLink(false);
-  activeLinkLookup=linkLookupUrl(searchEl.value);
+  appliedSearch=searchEl.value;
+  activeLinkLookup=linkLookupUrl(appliedSearch);
   const shownCat=activeLinkLookup?"":currentCat;
   searchEl.closest(".search-box").classList.toggle("url-search-active",!!activeLinkLookup);
   syncToggleUI();
@@ -10167,28 +10169,70 @@ filterTabsRow.addEventListener("click", e => {
     applyFilter("search");
   }
 });
-function filterSearchResults(){applyFilter("search");}
-let composingSearch=false;
+const searchClearBtn=document.getElementById("searchClear");
+let composingSearch=false, clearedSearch=false, searchSelection=null, searchFrame=0;
+function filterSearchResults(){
+  queuedSearch=null;
+  if(searchEl.value!==appliedSearch)applyFilter("search");
+  else syncSearchHint();
+}
+function queueSearch(event){
+  // Read the whole visible value, including text on either side of the IME selection.
+  const ime=event?.isComposing || event?.inputType==="insertFromComposition" || event?.inputType==="insertCompositionText";
+  if(clearedSearch && (ime || event?.type==="compositionend" || (event?.data && !event.inputType && document.activeElement!==searchEl)))searchEl.value="";
+  else if(event?.type==="input")clearedSearch=false;
+  const value=searchEl.value;
+  searchClearBtn.classList.toggle("show",!!value);
+  const immediate=!composingSearch && !ime && (activeLinkLookup || linkLookupUrl(value));
+  if(queuedSearch===value && !immediate)return;
+  clearTimeout(_searchDeb);
+  queuedSearch=null;
+  if(value===appliedSearch)return;
+  if(immediate){filterSearchResults();return;}
+  queuedSearch=value;
+  _searchDeb=setTimeout(filterSearchResults,150);
+}
+searchEl.addEventListener("focus",()=>{clearedSearch=false;});
 searchEl.addEventListener("compositionstart",()=>{
   composingSearch=true;
-  clearTimeout(_searchDeb);
+  clearedSearch=false;
+  const {value,selectionStart:start,selectionEnd:end}=searchEl;
+  searchSelection=start<end ? {value,start,end} : null;
 });
-searchEl.addEventListener("compositionend",()=>{
+searchEl.addEventListener("compositionupdate",()=>{
+  // Some keyboards update the input value after compositionupdate without sending input.
+  if(!searchFrame && composingSearch)searchFrame=requestAnimationFrame(()=>{
+    searchFrame=0;
+    if(composingSearch)queueSearch();
+  });
+});
+searchEl.addEventListener("compositionend",event=>{
   composingSearch=false;
-  // Some keyboards finish without a final input event. A trailing input
-  // replaces this job, including the immediate URL lookup path.
-  clearTimeout(_searchDeb);
-  _searchDeb=setTimeout(filterSearchResults,150);
+  const prior=searchSelection;
+  searchSelection=null;
+  // Chromium can discard the selected fragment when a replacement is cancelled.
+  if(!clearedSearch && event.data==="" && prior &&
+     searchEl.value===prior.value.slice(0,prior.start)+prior.value.slice(prior.end)){
+    searchEl.value=prior.value;
+    searchEl.setSelectionRange(prior.start,prior.end);
+  }
+  queueSearch(event);
 });
-searchEl.addEventListener("input",event=>{
-  document.getElementById("searchClear").classList.toggle("show",!!searchEl.value);
-  clearTimeout(_searchDeb);
-  if(composingSearch || event.isComposing)return;
-  if(activeLinkLookup || linkLookupUrl(searchEl.value))filterSearchResults();
-  else _searchDeb=setTimeout(filterSearchResults,150);
+searchEl.addEventListener("input",queueSearch);
+searchEl.addEventListener("keydown",event=>{
+  if((event.key==="Enter" || event.key==="Escape") && (composingSearch || event.isComposing || event.keyCode===229))event.stopPropagation();
 });
-// 自訂搜尋清除鈕:有字就顯示(不受聚焦影響);點了清空並更新列表
-document.getElementById("searchClear").addEventListener("click", () => { clearTimeout(_searchDeb); searchEl.value = ""; filterSearchResults(); });
+searchClearBtn.addEventListener("click",()=>{
+  if(composingSearch)searchEl.blur();
+  composingSearch=false;
+  clearedSearch=true;
+  searchSelection=null;
+  if(searchFrame){cancelAnimationFrame(searchFrame);searchFrame=0;}
+  clearTimeout(_searchDeb);
+  searchEl.value="";
+  searchClearBtn.classList.remove("show");
+  filterSearchResults();
+});
 // 搜尋提示:點進搜尋框就點亮可搜尋欄位;離開時若沒有文字才熄滅
 function syncSearchHint(){
   tableWrap.classList.toggle("search-hint", !activeLinkLookup && (!!searchEl.value || document.activeElement === searchEl));
