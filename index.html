@@ -4628,7 +4628,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27B";
+const APP_VERSION = "2026.12.27C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -20216,6 +20216,20 @@ touch.onclick=()=>{
  }
 };
 exitButton.onclick=()=>{clear();focusTable();};
+// Chromium can start native autoscroll after a same-cell text range
+// is painted, even when selectstart was cancelled. Own the mouse press
+// before that happens. Leave buttons, editing and touch taps to the browser.
+table.addEventListener('mousedown',e=>{
+ const g=gesture;
+ if(!g?.pending||e.button!==0||e.sourceCapabilities?.firesTouchEvents||
+    !g.origin.contains(e.target)||e.target.closest('button,a,input,textarea,[contenteditable=true]')||
+    getComputedStyle(e.target).userSelect==='none')return;
+ const start=cellCaret(g.origin,g.x,g.y);
+ if(!start)return;
+ e.preventDefault();
+ g.textStart=start;
+ e.target.closest('[tabindex]')?.focus({preventScroll:true});
+},true);
 table.addEventListener('selectstart',e=>{
  const el=e.target.nodeType===Node.TEXT_NODE?e.target.parentElement:e.target;
  if(!(on()||gesture)||!el?.closest?.('.tbody-wrap tr[data-id]')||
