@@ -1526,6 +1526,8 @@ try{
   .ptable tbody tr[data-id]{height:var(--table-row-height);}
   /* 單行含列底線為 32px；聚焦後可依文字行數自然增高。 */
   .ptable .tcell,.ptable .tdue-btn{min-height:calc(var(--table-row-height) - 1px);padding:4.5px 10px;line-height:22px;}
+  /* 數值字形上移 1px，保留欄寬、31px 內容高度與整格點擊區。 */
+  .ptable .tcell:is([data-field="layout"],[data-field="floor"],[data-field="price"],[data-field="tel"]){padding-block:3.5px 5.5px;}
   .tcell{outline:none;cursor:text;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   #tableWrap .tcell[data-store-preview]>.store-letter{display:inline-block;width:1em;text-align:center;}
@@ -4599,7 +4601,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.26B";
+const APP_VERSION = "2026.12.26D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -19789,8 +19791,10 @@ gutter.addEventListener('click',e=>{
 [data-theme="dark"] :is(.table-wrap,#tableMoreLinks){
  --bulk-selection-fill:color-mix(in srgb,#AFBBC1 22%,#1A232A);--bulk-selection-line:#C0CDD4;
 }
-@media(pointer:coarse){
- #tableWrap [data-bulk-press]{-webkit-user-select:none;user-select:none}
+/* Keep the native word menu off the held cell through release. Avoid
+   invalidating every row when the selection toolbar changes. */
+#tableWrap :is([data-bulk-press],[data-bulk-hold]){
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
 }
 #tableWrap:focus-visible{outline:none;border-color:var(--ink-soft)}
 @media (forced-colors:none){
@@ -20031,6 +20035,7 @@ function hideMenu(focus=false){
  if(focus)focusTable();
 }
 function clear(){
+ stopMouseSweep();
  interruptCellSweep();
  copiedRange=false;selection.clear();anchor=null;lastSingle=null;gesture=null;
  touchSelecting=false;linkPicking=false;
@@ -20055,6 +20060,7 @@ window.PropertyBulkSelection={
 function paint(visibleRows,liveRows){
  frame=0;
  if(!available()){
+  stopMouseSweep();
   interruptCellSweep();
   selection.clear();copiedRange=false;anchor=null;lastSingle=null;
   gesture=null;touchSelecting=false;linkPicking=false;hideMenu();
@@ -20120,6 +20126,10 @@ function toggleVisibleCell(key,target){
  else paintControls();
 }
 const observer=new MutationObserver(changes=>{
+ if(gesture?.pan){
+  if(!gesture.pan.pane.contains(gesture.pan.origin))stopMouseSweep();
+  else if(changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))gesture.pan.rows=null;
+ }
  if(gesture?.grid&&changes.some(m=>m.type==='childList'))gesture.grid=null;
  if(touchCell && (!touchCell.el.isConnected || (touchCell.drag &&
     changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))))interruptCellSweep();
@@ -20149,7 +20159,31 @@ touch.onclick=()=>{
  }
 };
 exitButton.onclick=()=>{clear();focusTable();};
-table.addEventListener('selectstart',e=>{if(on()&&cellAt(e.target))e.preventDefault();});
+table.addEventListener('selectstart',e=>{
+ const el=e.target.nodeType===Node.TEXT_NODE?e.target.parentElement:e.target;
+ if(!(on()||gesture)||!el?.closest?.('.tbody-wrap tr[data-id]')||
+    el.closest('input,textarea,[contenteditable=true]'))return;
+ // Native selection starts before the first pointermove. Its autoscroll
+ // would otherwise continue alongside the range drag even after clearing it.
+ e.preventDefault();
+ if(gesture?.pending&&gesture.origin.contains(el)&&!el.closest('button,a')&&
+    getComputedStyle(el).userSelect!=='none'){
+  gesture.textStart=cellCaret(gesture.origin,gesture.x,gesture.y);
+ }
+},true);
+function cellCaret(td,x,y){
+ const p=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
+ const node=p?.offsetNode??p?.startContainer;
+ if(node?.nodeType===Node.TEXT_NODE&&td.contains(node))return [node,p.offset??p.startOffset];
+}
+// Some touch browsers expose a range without a cancellable selectstart.
+document.addEventListener('selectionchange',()=>{
+ if(!touchSelecting&&(!gesture?.pan||gesture.pending))return;
+ const s=window.getSelection();
+ if(!s||s.isCollapsed||!table.contains(s.anchorNode))return;
+ const el=s.anchorNode.nodeType===Node.TEXT_NODE?s.anchorNode.parentElement:s.anchorNode;
+ if(el?.closest?.('.tbody-wrap tr[data-id]')&&!el.isContentEditable)s.removeAllRanges();
+});
 
 function choose(first,last,base,toggle){
  // A mouse drag revisits the same ordered rows. Share the lookup only
@@ -20238,11 +20272,12 @@ function beginCellSweep(tap){
  const col=tap.el.closest('td').cellIndex,fields=tableFields(),links=linkSlotIds();
  const tracks=fields.flatMap((field,index)=>field==='links'
   ? links.map(slot=>({index,field:'link:'+slot,slot})): [{index,field}]);
+ clearBulkText();
  guardHeldContact(tap.target);
  tap.drag={pane,rows:visible,anchor:start,cur:start,col,lastCol:col,fields,tracks,
   field:JSON.parse(tap.key)[1],base:new Set(selection),previousAnchor:anchor,
   startX:tap.x,startY:tap.y,x:tap.x,y:tap.y,raf:0,lastTime:0};
- tap.el.removeAttribute('data-bulk-press');
+ tap.el.setAttribute('data-bulk-hold','');tap.el.removeAttribute('data-bulk-press');
  swallowClick=true;waitForCellClick=false;anchor=tap.key;
  if(!selection.has(tap.key))toggleVisibleCell(tap.key,tap.el);
  if(document.activeElement!==table)focusTable();
@@ -20295,6 +20330,53 @@ function sweepRectangle(d,row,col){
  d.cur=row;d.lastCol=col;
  countTextNode.data='已選 '+selection.size+' 格';
 }
+// Both input types use the visible body, excluding the marker rail, sticky
+// header, scrollbars and a pinned note row. Coordinates are in CSS pixels.
+function sweepBounds(sc){
+ const box=sc.getBoundingClientRect(),vv=window.visualViewport;
+ const header=sc.querySelector('.thead-wrap');
+ let top=Math.max(header?.getBoundingClientRect().bottom??box.top+sc.clientTop,vv?.offsetTop||0);
+ const bottom=Math.min(box.top+sc.clientTop+sc.clientHeight,vv?vv.offsetTop+vv.height:innerHeight);
+ const left=Math.max(table.getBoundingClientRect().left+table.clientLeft,vv?.offsetLeft||0);
+ const right=Math.min(box.left+sc.clientLeft+sc.clientWidth,vv?vv.offsetLeft+vv.width:innerWidth);
+ if(needPin?.row&&sc.contains(needPin.row)){
+  const pinned=needPin.row.getBoundingClientRect();
+  if(pinned.top<=top+.5&&pinned.bottom>top)top=pinned.bottom;
+ }
+ return bottom>top&&right>left?{top,bottom,left,right,scale:vv?.scale||1}:null;
+}
+// Travel from the opposite extreme arms each edge independently. This lets
+// a gesture starting at an edge return there without moving on a plain tap.
+function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt){
+ axis.low=Math.min(axis.low??start,value);
+ axis.high=Math.max(axis.high??start,value);
+ const band=Math.min(40/scale,(far-near)/4);
+ const dir=value<near+band&&value<axis.high-7/scale&&offset>0?-1:
+  value>far-band&&value>axis.low+7/scale&&offset<max?1:0;
+ if(dir!==axis.dir){axis.dir=dir;axis.elapsed=0;axis.rest=0;}
+ if(!dir)return 0;
+ const depth=Math.min(1,dir<0?(near+band-value)/band:(value-far+band)/band);
+ axis.elapsed=Math.min(120,axis.elapsed+dt);
+ return dir*limit*depth*(.2+.8*axis.elapsed/120)*dt/(1000*scale)+axis.rest;
+}
+function panSweep(d,box,time){
+ const sc=d.pane,{left,right,top,bottom,scale}=box;
+ const dt=d.lastTime?Math.min(32,Math.max(0,time-d.lastTime)):16;
+ const x=sc.scrollLeft,y=sc.scrollTop;
+ const dx=sweepAxis(d.h??={},d.x,d.startX,left,right,scale,x,sc.scrollWidth-sc.clientWidth,300,dt);
+ const dy=sweepAxis(d.v??={},d.y,d.startY,top,bottom,scale,y,sc.scrollHeight-sc.clientHeight,240,dt);
+ if(!d.h.dir&&!d.v.dir){d.lastTime=0;return false;}
+ d.lastTime=time;
+ // Retain fractional movement, even when this frame was below the browser's
+ // rounding threshold. Never repay time lost to a slow/background frame.
+ sc.scrollTo({left:x+dx,top:y+dy,behavior:'instant'});
+ const movedX=sc.scrollLeft-x,movedY=sc.scrollTop-y;
+ d.h.rest=dx-movedX;d.v.rest=dy-movedY;
+ // Fractional zoom can leave scrollWidth rounded above the physical limit.
+ if(!movedX&&Math.abs(dx)>=1)d.h.dir=0;
+ if(!movedY&&Math.abs(dy)>=1)d.v.dir=0;
+ return !!(d.h.dir||d.v.dir);
+}
 function paintCellSweep(final=false,time=0){
  const d=touchCell?.drag;
  if(!d)return;
@@ -20303,27 +20385,10 @@ function paintCellSweep(final=false,time=0){
  if(!touchSelecting||!available()||!sc.contains(d.rows[d.anchor])||!sc.isConnected){
   interruptCellSweep();return;
  }
- const box=sc.getBoundingClientRect(),vv=window.visualViewport;
- const top=Math.max(box.top+sc.clientTop+sc.querySelector('.thead-wrap').offsetHeight,vv?.offsetTop||0);
- const bottom=Math.min(box.top+sc.clientTop+sc.clientHeight,vv?vv.offsetTop+vv.height:innerHeight);
- // The scroller extends behind a fixed marker rail to the left of the table.
- const left=Math.max(table.getBoundingClientRect().left+table.clientLeft,vv?.offsetLeft||0);
- const right=Math.min(box.left+sc.clientLeft+sc.clientWidth,vv?vv.offsetLeft+vv.width:innerWidth);
- if(bottom<=top||right<=left){d.lastTime=0;return;}
- const scale=vv?.scale||1;
- const direction=(value,start,near,far)=>{
-  const band=Math.min(26/scale,(far-near)/4);
-  return value<near+band&&value<start-7?-1:value>far-band&&value>start+7?1:0;
- };
- const dx=direction(d.x,d.startX,left,right),dy=direction(d.y,d.startY,top,bottom);
- if(!final&&(dx||dy)){
-  const x=sc.scrollLeft,y=sc.scrollTop,dt=d.lastTime?Math.max(1,Math.min(35,time-d.lastTime)):16;
-  if(dx)sc.scrollLeft=x+dx*Math.max(1,Math.round(dt*.31/scale));
-  if(dy)sc.scrollTop=y+dy*Math.max(1,Math.round(dt*.37/scale));
-  if(sc.scrollLeft!==x||sc.scrollTop!==y){
-   d.lastTime=time;d.raf=requestAnimationFrame(cellSweepFrame);
-  }else d.lastTime=0;
- }else d.lastTime=0;
+ const box=sweepBounds(sc);
+ if(!box){d.lastTime=0;return;}
+ if(!final&&panSweep(d,box,time))d.raf=requestAnimationFrame(cellSweepFrame);
+ const {top,bottom,left,right}=box;
  const row=_tselDragIndex(d,Math.max(top+.5,Math.min(bottom-.5,d.y)));
  const col=sweepColumn(d,Math.max(left+.5,Math.min(right-.5,d.x)));
  sweepRectangle(d,row,col);
@@ -20359,23 +20424,120 @@ function interruptCellSweep(){
  }
 }
 window.addEventListener('touchcancel',interruptCellSweep,true);
-window.addEventListener('pagehide',interruptCellSweep);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)interruptCellSweep();});
+function cancelSelectionDrag(){
+ releasedCell=null;interruptCellSweep();backgroundPress=null;stopMouseSweep();
+}
+window.addEventListener('pagehide',cancelSelectionDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelSelectionDrag();});
 
 function releaseTouchCell(){
  if(!touchCell)return;
  clearTimeout(touchCell.timer);
  if(touchCell.drag?.raf)cancelAnimationFrame(touchCell.drag.raf);
- touchCell.el.removeAttribute('data-bulk-press');
+ touchCell.el.removeAttribute('data-bulk-press');touchCell.el.removeAttribute('data-bulk-hold');
  touchCell=null;
 }
+// Preserve mouse Ctrl/Shift semantics (including individual link slots).
+// Re-evaluate the pointed cell on each scrolling frame even when the mouse
+// is still. Only rebuild the rectangle when its endpoint actually changes.
+function stopMouseSweep(completed=false){
+ const g=gesture;gesture=null;
+ if(g&&(!completed||(!g.pending&&!selection.size))){lastSingle=null;anchor=null;}
+ if(g?.pan?.raf)cancelAnimationFrame(g.pan.raf);
+ if(g?.pan&&table.hasPointerCapture(g.id))table.releasePointerCapture(g.id);
+}
+function mouseEndpoint(d,box){
+ const x=Math.max(box.left+1,Math.min(box.right-1,d.x));
+ const y=Math.max(box.top+1,Math.min(box.bottom-1,d.y));
+ const hit=document.elementFromPoint(x,y);
+ const key=cellAt(hit);
+ if(key)return key;
+ let td=hit?.closest('td');
+ if(!td?.parentElement?.dataset.id||!d.pane.contains(td)){
+  // A clipped corner or expanded note can hide the actual grid from hit
+  // testing. Use the same row boundary as touch, preserving the true x.
+  if(!d.rows){
+   d.rows=gesture.grid?.visibleRows||rows();
+   d.anchor=d.rows.indexOf(d.origin.parentElement);
+  }
+  if(d.anchor<0)return null;
+  const row=d.rows[_tselDragIndex(d,y)];
+  if(!row?.isConnected)return null;
+  td=Array.from(row.cells).find(cell=>cell.getBoundingClientRect().right>x);
+  if(!td)return null;
+  if(!td.classList.contains('tlinks')&&!td.classList.contains('tdel'))return cellAt(td);
+ }
+ // A fading generation/duplicate button can still be under the pointer.
+ // Only a drag that started in another selectable cell may pass through it.
+ if(td.matches('.duewrap,.tcat'))return cellAt(td);
+ if(td.classList.contains('tdel'))return cellAt(td.previousElementSibling);
+ if(td.classList.contains('tlinks')){
+  let best=null,dist=Infinity;
+  for(const chip of td.querySelectorAll('.tchip[data-slot]')){
+   const r=chip.getBoundingClientRect(),gap=Math.max(0,r.left-x,x-r.right);
+   if(r.width&&gap<dist){dist=gap;best=chip;}
+  }
+  return cellAt(best);
+ }
+ return null;
+}
+function paintMouseSweep(g,box){
+ const key=mouseEndpoint(g.pan,box);
+ if(!key||key===g.last)return;
+ if(g.pending){
+  if(key===g.first){
+   // Preserve a plain text drag inside a single cell without handing the
+   // scroller back to the browser. Editable fields keep native selection.
+   if(g.textStart&&g.origin.contains(g.textStart[0])){
+    const end=cellCaret(g.origin,g.pan.x,g.pan.y);
+    if(end&&g.textStart[1]<=g.textStart[0].length)window.getSelection()?.setBaseAndExtent(...g.textStart,...end);
+   }
+   return;
+  }
+  g.pending=false;anchor=g.first;g.start=anchor;g.base=new Set();
+  focusTable();clearBulkText();
+ }
+ g.last=key;choose(g.start,key,g.base,false);
+}
+function mouseSweepFrame(time){
+ const g=gesture,d=g?.pan;
+ if(!d)return;
+ d.raf=0;
+ if(!available()||!d.pane.isConnected||!d.pane.contains(d.origin)){stopMouseSweep();return;}
+ const box=sweepBounds(d.pane);
+ if(!box)return;
+ if(panSweep(d,box,time))d.raf=requestAnimationFrame(mouseSweepFrame);
+ paintMouseSweep(g,box);
+}
+function moveMouseSweep(e,final=false){
+ const g=gesture;
+ if(!g||e.pointerId!==g.id)return;
+ if(!available()||!g.origin.isConnected){stopMouseSweep();return;}
+ if(!g.pan){
+  if(final||Math.hypot(e.clientX-g.x,e.clientY-g.y)<4)return;
+  const pane=g.origin.closest('.tbody-wrap');
+  if(!pane)return;
+  g.pan={pane,origin:g.origin,startX:g.x,startY:g.y,raf:0};
+ }
+ const d=g.pan;d.x=e.clientX;d.y=e.clientY;
+ const box=sweepBounds(d.pane);
+ if(!box)return;
+ paintMouseSweep(g,box);
+ if(!final&&!d.raf)d.raf=requestAnimationFrame(mouseSweepFrame);
+ if(!final&&!g.pending&&!table.hasPointerCapture(g.id)){
+  try{table.setPointerCapture(g.id);}catch{}
+ }
+}
+table.addEventListener('lostpointercapture',e=>{
+ if(gesture?.pan&&e.pointerId===gesture.id&&e.target===table)stopMouseSweep();
+});
 window.addEventListener('pointerdown',e=>{
  if(touchCell&&e.pointerType==='touch'&&!e.isPrimary){interruptCellSweep();return;}
- releaseTouchCell();releasedCell=null;
+ stopMouseSweep();releaseTouchCell();releasedCell=null;
  backgroundPress=e.isPrimary&&e.button===0&&on()&&selectionBackground(e)?e.target:null;
  if(picker.open||menu.contains(e.target)||badge.contains(e.target)||tableMorePanel.contains(e.target))return;
  if(!menu.hidden)hideMenu();
- swallowClick=false;gesture=null;
+ swallowClick=false;
  if(!available()||e.button!==0||!e.isPrimary||e.target.closest('input,textarea,[contenteditable=true]'))return;
  // Touch adjustment can redirect the first row to an adjacent header button.
  // Only override a target when the actual contact is a selectable table cell.
@@ -20400,21 +20562,22 @@ window.addEventListener('pointerdown',e=>{
   }
   return;
  }
+ const mouse={id:e.pointerId,x:e.clientX,y:e.clientY,origin:e.target.closest('td')};
  const add=e.ctrlKey||e.metaKey;
  if(!add&&!e.shiftKey){
   if(selection.size&&copiedRange){
    halt(e);focusTable();anchor=key;lastSingle=key;
-   gesture={first:key,start:key,base:new Set(),id:e.pointerId,last:key};
+   gesture={...mouse,first:key,start:key,base:new Set(),last:key};
    choose(key,key,gesture.base,false);return;
   }
   if(selection.size)clear();
-  lastSingle=key;gesture={pending:true,first:key,id:e.pointerId,x:e.clientX,y:e.clientY};return;
+  lastSingle=key;gesture={...mouse,pending:true,first:key};return;
  }
  halt(e);focusTable();clearBulkText();
  const base=add?new Set(selection):new Set();
  if(add&&!selection.size&&lastSingle)base.add(lastSingle);
  anchor=e.shiftKey?(anchor||lastSingle||key):key;
- gesture={first:key,start:anchor,base,id:e.pointerId,last:key};
+ gesture={...mouse,first:key,start:anchor,base,last:key};
  if(add&&!e.shiftKey&&base.size===selection.size)toggleVisibleCell(key,e.target);
  else choose(anchor,key,base,add&&!e.shiftKey);
 },true);
@@ -20425,16 +20588,9 @@ window.addEventListener('pointermove',e=>{
  if(touchCell?.id===e.pointerId&&Math.hypot(e.clientX-touchCell.x,e.clientY-touchCell.y)>8){
   releaseTouchCell();swallowClick=true;
  }
- if(!gesture||e.pointerId!==gesture.id||!e.buttons)return;
- const key=cellAt(document.elementFromPoint(e.clientX,e.clientY));
- if(!key||key===gesture.last)return;
- if(gesture.pending){
-  if(key===gesture.first||Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<4)return;
-  if(!available()){gesture=null;return;}
-  gesture.pending=false;anchor=gesture.first;gesture.start=anchor;gesture.base=new Set();
-  focusTable();window.getSelection()?.removeAllRanges();
- }
- gesture.last=key;choose(gesture.start,key,gesture.base,false);
+ if(!gesture||e.pointerId!==gesture.id)return;
+ if(!(e.buttons&1)){stopMouseSweep();return;}
+ moveMouseSweep(e);
 },true);
 window.addEventListener('pointerup',e=>{
  if(touchCell?.id===e.pointerId){
@@ -20450,14 +20606,18 @@ window.addEventListener('pointerup',e=>{
    else commitCellTap(tap);
   }
  }
- if(gesture?.id===e.pointerId){swallowClick=!gesture.pending;gesture=null;}
+ if(gesture?.id===e.pointerId){
+  if(gesture.pan)moveMouseSweep(e,true);
+  if(gesture){swallowClick=!gesture.pending;stopMouseSweep(true);}
+ }
 },true);
 window.addEventListener('pointercancel',e=>{
  if(touchCell?.id===e.pointerId)waitForCellClick=true;
- interruptCellSweep();backgroundPress=null;gesture=null;},true);
-window.addEventListener('blur',()=>{releasedCell=null;interruptCellSweep();backgroundPress=null;gesture=null;if(!form.contains(document.activeElement))hideMenu();});
-window.addEventListener('dragstart',e=>{if(gesture&&cellAt(e.target))e.preventDefault();},true);
-window.addEventListener('dblclick',e=>{if(on()&&cellAt(e.target))halt(e);},true);
+ if(touchCell?.id===e.pointerId||gesture?.id===e.pointerId)cancelSelectionDrag();
+ backgroundPress=null;},true);
+window.addEventListener('blur',()=>{cancelSelectionDrag();if(!form.contains(document.activeElement))hideMenu();});
+window.addEventListener('dragstart',e=>{if(gesture&&(gesture.origin.contains(e.target)||cellAt(e.target)))e.preventDefault();},true);
+window.addEventListener('dblclick',e=>{if((on()||e.ctrlKey||e.metaKey||e.shiftKey)&&cellAt(e.target))halt(e);},true);
 window.addEventListener('click',e=>{
  if(swallowClick&&e.detail&&table.contains(e.target)){
   const tap=releasedCell;releasedCell=null;swallowClick=false;halt(e);
