@@ -1154,7 +1154,7 @@ try{
   #filterQuery:focus{border-color:var(--accent-deep);outline:2px solid var(--accent-tint)}
   #filterReset,#filterMatches{cursor:pointer;border:none;background:none;color:var(--ink-soft);font:inherit}
   #filterReset:active{color:var(--accent-deep)}
-  #filterReset{position:absolute;right:1px;inset-block:1px;width:40px;font-size:20px}
+  #filterReset{position:absolute;right:1px;inset-block:1px;width:40px;display:inline-flex;align-items:center;justify-content:center;padding:0;color:var(--text-faint);font-size:.95rem;line-height:1;font-weight:400;}
   #filterSummary{color:var(--ink-soft);font-size:.8rem;padding-inline-start:8px}
   #filterMatches{min-height:32px;padding:0 8px;font-size:.85rem;color:var(--accent-deep);font-weight:600}
   #filterMatches:disabled{color:var(--text-faint);cursor:default}
@@ -1922,6 +1922,34 @@ try{
     #needHover .nh-bd{flex:0 1 auto;max-height:min(28vh,220px);}
   }
   @media (hover:none){ #needHover{display:none !important;} }
+mark.need-hit{background:#ffe08a;color:#302600;border-radius:2px;font:inherit;letter-spacing:inherit;pointer-events:none}
+[data-theme="dark"] mark.need-hit{background:#efc75b;color:#261c00}
+.need-hit-title{min-width:0;pointer-events:none}
+/* Keep the preview outside the table flow. A short viewport can share a row
+   between title and text, without capturing the mouse or clipping the panel. */
+#needHover.show {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:minmax(0,1fr);
+  box-sizing:border-box; min-height:min(156px,var(--peek-room)); overflow:hidden;
+  pointer-events:none; overflow-wrap:anywhere;
+}
+#needHover.show .nh-seg {min-height:0; min-width:0;}
+#needHover.show .nh-tt {overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:none;}
+#needHover.show .nh-tt .nh-excerpt {display:block; width:max-content;}
+#needHover.show .nh-bd {min-width:0; min-height:0; max-height:none; flex:1 1 auto;}
+#needHover.show.stacked {grid-template-columns:minmax(0,1fr);}
+#needHover.show.peek-inline {padding:8px 12px; gap:6px;}
+#needHover.show.peek-inline .nh-seg {
+  display:grid; grid-template-columns:minmax(0,min(25%,7rem)) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr); gap:6px;
+}
+#needHover.show.peek-inline .nh-tt {margin:0; align-self:center;}
+#needHover.show.peek-inline .nh-bd {padding:5px 9px; border-radius:9px;}
+#needHover.show.peek-one {grid-template-columns:minmax(0,1fr); min-height:0;}
+#needHover.show.peek-one .nh-seg:not(.peek-primary) {display:none;}
+#needHover.show.peek-tight {padding:4px 8px; gap:5px;}
+#needHover.show.peek-tight .nh-tt {margin-bottom:2px; padding:0;}
+#needHover.show.peek-tight .nh-bd {padding:3px 6px; border-radius:7px;}
+
   .tempty{padding:40px 20px;text-align:center;color:var(--ink-soft);font-size:.9rem;}
   tr.trow-removing{opacity:0;transform:translateX(8px);transition:opacity .22s,transform .22s;}
 
@@ -2235,8 +2263,8 @@ try{
     border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:400;font-size:14px;}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-query input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear{display:grid;place-items:center;position:absolute;inset:1px 1px 1px auto;width:40px;
-    padding:0;border:0;border-radius:8px;color:var(--ink-soft);background:transparent;cursor:pointer;}
-  :is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear svg{width:13px;height:13px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;}
+    padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer;color:var(--text-faint);font-size:.95rem;font-weight:400;line-height:1;touch-action:manipulation;}
+  @media(hover:hover){:is(#catmenu,#bulkFillPicker,#catSelMenu) .fo-name-clear:hover,#filterReset:hover{background:var(--surface-1);color:var(--ink-soft);}}
   :is(#catmenu,#bulkFillPicker,#catSelMenu) .category-hint{margin:0;padding:6px 3px;font-size:13px;color:var(--ink-soft);overflow-wrap:anywhere;}
   @media(forced-colors:none){[data-draft-dialog] input:focus{border-color:var(--accent-deep);outline:2px solid color-mix(in srgb,var(--accent-deep) 18%,transparent);}}
   #catSelMenu [data-card-hint]{color:var(--ink);font-size:14px;font-weight:400;}
@@ -3211,7 +3239,7 @@ dialog#dataSafetyPanel.recovery-window .rescue-buttons button:focus-visible { ou
     <div class="fpanel" role="dialog" aria-modal="true" aria-labelledby="fltTitle" tabindex="-1">
       <div class="fpanel-head"><span id="fltTitle" data-filter-title></span><button type="button" class="fx" id="fltX" aria-label="關閉篩選">×</button></div>
       <div id="filterSearch" hidden>
-        <label><input id="filterQuery" type="text" maxlength="500" data-filter-query><button id="filterReset" type="button" aria-label="清除搜尋" hidden>×</button></label>
+        <label><input id="filterQuery" type="text" maxlength="500" data-filter-query><button id="filterReset" type="button" aria-label="清除搜尋" hidden>✕</button></label>
         <span id="filterSummary" role="status" data-filter-summary></span><button id="filterMatches" data-filter-matches type="button">全選符合</button>
       </div>
       <div id="dueRangeFields" hidden><button type="button" data-range-open="start" aria-haspopup="dialog"><span>起日</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button><span aria-hidden="true">–</span><button type="button" data-range-open="end" aria-haspopup="dialog"><span>迄日</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button></div>
@@ -4661,7 +4689,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27E";
+const APP_VERSION = "2026.12.27F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5663,6 +5691,92 @@ const filterSearch=document.getElementById("filterSearch"),filterBox=document.ge
 const filterQueryRow=filterBox.closest("label");
 const filterReset=document.getElementById("filterReset"),filterMatches=document.getElementById("filterMatches"),filterSummary=document.getElementById("filterSummary");
 let composingFilter=false,noteKeyword="";
+// The batch editor reuses its input in different fields. Attach to its current
+// query wrapper only so other editors never inherit the composition handlers.
+function watchQuery(host,input,clear,onChange,onCompose=()=>{}){
+  let prior=null,cleared=false,active=false,frame=0,last=null;
+  function reset(){
+    prior=null;cleared=false;active=false;last=null;
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;
+  }
+  function update(force=false){
+    clear.hidden=!input.value;
+    if(!force&&last===input.value)return;
+    last=input.value;
+    onChange(active);
+  }
+  host.addEventListener("compositionstart",e=>{
+    if(e.target!==input)return;
+    reset();active=true;
+    const {value,selectionStart:start,selectionEnd:end}=input;
+    if(start<end)prior={value,start,end};
+    onCompose(true);
+  });
+  host.addEventListener("compositionupdate",()=>{
+    if(active&&!frame)frame=requestAnimationFrame(()=>{
+      frame=0;if(active&&host.isConnected&&host.contains(input))update();
+    });
+  });
+  host.addEventListener("input",e=>{
+    if(e.target!==input)return;
+    if(cleared&&(e.isComposing||e.inputType==="insertFromComposition"||e.inputType==="insertCompositionText"||
+      (e.data&&!e.inputType&&document.activeElement!==input))){
+      input.value="";return;
+    }
+    cleared=false;
+    if(e.isComposing&&!active){active=true;onCompose(true);}
+    update(true);
+  });
+  host.addEventListener("compositionend",e=>{
+    if(e.target!==input)return;
+    if(cleared){input.value="";return;}
+    if(!active)return;
+    if(e.data===""&&prior&&input.value===prior.value.slice(0,prior.start)+prior.value.slice(prior.end)){
+      input.value=prior.value;input.setSelectionRange(prior.start,prior.end);
+    }
+    reset();onCompose(false);update(true);
+  });
+  clear.onpointerdown=e=>e.preventDefault();
+  clear.onclick=()=>{
+    const composing=active;
+    reset();cleared=true;onCompose(false);
+    if(composing)input.blur();
+    input.value="";
+    // Keep the existing bubbling input for the batch editor's hints and errors.
+    if(input.closest(".category-query")){
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      cleared=true;
+    }else update(true);
+    if(input!==filterBox||matchMedia("(pointer:fine)").matches)input.focus({preventScroll:true});
+  };
+  return reset;
+}
+
+// Only confirmed note text belongs in saved filter state.
+let noteDraft=null,noteTimer=null,pendingNote=null;
+function effectiveNoteWord(){return noteDraft??noteKeyword;}
+function discardNoteDraft(){
+  const repaint=effectiveNoteWord()!==noteKeyword;
+  clearTimeout(noteTimer);noteTimer=pendingNote=noteDraft=null;
+  return repaint;
+}
+function inputFilterQuery(preview){
+  if(!fltField)return;
+  if(fltField==="note"&&preview){
+    const word=filterWord(filterBox.value);
+    if(pendingNote===word)return;
+    pendingNote=word;
+    clearTimeout(noteTimer);
+    noteTimer=setTimeout(()=>{
+      pendingNote=noteTimer=null;
+      if(fltField==="note"&&composingFilter)previewFilterQuery();
+    },150);
+    return;
+  }
+  previewFilterQuery();
+}
+
 function filterWord(text){return String(text||"").trim().normalize("NFKC").toLowerCase();}
 function filterNeedText(d){
   // The note filter operates on visible text, not hidden URL targets or formatting delimiters.
@@ -5683,6 +5797,7 @@ function choiceSummaryOpen(){
   return !!fltField && fltField!=="note" && !filterSearch.hidden;
 }
 function resetFilterSearch(f){
+  resetFilterIME();discardNoteDraft();
   const note=f==="note";
   filterBox.value=note?noteKeyword:"";
   filterBox.placeholder=note?"搜尋三段註記內容":"搜尋"+FLT_NAME[f];
@@ -5737,9 +5852,13 @@ function updateFilterChoices(preview=composingFilter){
   filterReset.hidden=!filterBox.value;
   const body=document.getElementById("fltBody");
   if(f==="note"){
-    if(!preview&&noteKeyword!==word){
-      noteKeyword=word;saveColFilterState();applyFilter();
+    const previous=effectiveNoteWord();
+    if(preview)noteDraft=word;
+    else{
+      discardNoteDraft();
+      if(noteKeyword!==word){noteKeyword=word;saveColFilterState();}
     }
+    if(previous!==word)applyFilter("search");
     const counts=columnOptionCounts("note",word);
     let total=0;
     for(const row of body.querySelectorAll(".fopt")){
@@ -5785,23 +5904,14 @@ function previewFilterQuery(){
   updateFilterChoices(composingFilter);
   document.getElementById("fltBody").scrollTop=0;
 }
-filterBox.addEventListener("compositionstart",()=>{composingFilter=true;filterMatches.disabled=true;});
-filterBox.addEventListener("compositionupdate",()=>requestAnimationFrame(()=>{if(composingFilter)previewFilterQuery();}));
-filterBox.addEventListener("compositionend",()=>{composingFilter=false;previewFilterQuery();});
-filterBox.addEventListener("input",e=>{
-  if(e.isComposing)composingFilter=true;
-  previewFilterQuery();
+const resetFilterIME=watchQuery(filterBox,filterBox,filterReset,inputFilterQuery,active=>{
+  composingFilter=active;
+  if(active)filterMatches.disabled=true;
 });
 filterBox.addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229||composingFilter){e.stopPropagation();return;}
   if(e.key==="Enter"){e.preventDefault();e.stopPropagation();if(fltField==="note")closeColFlt();else document.querySelector("#fltBody .fopt:not([hidden]) input")?.focus();}
 });
-filterReset.onpointerdown=e=>e.preventDefault();
-filterReset.onclick=()=>{
-  filterBox.value="";composingFilter=false;updateFilterChoices();
-  document.getElementById("fltBody").scrollTop=0;
-  if(matchMedia("(pointer:fine)").matches)filterBox.focus({preventScroll:true});
-};
 // Save every choice immediately. Only the table behind the panel can wait
 // for the checkmark to paint, and multiple changes share one refresh.
 let checkedFilterFrame=null,checkedFilterTask=null;
@@ -6316,10 +6426,11 @@ function refreshLinkSlotConsumers(){
   syncLinkFilterTriggers();
 }
 function anyColFilter(){
-  if (noteKeyword || dueFilter.size || floorRangeOn() || fltP.lo != null || fltP.hi != null || anyLinkFilter()) return true;
+  if (effectiveNoteWord() || dueFilter.size || floorRangeOn() || fltP.lo != null || fltP.hi != null || anyLinkFilter()) return true;
   return Object.keys(colFilter).some(k => colFilter[k] && colFilter[k].size);
 }
 function clearAllColFilters(){
+  discardNoteDraft();
   noteKeyword="";dueFilter.clear();dueRange=null;
   Object.keys(colFilter).forEach(k => colFilter[k] = null);
   fltP.lo = null; fltP.hi = null;
@@ -6380,14 +6491,15 @@ function loadColFilterState(){
   } catch(e){}
 }
 loadColFilterState();
-function colFilterOn(f){ return f==="note"&&noteKeyword ? true : f === "due" ? dueFilter.size>0 : f === "links" ? anyLinkFilter() : f === "floor" ? (floorRangeOn() || !!colFilter.floor?.size) : f === "price" ? (fltP.lo != null || fltP.hi != null) : !!(colFilter[f] && colFilter[f].size); }
+function colFilterOn(f){ return f==="note"&&effectiveNoteWord() ? true : f === "due" ? dueFilter.size>0 : f === "links" ? anyLinkFilter() : f === "floor" ? (floorRangeOn() || !!colFilter.floor?.size) : f === "price" ? (fltP.lo != null || fltP.hi != null) : !!(colFilter[f] && colFilter[f].size); }
 function applyColFilters(list,skipField=""){
   if(skipField!=="due"&&dueFilter.size)list=list.filter(matchesDueFilter);
   Object.keys(colFilter).forEach(f=>{
     const st=colFilter[f];
     if(f!==skipField && st?.size)list=list.filter(d=>st.has(filterItemKey(d,f)));
   });
-  if(skipField!=="note"&&noteKeyword)list=list.filter(d=>filterNeedText(d).includes(noteKeyword));
+  const noteWord=effectiveNoteWord();
+  if(skipField!=="note"&&noteWord)list=list.filter(d=>filterNeedText(d).includes(noteWord));
   if(skipField!=="floor"&&floorRangeOn())list=list.filter(d=>PropertyCore.matchesFloorRange(d.floor,fltF));
   if (skipField!=="price"&&(fltP.lo != null || fltP.hi != null)){
     const flo = fltP.lo != null ? fltP.lo : 0, fhi = fltP.hi != null ? fltP.hi : Infinity;
@@ -6432,7 +6544,9 @@ function openColFlt(f,trigger){
 }
 function closeColFlt(){
   if (!fltBg.classList.contains("open")) return;
-  flushCheckedFilter();
+  resetFilterIME();
+  if(discardNoteDraft())applyFilter("search");
+  else flushCheckedFilter();
   const wasDue = fltField==="due";
   if(dueCalendar.open)dueCalendar.close();
   dueDraft=null;
@@ -9164,7 +9278,7 @@ function positionTableCategoryMenu(){
   const top=viewport?.offsetTop??0,bottom=top+(viewport?.height??innerHeight);
   catmenu.style.top=Math.max(top+8,Math.min(up?rect.top-5-catmenu.offsetHeight:rect.bottom+5,bottom-catmenu.offsetHeight-8))+"px";
 }
-const categoryClearControl='<button type="button" class="fo-name-clear" data-clear-category-input aria-label="清空輸入" title="清空輸入" hidden><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m2 2 12 12m0-12L2 14"/></svg></button>';
+const categoryClearControl='<button type="button" class="fo-name-clear" data-clear-category-input aria-label="清空輸入" title="清空輸入" hidden>✕</button>';
 // Opening or clearing the search shows the original selection without staging a change.
 // Only an explicit pick copies its name into the search field.
 // A filtered pick restores the full list. A second tap can now land on a
@@ -9238,7 +9352,7 @@ function categorySearch({entry,list,hint,save,count=0,initial="",preview}){
     if(!exact&&!duplicates)exact=similar;
     let message="",offer=false,newChoice=false;
     if(searching){
-      selected=query?exact:initial;
+      selected=query?(composing?null:exact):initial;
       if(query.length>80){selected=null;message="類別名稱最多 80 字";}
       else if(query&&!exact&&cats.length>=200&&(!bulk||!items.some(item=>item.cat===query))){
         message="類別數量已達 200 個，請選擇既有類別。";
@@ -9280,6 +9394,7 @@ function categorySearch({entry,list,hint,save,count=0,initial="",preview}){
     if(preview)preview(searching?null:selected);
   }
   function pick(value){
+    resetQuery();composing=false;delete entry.dataset.composing;
     input.value=value??"";
     update(false,value);
   }
@@ -9288,14 +9403,11 @@ function categorySearch({entry,list,hint,save,count=0,initial="",preview}){
     update(true,null,true);
     save.focus({preventScroll:true});
   };
-  clear.onpointerdown=e=>e.preventDefault();
-  clear.onclick=()=>{
-    input.value="";input.dispatchEvent(new Event("input",{bubbles:true}));
-    input.focus({preventScroll:true});
-  };
-  entry.oninput=()=>update(true);
-  entry.addEventListener("compositionstart",()=>{composing=true;entry.dataset.composing="";save.disabled=true;});
-  entry.addEventListener("compositionend",()=>{composing=false;delete entry.dataset.composing;update(true);});
+  const resetQuery=watchQuery(entry,input,clear,()=>update(true),active=>{
+    composing=active;
+    entry.toggleAttribute("data-composing",active);
+    if(active)save.disabled=true;
+  });
   entry.onkeydown=e=>{
     if((e.key==="Enter"||e.key==="Escape")&&(composing||e.isComposing||e.keyCode===229||e.repeat)){
       e.preventDefault();e.stopPropagation();
@@ -11597,6 +11709,7 @@ function openDetail(id){
   const icons={1:IC_DOC,2:IC_EYE,3:IC_CHECK};
   const segHTML='<div class="dtl-notes">'+needOrder(d).map(sg=>seg(sg,icons[sg])).join("")+'</div>';
   document.getElementById("detailBody").innerHTML=basic+agent+links+segHTML;
+  paintReadOnlyNotes(document.getElementById("detailBody"),d);
   initNeedFontControls(document.getElementById("detailBody"),()=>items.find(x=>x.id===id),(sg,size)=>{
     commitNeedFontSize(id,sg,size);
     requestAnimationFrame(alignDetailEmptyLines);
@@ -13395,6 +13508,7 @@ function openNeedExp(tr, doFocus){
     ed.innerHTML = v ? (editMode ? needToEditHTML(v) : needToViewHTML(v)) : (editMode ? "<div><br></div>" : '<div class="tneed-ph">（無內容）</div>');
     if (editMode) rememberTableNeedEditor(ed, v);
   });
+  if (!editMode)paintReadOnlyNotes(exp,it);
   if (editMode){
     exp.querySelectorAll(".nseg-t[contenteditable=true]").forEach(el => tableNeedTitles.set(el, el.textContent));
     exp.querySelectorAll("button.nseg-tbtn").forEach(hb => {
@@ -15010,12 +15124,208 @@ function deleteNeedAdjacentChip(ed, e){
   });
 });
 
+// Paint only the read-only projection of one record. Never modify a field or editor.
+function markNeedMatches(root,terms){
+  const hits=[];
+  if(!root||root.nodeType!==1||root.isContentEditable||root.closest('.needexp.editing,.need-editor,textarea,input,[contenteditable="true"],[contenteditable="plaintext-only"]'))return hits;
+  const prior=root.querySelectorAll("mark.need-hit,.need-hit-title");
+  if(prior.length){
+    for(const element of prior)element.replaceWith(...element.childNodes);
+    root.normalize();
+  }
+  if(!terms?.length)return hits;
+  const fold=s=>s.normalize("NFKC").toLowerCase().replace(/\u200B/g,"");
+  const words=[...new Set(terms.map(t=>fold(String(t).trim())).filter(Boolean))];
+  if(!words.length)return hits;
+  const skip='a,[role="link"],[data-url],.need-link,.need-link-chip,.nh-empty,.tneed-ph,button,svg,script,style,textarea,input,select,[hidden],[aria-hidden="true"],[contenteditable="true"],[contenteditable="plaintext-only"]';
+  if(root.matches(skip))return hits;
+  const doc=root.ownerDocument;
+  // Keep contiguous inline text together even when bold and strikethrough split the match.
+  let line="",pieces=[],urlPrefix="";
+  function paint(){
+    const prefix=urlPrefix;
+    urlPrefix="";
+    if(!line)return;
+    const text=line,parts=pieces;
+    line="";pieces=[];
+    let visible=text;
+    if(prefix||/https?:\/\//i.test(text)){
+      const omit=url=>"\x00".repeat(url.length);
+      if(typeof SEARCH_URL_RE!=="undefined")visible=(prefix+text).replace(new RegExp(SEARCH_URL_RE.source,"gi"),omit).slice(prefix.length);
+      else if(typeof needTokens==="function")visible=needTokens(text).map(t=>t.t==="url"?omit(t.v):t.v).join("");
+      else visible=text.replace(/https?:\/\/[^\s]+/gi,omit);
+    }
+    let key=fold(visible),from,to;
+    // Map compatibility characters and invisible separators back to UTF-16 text offsets.
+    if(key.length!==visible.length||visible.includes("\u200B")){
+      key="";from=[];to=[];
+      let offset=0;
+      for(const ch of visible){
+        const f=fold(ch);
+        key+=f;
+        for(let i=0;i<f.length;i++){from.push(offset);to.push(offset+ch.length);}
+        offset+=ch.length;
+      }
+    }
+    let used;
+    for(const word of words){
+      let at=key.indexOf(word),last=0;
+      while(at>=0){
+        if(!used)used=new Uint8Array(text.length);
+        const end=at+word.length;
+        used.fill(1,Math.max(last,from?from[at]:at),to?to[end-1]:end);
+        last=to?to[end-1]:end;
+        at=key.indexOf(word,at+1);
+      }
+    }
+    if(!used)return;
+    for(const {node,start} of parts){
+      const s=node.data;
+      let fragment=null,tail=0;
+      for(let i=0;i<s.length;){
+        if(!used[start+i]){i++;continue;}
+        if(!fragment)fragment=doc.createDocumentFragment();
+        if(i>tail)fragment.append(s.slice(tail,i));
+        const begin=i;
+        while(i<s.length&&used[start+i])i++;
+        const mark=doc.createElement("mark");
+        mark.className="need-hit";
+        mark.textContent=s.slice(begin,i);
+        fragment.append(mark);hits.push(mark);tail=i;
+      }
+      if(!fragment)continue;
+      if(tail<s.length)fragment.append(s.slice(tail));
+      // The detail heading is flex with a gap between the icon and its text.
+      if(node.parentElement.classList.contains("dtl-h")){
+        const label=doc.createElement("span");
+        label.className="need-hit-title";label.append(fragment);node.replaceWith(label);
+      }else node.replaceWith(fragment);
+    }
+  }
+  function walk(element){
+    for(const child of Array.from(element.childNodes)){
+      if(child.nodeType===3){
+        if(child.length){pieces.push({node:child,start:line.length});line+=child.data;}
+      }else if(child.nodeType===1){
+        if(child.matches(skip)||child.tagName==="BR"){
+          paint();
+          // The customer renderer can leave a non-ASCII URL path beside its link chip.
+          // Apply the same boundary as keyword search, without marking the chip or its path.
+          if(typeof SEARCH_URL_RE!=="undefined"&&child.dataset.url)urlPrefix=child.dataset.url;
+          continue;
+        }
+        const block=/^(DIV|P|LI|H[1-6])$/.test(child.tagName);
+        if(block)paint();
+        walk(child);
+        if(block)paint();
+      }
+    }
+  }
+  walk(root);paint();
+  return hits;
+}
+function markNeedPanel(root,item,terms,titleTerms=terms){
+  const hits=[];
+  if(!root||!item||root.matches(".needexp.editing"))return hits;
+  const order=needOrder(item);
+  root.querySelectorAll(".nh-seg,.nseg,.dtl-sec[data-need-font-seg]").forEach((part,i)=>{
+    const title=part.querySelector(".nh-tt,.nseg-t,.dtl-h"),body=part.querySelector(".nh-bd,.needexp-view");
+    const sg=Number(part.dataset.needHoverSeg||part.dataset.needFontSeg||title?.dataset.seg||order[i]);
+    const value=item["t"+sg];
+    const custom=value&&value===needTitle(item,sg)&&value!==needDefTitle(sg);
+    for(const el of markNeedMatches(title,custom?titleTerms:[]))hits.push(el);
+    for(const el of markNeedMatches(body,String(needSeg(item,sg)||"").trim()?terms:[]))hits.push(el);
+  });
+  return hits;
+}
+// Measure once per newly hovered row. Never scroll the table or the preview.
+function placeNeedPreview(panel, cell) {
+  const row = cell.closest("tr"), table = cell.closest("#tableWrap");
+  if (!row || !table || !cell.isConnected) return false;
+  const rect = row.getBoundingClientRect(), box = table.getBoundingClientRect();
+  const vp = window.visualViewport;
+  const vx = vp?.offsetLeft || 0, vy = vp?.offsetTop || 0;
+  const vw = vp?.width || document.documentElement.clientWidth, vh = vp?.height || innerHeight;
+  let ceiling = Math.max(vy + 8, box.top);
+  for (const bar of table.querySelectorAll(".thead-wrap,.cl-district-pinned,.cl-community-pinned")) {
+    const b = bar.getBoundingClientRect();
+    if (b.top <= ceiling + 2) ceiling = Math.max(ceiling, b.bottom);
+  }
+  const floor = vy + vh - 8;
+  if (!rect.height || !box.width || rect.bottom <= ceiling || rect.top >= Math.min(box.bottom, floor)) return false;
+  const above = Math.floor(rect.top - ceiling - 4), below = Math.floor(floor - rect.bottom);
+  const width = Math.floor(Math.min(box.width, vw - 16));
+  const stacked = width < 860 || vw <= 860;
+  // Keep long previews readable without covering the rest of a tall table.
+  const room = Math.min(Math.max(above, below), stacked ? 450 : 320);
+  if (room < 48 || width < 140) return false;
+  const single = room < (stacked ? 136 : 88);
+  if (single) {
+    const choice = panel.querySelector("mark.need-hit") || panel.querySelector(".nh-bd div") || panel.firstElementChild;
+    choice?.closest(".nh-seg")?.classList.add("peek-primary");
+  }
+  // Translate only the matching excerpt. Setting scrollTop would trigger the
+  // existing capture-phase scroll handler, immediately closing the preview.
+  const fields = [...panel.querySelectorAll(".nh-tt,.nh-bd")].map(el => {
+    const hit = el.querySelector("mark.need-hit");
+    if (hit) {
+      const inner = document.createElement(el.classList.contains("nh-tt") ? "span" : "div");
+      inner.className = "nh-excerpt";
+      while (el.firstChild) inner.append(el.firstChild);
+      el.append(inner);
+    }
+    return {el,hit};
+  });
+  panel.classList.remove("above");
+  panel.classList.toggle("stacked", stacked);
+  panel.classList.toggle("peek-inline", single || (stacked && room < 390));
+  panel.classList.toggle("peek-one", single);
+  panel.classList.toggle("peek-tight", room < 174);
+  panel.style.width = width + "px";
+  panel.style.left = Math.max(vx + 8, Math.min(box.left, vx + vw - width - 8)) + "px";
+  panel.style.maxHeight = room + "px";
+  panel.style.setProperty("--peek-room", room + "px");
+  panel.classList.add("show");
+  const height = panel.getBoundingClientRect().height;
+  const up = height > below;
+  // Complete geometry reads before changing transforms or the final position.
+  for (const f of fields) {
+    const {el, hit} = f;
+    const title = el.classList.contains("nh-tt");
+    if (!hit && title) continue;
+    const size = title ? el.clientWidth : el.clientHeight;
+    const extra = (title ? el.scrollWidth : el.scrollHeight) - size;
+    if (extra <= 1 || !size) continue;
+    let offset = 0;
+    const m = hit?.getClientRects()[0];
+    if (m) {
+      const bounds = el.getBoundingClientRect();
+      const center = title ? m.left - bounds.left + Math.min(m.width, size)/2 : m.top - bounds.top + m.height/2;
+      offset = Math.min(extra, Math.max(0, Math.round(center - size/2)));
+    }
+    f.shift = offset ? (title ? "translateX(-" : "translateY(-") + offset + "px)" : "";
+    f.fade = "linear-gradient(to " + (title ? "right" : "bottom") + "," +
+      (offset ? "transparent,#000 10px" : "#000") + "," +
+      (offset < extra ? "#000 calc(100% - 12px),transparent" : "#000") + ")";
+  }
+  for (const {el, shift, fade} of fields) {
+    if (fade) el.style.maskImage = fade;
+    if (shift) el.firstElementChild.style.transform = shift;
+  }
+  panel.classList.toggle("above", up);
+  panel.style.top = (up ? rect.top - height : rect.bottom) + "px";
+  panel.style.visibility = "";
+  return true;
+}
+function paintReadOnlyNotes(panel,item){
+  const main=activeLinkLookup ? [] : appliedSearch.split(/[\/／]/).map(t=>t.trim()).filter(Boolean);
+  const note=activeLinkLookup ? "" : effectiveNoteWord();
+  if(!main.length&&!note&&!panel.querySelector("mark.need-hit"))return;
+  markNeedPanel(panel,item,note?[...main,note]:main,main);
+}
 function showNeedHover(cell, it){
   const tr = cell.closest("tr");
   if (!tr || !tableWrap.contains(tr)) return;
-  const rowR = tr.getBoundingClientRect();
-  const twR = tableWrap.getBoundingClientRect();
-  if (!rowR.height || !twR.width || rowR.bottom <= twR.top || rowR.top >= twR.bottom) return;
   const seg = (sg, def) => {
     const title = needTitle(it, sg) || def;
     const content = needSeg(it, sg);
@@ -15023,20 +15333,8 @@ function showNeedHover(cell, it){
     return `<div class="nh-seg" style="--need-font-scale:${needFontPercent(it,sg)/100}"><div class="nh-tt">${esc(title)}</div><div class="nh-bd">${bd}</div></div>`;
   };
   needHover.innerHTML = needOrder(it).map(sg=>seg(sg,needDefTitle(sg))).join("");
-  needHover.style.visibility = "hidden";
-  needHover.classList.add("show");
-  // 位置:永遠貼該列正下方(跟展開一致)。內容再高也不翻到列上方,避免遮住觸發列／表頭
-  needHover.style.width = Math.max(320, twR.width) + "px";
-  needHover.style.maxHeight = "";
-  needHover.style.overflow = "";
-  const narrow = (window.matchMedia && window.matchMedia("(max-width:860px)").matches) || twR.width < 860;
-  needHover.classList.toggle("stacked", narrow);
-  let left = Math.max(8, twR.left);
-  let top = rowR.bottom;
-  needHover.classList.remove("above");         // 內容再高也不翻上,避免遮住觸發列／表頭
-  needHover.style.left = left + "px";
-  needHover.style.top = top + "px";
-  needHover.style.visibility = "";
+  paintReadOnlyNotes(needHover,it);
+  if (!placeNeedPreview(needHover,cell)) return;
   needHoverCell = cell;
 }
 function hideNeedHover(){
@@ -15788,14 +16086,11 @@ function updateCatNewClear(){
   catNewClear.classList.toggle("show",catNewEl.value!=="");
 }
 function resetCatNew(){
+  resetCatNewIME();
   catNewEl.value="";
   updateCatNewClear();
 }
-catNewEl.addEventListener("input",updateCatNewClear);
-catNewClear.addEventListener("click",()=>{
-  resetCatNew();
-  catNewEl.focus({preventScroll:true});
-});
+const resetCatNewIME=watchQuery(catNewEl,catNewEl,catNewClear,updateCatNewClear);
 
 let draftCatOrder=null, displayedCatOrder=[], displayedCatEpoch=0;
 function renderCatList(){
@@ -18179,6 +18474,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
   const item=getItem(info.id),seg=exp.querySelector('.nseg[data-need-font-seg="'+info.sg+'"]');
   const ed=seg?.querySelector('.nseg-ed'),title=seg?.querySelector('.nseg-t');if(!item||!ed||!title)return;
   current={...info,exp,seg,ed,titleEl:title,addedButtons:[]};
+  if(exp.querySelector("mark.need-hit"))markNeedPanel(exp,item,[]);
   if(info.title){title.setAttribute('contenteditable','true');tableNeedTitles.set(title,title.textContent);title.focus();}
   else{
    ed.classList.remove('needexp-view');ed.setAttribute('contenteditable','true');ed.spellcheck=false;
@@ -18209,6 +18505,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    const value=needSeg(item,session.sg);session.ed.innerHTML=value?needToViewHTML(value):'<div class="tneed-ph">（無內容）</div>';
    session.addedButtons.forEach(({ph,button})=>{button.remove();ph.hidden=false;});
    session.exp.classList.remove('editing');
+   paintReadOnlyNotes(session.exp,item);
    session.exp.previousElementSibling?.classList.remove('exp-editing');
   }
  }
