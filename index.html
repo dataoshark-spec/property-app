@@ -2738,6 +2738,13 @@ tr.history-highlight>td{box-shadow:inset 0 2px #60ae93,inset 0 -2px #60ae93!impo
 .note-order-grab .need-order-handle,.need-order-handle.grip-held{
  outline:none!important;box-shadow:none!important;background:transparent!important;border:0!important
 }
+/* Full-size, visible stacks stay in flow. The gap marker must not add a fourth grid row. */
+.note-steady{position:relative;overflow-anchor:none}
+.note-steady>.need-order-slot{position:absolute;z-index:0}
+.note-steady>[data-need-font-seg]{position:relative}
+.note-steady>.note-moving{opacity:1;z-index:4;box-shadow:0 6px 20px #162f4f29;background:var(--card);border-radius:12px}
+.note-steady>.note-shift{transition:transform .16s ease-out}
+@media(prefers-reduced-motion:reduce){.note-steady>.note-shift{transition:none}}
 .compact-notes{
  box-sizing:border-box;min-height:var(--notes-height);padding-top:var(--notes-offset,0px);
  align-content:start;justify-content:start;gap:7px;overflow-anchor:none
@@ -4689,7 +4696,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27F";
+const APP_VERSION = "2026.12.27G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12688,7 +12695,67 @@ function showNoteDrag(nodes,source,ghost,slot,active){
  source.classList.toggle("note-moving",active);
  for(const n of nodes)if(n!==source)n.classList.toggle("note-shift",active);
 }
-// Keep the live editors and the surrounding scroll height in place throughout a drag.
+// A stacked column must actually move vertically. A sideways slip must not open the menu either.
+function startsNoteLift(dx,dy){
+ return Math.abs(dy)>=9 && Math.abs(dy)>Math.abs(dx)*1.2;
+}
+// If all three sections are on screen, move the real sections without changing their size.
+// Use the untransformed geometry captured on lift, not the current animated positions.
+function steadyNoteDrag(scope,nodes,held,initialY,cancel,pane){
+ const rect=n=>n.getBoundingClientRect(),bounds=rect(scope),clip=rect(pane);
+ const boxes=nodes.map(rect),gap=boxes[1].top-boxes[0].bottom;
+ const source=nodes[held],origin=boxes[held],min=bounds.top-origin.top,max=bounds.bottom-origin.bottom;
+ // Tall sections must not swallow the next drop position. Compare to each
+ // original handle, even while the other two sections animate out of the way.
+ const grips=nodes.map(n=>{
+   const h=rect(n.querySelector(".need-order-handle"));
+   return h.top+h.height/2;
+ });
+ const first=(grips[0]+grips[1])/2,second=(grips[1]+grips[2])/2;
+ const slot=document.createElement("div"),anchor=pane.style.overflowAnchor;
+ slot.className="need-order-slot";slot.setAttribute("aria-hidden","true");
+ slot.style.width=origin.width+"px";slot.style.height=origin.height+"px";
+ slot.style.left=(origin.left-bounds.left)+"px";
+ pane.style.overflowAnchor="none";
+ scope.classList.add("note-order-grab","note-steady","note-order-vertical");
+ scope.append(slot);
+ let last=-2,next=null,closed=false;
+ function move(e){
+  const dy=e.clientY-initialY;
+  const ok=e.clientX>=Math.max(clip.left,bounds.left-12)&&e.clientX<=Math.min(clip.right,bounds.right+12)
+   &&e.clientY>=clip.top&&e.clientY<=clip.bottom;
+  const center=grips[held]+dy;
+  const index=!ok?-1:center<first?0:center<second?1:2;
+  if(index!==last){
+   last=index;
+   source.classList.toggle("note-moving",ok);slot.hidden=!ok;
+   const ids=[0,1,2];ids.splice(ok?index:held,0,...ids.splice(held,1));
+   next=ok&&index!==held?ids.map(i=>+nodes[i].dataset.needFontSeg):null;
+   let at=0;
+   for(const i of ids){
+    if(i===held)slot.style.top=at+"px";
+    else{
+     nodes[i].classList.toggle("note-shift",ok);
+     nodes[i].style.transform="translateY("+(at-(boxes[i].top-bounds.top))+"px)";
+    }
+    at+=boxes[i].height+gap;
+   }
+  }
+  source.style.transform=ok?"translateY("+Math.max(min,Math.min(max,dy))+"px)":"";
+  return next;
+ }
+ function close(){
+  if(closed)return;
+  closed=true;
+  window.removeEventListener("blur",cancel);window.removeEventListener("resize",cancel);
+  slot.remove();scope.classList.remove("note-order-grab","note-steady","note-order-vertical");
+  for(const n of nodes){n.classList.remove("note-moving","note-shift");n.style.removeProperty("transform")}
+  pane.style.overflowAnchor=anchor;
+ }
+ window.addEventListener("blur",cancel);window.addEventListener("resize",cancel);
+ return {move,close,reveal(){}};
+}
+// Compact only a stack that is not fully visible.
 function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,gripRect){
  const pane=scope.closest(".tbody-wrap,.modal-body"),rect=e=>e.getBoundingClientRect();
  const source=handle.closest("[data-need-font-seg]"),nodes=[...scope.children].filter(e=>e.dataset.needFontSeg);
@@ -12696,6 +12763,10 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  const table=scope.matches(".nseg-grid"),bar=table?parseFloat(getComputedStyle(head).top)||0:0;
  const original=pane.scrollTop,xScroll=pane.scrollLeft,held=nodes.indexOf(source);
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+ const p=rect(pane),top=p.top+bar+1;
+ let bottom=p.top+pane.clientHeight;
+ if(start.top>=top-1&&start.bottom<=bottom+1)
+   return steadyNoteDrag(scope,nodes,held,initialY,cancel,pane);
  const gripFraction=clamp((initialY-hr.top)/hr.height,0,1);
  const slot=document.createElement("div"),copy=document.createElement("div");
  slot.className="need-order-slot";copy.className="need-order-float compact-float";
@@ -12750,8 +12821,6 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
  }
  for(const link of clippedLinks)link.classList.add("note-clip-link");
  const total=boxes[2].bottom-boxes[0].top;
- const p=rect(pane),top=p.top+bar+1;
- let bottom=p.top+pane.clientHeight;
  const startWidth=window.innerWidth,startHeight=window.innerHeight;
  function onResize(){
    // Some mobile browsers expand the layout viewport when the editor loses focus.
@@ -12759,11 +12828,10 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
    bottom=rect(pane).top+pane.clientHeight;
    draw();
  }
- // Bring all three positions into view, even when starting from a pinned title.
- const desired=clamp(initialY-grabY-(boxes[held].top-boxes[0].top),top,bottom-total);
- const offset=clamp(desired-boxes[0].top,0,start.height-total);
+ // Keep the lift at its original scroll offset, even for a pinned heading.
+ const desired=initialY-grabY-(boxes[held].top-boxes[0].top);
+ const offset=clamp(desired-boxes[0].top,0,Math.max(0,start.height-total));
  scope.style.setProperty("--notes-offset",offset+"px");
- pane.scrollTop+=rect(nodes[0]).top-desired;
  const origin=rect(nodes[0]),base=origin.top-rect(scope).top;
  const pos=boxes.map(b=>b.top-boxes[0].top);
  const target=noteDropTarget(boxes.map(b=>b.height),held,gap);
@@ -12773,7 +12841,9 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
   const r=rect(scope),startY=r.top+base;
   const ok=x>=Math.max(p.left,r.left-12)&&x<=Math.min(p.right,r.right+12)&&y>=p.top&&y<=bottom;
   const fy=clamp(y-grabY,top,bottom-minVisible);
-  const index=ok?target(fy-startY):-1;
+  // A different preview height or a clamped floating layer is not pointer travel.
+  const travel=y-initialY+pane.scrollTop-original;
+  const index=ok?target(pos[held]+travel):-1;
   if(index!==last){
     if(last===-2||ok!==(last>=0))showNoteDrag(nodes,source,copy,slot,ok);
     last=index;
@@ -12793,19 +12863,40 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
   copy.style.translate=origin.left+"px "+fy+"px";
   copy.style.clipPath="inset(-36px -36px "+Math.max(-30,(fy+cr.height-bottom)/scale)+"px)";
  }
- function scroll(){
+ let lastTime=0,carry=0,direction=0,dropped=false;
+ function edge(){
+  if(last<0||x<p.left||x>p.right||y<p.top||y>bottom)return 0;
+  const band=Math.min(38,(bottom-top)/4);
+  if(y-initialY>=9 && y>bottom-band)return (y-bottom+band)/band;
+  if(initialY-y>=9 && y<top+band)return -Math.min(1,(top+band-y)/band);
+  return 0;
+ }
+ function scroll(time){
   frame=0;
   if(!scope.isConnected){cancel();return}
+  const k=edge(),dir=Math.sign(k);
+  if(!dir)return;
   const sy=rect(scope).top+base;
-  const speed=y>bottom-38?Math.min(10,(y-bottom+38)*.28):y<top+38?-Math.min(10,(top+38-y)*.28):0;
-  const step=speed>0?Math.min(speed,Math.max(0,sy+total-bottom)):Math.max(speed,Math.min(0,sy-top));
-  if(!step||last<0||x<p.left||x>p.right||y<p.top||y>bottom)return;
-  const prev=pane.scrollTop;pane.scrollTop+=step;
-  if(prev!==pane.scrollTop){draw();frame=requestAnimationFrame(scroll)}
+  const remaining=dir>0?sy+total-bottom:top-sy;
+  if(remaining<.5){lastTime=carry=0;return}
+  const dt=lastTime?clamp(time-lastTime,1,32):16;
+  lastTime=time;
+  carry+=Math.abs(k)*dt*.24;
+  const step=Math.min(Math.round(remaining),Math.floor(carry));
+  if(step){
+   const prev=pane.scrollTop;
+   pane.scrollTop+=dir*step;
+   if(pane.scrollTop===prev){lastTime=carry=0;return}
+   carry-=step;draw();
+  }
+  frame=requestAnimationFrame(scroll);
  }
  function move(e){
   x=e.clientX;y=e.clientY;draw();
-  if(!frame&&(y>bottom-38||y<top+38))frame=requestAnimationFrame(scroll);
+  const dir=Math.sign(edge());
+  if(dir!==direction){lastTime=carry=0;direction=dir}
+  if(e.type==="pointerup")dropped=!!next;
+  else if(dir&&!frame)frame=requestAnimationFrame(scroll);
   return next;
  }
  function close(){
@@ -12819,21 +12910,19 @@ function compactNoteDrag(scope,handle,initialY,cancel,keyboardClosing=false,grip
   scope.style.removeProperty("--notes-height");scope.style.removeProperty("--notes-offset");
   scope.classList.remove("note-order-grab");
   for(const n of nodes){n.classList.remove("note-moving","note-shift");n.style.removeProperty("--drag-visible-lines");n.style.removeProperty("transform")}
-  pane.scrollLeft=xScroll;pane.scrollTop=original;pane.style.overflowAnchor=previousAnchor;
+  if(pane.scrollLeft!==xScroll)pane.scrollLeft=xScroll;
+  if(!dropped&&pane.scrollTop!==original)pane.scrollTop=original;
+  pane.style.overflowAnchor=previousAnchor;
  }
  function reveal(){
   if(!scope.isConnected)return;
-  const box=rect(source);
-  let target=clamp(y-grabY+7,top,bottom-88);
-  if(table){
-    // A wrapped toolbar can leave only a sliver of the first line after drop.
-    // When two lines won't fit, start below the pinned row, clear of the previous toolbar.
-    const style=getComputedStyle(ed);
-    const lines=2*parseFloat(style.lineHeight)+parseFloat(style.paddingTop)+2;
-    if(target+rect(ed).top-box.top+lines>bottom)target=top;
-  }
-  pane.scrollTop+=box.top-target;
-  pane.scrollLeft=xScroll;
+  // Force layout only after the reordered editors are back at their real height.
+  // Reveal just the title and the first text line, never chase the pointer.
+  const box=rect(source),style=getComputedStyle(ed);
+  const first=rect(ed).top+parseFloat(style.paddingTop)+parseFloat(style.lineHeight)+2;
+  const delta=box.top<top-1?box.top-top:first>bottom+1?Math.min(box.top-top,first-bottom):0;
+  if(Math.abs(delta)>=.5)pane.scrollTop+=delta;
+  if(pane.scrollLeft!==xScroll)pane.scrollLeft=xScroll;
  }
  window.addEventListener("blur",cancel);window.addEventListener("resize",onResize);
  return {move,close,reveal};
@@ -12997,7 +13086,9 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    if(drag?.pid!==e.pointerId)return;
    stop(e);const d=drag;
    if(!d.float&&!d.compact){
-     if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5)return;
+     const dx=e.clientX-d.x0,dy=e.clientY-d.y0;
+     if(Math.hypot(dx,dy)<5)return;
+     if(d.vertical&&!startsNoteLift(dx,dy)){d.slip=true;return}
      const grip=rect(d.handle),ended=endNoteInput(scope);
      if(drag!==d||!scope.isConnected)return;
      if(d.vertical){
@@ -13020,7 +13111,9 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    }
    if(d.float){d.x=e.clientX;d.y=e.clientY;draw(d,true);if(drag!==d)return}
    leave();
-   if(!d.float)openMini(d.id,true);
+   if(!d.float){
+     if(!d.slip&&(!d.vertical||Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5))openMini(d.id,true);
+   }
    else if(d.next)apply(d.next,d.handle);
  }
  function openMini(id,pointer=false){
@@ -13321,7 +13414,10 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   };
   btn.onpointermove=e=>{
    if(!drag||drag.id!==e.pointerId)return;
-   if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+   if(!drag.moved&&!startsNoteLift(e.clientX-drag.x,e.clientY-drag.y)){
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=6)drag.slip=true;
+    return;
+   }
    drag.moved=true;e.preventDefault();
    if(!drag.compact){
     const grip=btn.getBoundingClientRect(),ended=endNoteInput(scope);
@@ -13332,7 +13428,9 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   };
   btn.onpointerup=e=>{
    if(!drag||drag.id!==e.pointerId)return;
-   const {moved,compact}=drag,next=compact?.move(e);suppressClick=suppressClick||moved;cleanup();
+   const {moved,compact}=drag,next=compact?.move(e);
+   suppressClick=suppressClick||moved||!!drag.slip||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=6;
+   cleanup();
    if(next&&scope.isConnected&&readRecord()&&!window._saveBlocked){
      const saved=writeOrder(next);refresh();
      if(saved!==false)compact.reveal();
@@ -16880,7 +16978,8 @@ function horizontalBackSwipe(dx,dy,elapsed){
   }
 
   document.addEventListener("touchstart", function(e){
-    if (e.touches.length !== 1 || document.querySelector("#imageExportPreview[open]")){ track = false; return; }
+    if (e.touches.length !== 1 || e.target.closest?.(".need-order-handle") ||
+        document.querySelector("#imageExportPreview[open]")){ track = false; return; }
     const t = e.touches[0];
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true; cancelledPan=false;
     detailWasOpen = detailBg.classList.contains("open");
