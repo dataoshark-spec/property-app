@@ -3920,15 +3920,22 @@ function mergeLinkSettings(preferred,other,preferredTime,otherTime){
  }
  return settings({...preferred,linkSlots:slots,linkSlotMeta:{order:Math.max(at,bt),fields},deletedLinkSlots:removed});
 }
-function merge(local,remote){
+function merge(local,remote,checkEqualRows=false){
  const l=stateFromMain(local);
  if(!remote) return mainFrom(l);
  const r=stateFromMain(remote);
  if(l.resetAt!==r.resetAt) return mainFrom(l.resetAt>r.resetAt?l:r);
  const del={...l.deleted};for(const k of Object.keys(r.deleted)) del[k]=Math.max(del[k]||0,r.deleted[k]);
- const map=new Map(l.items.map(x=>[x.id,x]));
- for(const row of r.items) map.set(row.id,map.has(row.id)?fieldMerge(map.get(row.id),row):row);
- const list=Array.from(map.values()).filter(x=>!(del[x.id]>=x.updatedAt));
+ // Both inputs have gone through stateFromMain. Compare complete normalized
+ // rows (including creation time, field clocks and custom links) before
+ // skipping the per-field tie breaks. Always reconcile metadata and deletions.
+ let rows=l.items;
+ if(!checkEqualRows || rows.length!==r.items.length || !same(rows,r.items)){
+  const map=new Map(rows.map(x=>[x.id,x]));
+  for(const row of r.items) map.set(row.id,map.has(row.id)?fieldMerge(map.get(row.id),row):row);
+  rows=Array.from(map.values());
+ }
+ const list=rows.filter(x=>!(del[x.id]>=x.updatedAt));
  const pick=(a,b,at,bt)=>at>bt?a:bt>at?b:JSON.stringify(a)>=JSON.stringify(b)?a:b;
  // Independent appearance clocks must not break a tie for unrelated preferences.
  const {columnText:leftText,...leftPrefs}=l.settings,{columnText:rightText,...rightPrefs}=r.settings;
@@ -4287,7 +4294,10 @@ function createStore(storage){
  function commit(next,opts){
   opts=opts||{};
   if(blocked&&!opts.recover)fail("資料需要先還原，已停止覆寫");
-  const focusOnly=opts.focusToggle && opts.track && !opts.move && !opts.recover &&
+  // A sync read can also reuse the validated rows under the same strict
+  // single-head checks as a focus toggle. Never infer equality from a version.
+  const checkRows=opts.focusToggle || opts.syncRead;
+  const focusOnly=checkRows && opts.track && !opts.move && !opts.recover &&
     !opts.verifyLatest && !opts.changedRow && !opts.noteOrderId && current &&
     Array.isArray(next.items) && next.resetAt===current.resetAt && same(next.deleted,current.deleted) &&
     same(next.settings?.deletedLinkSlots??[],current.settings.deletedLinkSlots??[]) &&
@@ -4305,10 +4315,10 @@ function createStore(storage){
   // For a pure reorder, don't merge every unchanged note twice. Both snapshots
   // have been validated. Any concurrent change or mixed edit takes the full path.
   let siblings=null,at=-1,focusRows=null;
-  // A focus toggle has no row edits only if the validated rows, clocks and
+  // A focus toggle or sync read has no row edits only if the validated rows, clocks and
   // deletion/reset state are identical. Any concurrent write, mixed edit or
   // pending journal uses the regular full merge. Always merge preferences.
-  if(opts.focusToggle && opts.track && !opts.changedRow && !opts.noteOrderId &&
+  if(checkRows && opts.track && !opts.changedRow && !opts.noteOrderId &&
      !opts.recover && !opts.move && !opts.verifyLatest && base && snap.state &&
      snap.entries.length===1 && snap.entries[0].key===KEY &&
      next.resetAt===base.resetAt && same(next.deleted,base.deleted) &&
@@ -4601,7 +4611,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.26F";
+const APP_VERSION = "2026.12.27A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5014,7 +5024,7 @@ function persistLocal(opts){
   opts=opts||{};
   if(!PropertyCore.ready || (window._saveBlocked && !opts.retry)) return false;
   try{
-    const previous=(opts.cardAddition||opts.focusToggle)?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
+    const previous=(opts.cardAddition||opts.focusToggle||opts.syncRead)?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
     // Keep unpainted remote preferences; only changes made in this view count as local edits.
     const effective={...previous.settings};
     for(const [key,value] of Object.entries(shown)){
@@ -5026,7 +5036,7 @@ function persistLocal(opts){
     const state=PropertyCore.local().commit({
       items,cats,deleted,settings:effective,resetAt:window._resetAt||0,
       catsTs:window.__catsTs||previous.catsTs,settingsTs:window.__settingsTs||previous.settingsTs
-    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition,focusToggle:opts.focusToggle});
+    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition,focusToggle:opts.focusToggle,syncRead:opts.syncRead});
     window.propertyUndo?.refresh();
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -17023,7 +17033,7 @@ let syncConnected = false, syncEmail = null;
 
   // ---- main-file model + merge ----
   function buildLocal(){
-    if(!persistLocal())throw new Error("本機資料尚未安全保存");
+    if(!persistLocal({syncRead:true}))throw new Error("本機資料尚未安全保存");
     return {
       rev: 0, lastWriteBy: deviceId, updatedAt: Date.now(), resetAt: window._resetAt || 0,
       data: { properties: items.map(function(x){ return Object.assign({}, x); }) },
@@ -17101,10 +17111,10 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   function clearSyncCheck(){
     for(const id of ["listLed","coverLed","gDot"]){try{document.getElementById(id)?.classList.remove("sync-complete");}catch(_){}}
   }
-  function confirmSyncCheck(main,remote=main){
+  function confirmSyncCheck(main,remote=main,verifiedContent){
     remoteChangePending = false;
     try{
-      completedCheckContent=canonical(main);completedCheckEmail=syncEmail;completedFileId=fileId;
+      completedCheckContent=verifiedContent??canonical(main);completedCheckEmail=syncEmail;completedFileId=fileId;
       confirmedRemote={version:lastVersion,body:JSON.stringify(remote)};
     }
     catch(_){completedCheckContent=null;completedCheckEmail=null;confirmedRemote=null;clearSyncCheck();}
@@ -17382,7 +17392,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         }
         const local = buildLocal();
         dirty = false;
-        const merged = mergeMain(local, remote);
+        const merged = PropertyCore.merge(local, remote, true);
         const localCanon = canonical(local);
         const mergedCanon = canonical(merged);
         if(quietCheck && (localCanon!==completedCheckContent || mergedCanon!==localCanon))showSyncWork();
@@ -17391,7 +17401,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
           else applyMerged(merged);
         }
         const needPush = !remote || mergedCanon !== canonical(remote);
-        if (!needPush){ if(freshMainFile) pushed=merged; lastVersion = versionBefore; syncComplete = true; confirmSyncCheck(merged,remote); break; }
+        if (!needPush){ if(freshMainFile) pushed=merged; lastVersion = versionBefore; syncComplete = true; confirmSyncCheck(merged,remote,mergedCanon); break; }
         showSyncWork();
         merged.rev = ((remote && remote.rev) || 0) + 1; merged.lastWriteBy = deviceId; merged.updatedAt = Date.now();
         if(window.isTableBusy && window.isTableBusy()) throw new Error("editing_busy");
@@ -17400,7 +17410,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         const newVer = await upload(fileId, merged); assertRun();
         const afterVer = await readVersion();
         pushed = merged;
-        if (afterVer && newVer && afterVer === newVer){ lastVersion = afterVer; syncComplete = true; confirmSyncCheck(merged); break; }
+        if (afterVer && newVer && afterVer === newVer){ lastVersion = afterVer; syncComplete = true; confirmSyncCheck(merged,merged,mergedCanon); break; }
       }
       if (!syncComplete){
         dirty = true;
