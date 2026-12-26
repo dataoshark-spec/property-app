@@ -4601,7 +4601,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.26E";
+const APP_VERSION = "2026.12.26F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -20003,7 +20003,15 @@ const halt=e=>{e.preventDefault();e.stopImmediatePropagation();};
 const focusTable=()=>table.focus({preventScroll:true});
 function clearBulkText(){
  const text=window.getSelection();
- if(text&&!text.isCollapsed)text.removeAllRanges();
+ if(!text||text.isCollapsed||!text.rangeCount)return;
+ if(touchSelecting){
+  // A restored multi-row range can start in TBODY or outside the grid.
+  // A blurred note can still own the old range. Protect only live editing.
+  const active=document.activeElement;
+  if(active?.matches('input,textarea')||active?.isContentEditable)return;
+  if(!text.getRangeAt(0).intersectsNode(table))return;
+ }
+ text.removeAllRanges();
 }
 const fieldOf=td=>tableFields()[td.cellIndex];
 let selection=new Set(),painted=new Map(),anchor=null,lastSingle=null,gesture=null,swallowClick=false,touchSelecting=false;
@@ -20040,6 +20048,7 @@ function hideMenu(focus=false){
  if(focus)focusTable();
 }
 function clear(){
+ if(touchSelecting)clearBulkText();
  stopMouseSweep();
  interruptCellSweep();
  copiedRange=false;selection.clear();anchor=null;lastSingle=null;gesture=null;
@@ -20160,7 +20169,7 @@ touch.onclick=()=>{
  if(touchSelecting)clear();
  else if(available()){
   if(document.activeElement?.isContentEditable)focusTable();
-  clearBulkText();touchSelecting=true;paintControls();
+  touchSelecting=true;clearBulkText();paintControls();
  }
 };
 exitButton.onclick=()=>{clear();focusTable();};
@@ -20183,7 +20192,8 @@ function cellCaret(td,x,y){
 }
 // Some touch browsers expose a range without a cancellable selectstart.
 document.addEventListener('selectionchange',()=>{
- if(!touchSelecting&&(!gesture?.pan||gesture.pending))return;
+ if(touchSelecting){clearBulkText();return;}
+ if(!gesture?.pan||gesture.pending)return;
  const s=window.getSelection();
  if(!s||s.isCollapsed||!table.contains(s.anchorNode))return;
  const el=s.anchorNode.nodeType===Node.TEXT_NODE?s.anchorNode.parentElement:s.anchorNode;
