@@ -3018,6 +3018,7 @@ dialog#dataSafetyPanel.recovery-window .rescue-buttons button:focus-visible { ou
           <div class="sync-row"><span class="sync-k">狀態</span><span class="sync-v"><span class="sync-dot" id="gDot"></span><span id="gStatus">—</span></span></div>
           <div class="sync-row"><span class="sync-k">上次同步</span><span class="sync-v" id="gLastSync">—</span></div>
           <div class="set-actions">
+            <div hidden id="gRawProblem"><button type="button" class="s-btn" id="gRawExport" style="width:100%;text-align:center">匯出雲端原始資料</button></div>
             <button class="s-btn s-btn-primary" id="gSyncNow">立即同步</button>
             <button class="s-btn s-btn-danger" id="gDisconnect">解除連結</button>
           </div>
@@ -3603,12 +3604,28 @@ function deleteStamp(updatedAt,prior,now){
  return Math.max(now==null?Date.now():now,(updatedAt||0)+1,(prior||0)+1);
 }
 
-function record(r,index){
+// Only explicit creation and duplication assign IDs. Reading, importing and
+// merging must never turn a damaged source into a new property.
+function identityError(message){
+ const error=new Error(message);
+ error.code="PROPERTY_ROW_ID";
+ throw error;
+}
+function checkRowSource(source){
+ if(own(source,"items") && Array.isArray(source.data?.properties))
+  identityError("有兩份物件清單，無法確認識別碼。");
+}
+function rowIdError(index,reason){
+ identityError("第 "+(index+1)+" 筆物件的識別碼"+reason+"。");
+}
+function record(r,index=0){
  if(!obj(r)) fail("第 "+(index+1)+" 筆物件格式不正確");
  if(own(r,"cust") || (!own(r,"name") && !own(r,"addr"))) fail("第 "+(index+1)+" 筆無法辨識為物件資料");
  const d={};
- d.id = r.id || ("import-"+(root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : Date.now().toString(36)+"-"+index+"-"+Math.random().toString(36).slice(2)));
- if(!safeId(d.id)) fail("第 "+(index+1)+" 筆物件識別碼不合法");
+ if(!own(r,"id") || !safeId(r.id)){
+  rowIdError(index,r.id==null || (typeof r.id==="string" && !r.id.trim())?"缺漏":"格式不正確");
+ }
+ d.id=r.id;
  const fields=recordFields(r);
  for(const f of fields) d[f]= f==="noteOrder" ? noteOrder(r[f]) : f.startsWith("linkNone") ? linkNone(r[f]) : f==="price" ? price(r[f]) : f.startsWith("noteFont") ? fontSize(r[f]) : text(r[f],f);
  if(r.dueUnknown!=null && typeof r.dueUnknown!=="boolean")fail("到期日不確定狀態不正確");
@@ -3633,7 +3650,7 @@ function records(list){
  if(!Array.isArray(list)) fail("物件清單格式不正確");
  if(list.length>5000) fail("物件超過 5000 筆上限");
  const seen=new Set();
- return list.map((r,i)=>{const d=record(r,i);if(seen.has(d.id)) fail("物件識別碼重複："+d.id);seen.add(d.id);return d});
+ return list.map((r,i)=>{const d=record(r,i);if(seen.has(d.id))rowIdError(i,"重複");seen.add(d.id);return d});
 }
 function categories(list){
  if(!Array.isArray(list) || list.length>200) fail("類別清單格式不正確");
@@ -3826,6 +3843,7 @@ function clearDeletedLinkData(items,ids){
 function validateState(s){
  if(!obj(s)) fail("資料格式不正確");
  if(s.app && s.app!=="property") fail("這不是物件總覽資料");
+ checkRowSource(s);
  const out={version:6,app:"property",items:records(s.items),cats:categories(s.cats),deleted:deletions(s.deleted||{}),
   settings:settings(s.settings||{}),resetAt:s.resetAt||0,catsTs:s.catsTs||0,settingsTs:s.settingsTs||0,revision:s.revision||0};
  for(const f of ["resetAt","catsTs","settingsTs","revision"]) if(!stamp(out[f])) fail("資料版本時間不正確");
@@ -3837,6 +3855,7 @@ function backup(value){
  if(Array.isArray(value)) value={items:value};
  if(!obj(value)) fail("備份格式不正確");
  if(value.app && value.app!=="property") fail("這不是物件總覽備份");
+ checkRowSource(value);
  if(value.data && Array.isArray(value.data.properties)){
   value={...value,items:value.data.properties,cats:value.cats && value.cats.list,catsTs:value.cats && value.cats._updatedAt};
  }
@@ -3888,6 +3907,7 @@ function mainFrom(s){
 }
 function stateFromMain(m){
  if(!obj(m)||!obj(m.data)) fail("雲端資料格式不正確");
+ checkRowSource(m);
  return validateState({items:m.data.properties,cats:m.cats?m.cats.list:defaults,
   catsTs:m.cats?m.cats._updatedAt||0:0,settings:m.settings||{},settingsTs:m.settings?m.settings._updatedAt||0:0,
   deleted:m.deleted||{},resetAt:m.resetAt||0});
@@ -3929,9 +3949,6 @@ function merge(local,remote,checkEqualRows=false){
 // validate the current local snapshot only after confirming the Drive version.
 function prepareRemote(remote){
  const r=stateFromMain(remote);
- // Legacy rows receive transient IDs during validation. Do not treat
- // a generated value as a stable identity from the downloaded file.
- if(!remote.data.properties.every(row=>row.id))return local=>merge(local,remote,true);
  return local=>mergeStates(stateFromMain(local),r,true);
 }
 function mergeStates(l,r,checkEqualRows){
@@ -4185,7 +4202,11 @@ function createStore(storage){
   }
   if(startup&&unknownFormat)fail("無法確認本機資料版本");
   const unresolved=bad.filter(e=>!replaced.some(r=>r.key===e.key&&r.raw===e.raw));
-  if(unresolved.length&&!allowCorrupt)throw new Error("本機資料無法安全讀取："+unresolved[0].error.message);
+  if(unresolved.length&&!allowCorrupt){
+   const invalid=unresolved.find(e=>e.error?.code==="PROPERTY_ROW_ID");
+   if(invalid)throw invalid.error;
+   throw new Error("本機資料無法安全讀取："+unresolved[0].error.message);
+  }
   let state=null;
   // A local append can be read again immediately (form close and compaction).
   // Still validate both complete inputs. Merge the settings and changed tail
@@ -4240,6 +4261,7 @@ function createStore(storage){
      changed.code="RECOVERY_CONFLICT";throw changed;
     };
    }
+   if(e?.code==="PROPERTY_ROW_ID")throw e;
    throw new Error("本機資料無法安全讀取："+e.message);
   }
  }
@@ -4257,8 +4279,14 @@ function createStore(storage){
  }
  // Used on a separate, read-only store. Compare the actual head and journals on
  // every check, including same-tab writes which don't dispatch storage events.
+ function assertReadable(){
+  if(blocked)fail("資料需要先還原，已停止覆寫");
+  const entries=rawEntries();
+  if((entries.length===1 && entries[0].key===KEY && entries[0].raw===checkedHead?.raw) || matchesVerifiedWrite(entries))return;
+  try{capture(false,entries)}catch(e){blocked=true;throw e}
+ }
  function validatedHeadCopy(raw){
-  // Never confirm a transient ID generated while loading a legacy head.
+  // Reuse only a byte-identical head with validated, persisted IDs.
   return !blocked && checkedHead?.storedIds && checkedHead.raw===raw ? clone(checkedHead.state) : null;
  }
  function makeSignatureReader(encode,readValidatedHead){
@@ -4477,7 +4505,7 @@ function createStore(storage){
   return out;
  }
  return {get recoveryGuard(){return recoveryGuard},get unknownFormat(){return unknownFormat},
- load,commit,readLatest,beforeCardAdd,cardPaint,matchesPaint,validatedHeadCopy,makeSignatureReader,acknowledge,compact,rawBackup,
+ load,commit,readLatest,beforeCardAdd,cardPaint,matchesPaint,assertReadable,validatedHeadCopy,makeSignatureReader,acknowledge,compact,rawBackup,
  get paintSignature(){return JSON.stringify(mainFrom(current))},
  get preferences(){return clone({settings:current.settings,catsTs:current.catsTs,settingsTs:current.settingsTs})},get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
 }
@@ -4543,11 +4571,14 @@ function recoveryBackup(value){
     (!envelope.app&&!wrapped&&!(own(row,"addr")&&(own(row,"price")||own(row,"layout")||own(row,"name"))))||
     (!own(row,"name")&&!own(row,"addr"))))fail(wrong);
  let next;
- try{next=backup(envelope)}catch{fail("備份中的物件或設定格式不正確，請重新選擇備份檔。")}
+ try{next=backup(envelope)}catch(e){
+  if(e?.code==="PROPERTY_ROW_ID")fail(e.message+"請改選識別碼完整的備份檔。");
+  fail("備份中的物件或設定格式不正確，請重新選擇備份檔。");
+ }
  if(next.items.length!==rows.length)fail("備份內的物件筆數與可還原筆數不符，請重新選擇備份檔。");
  return next;
 }
-api.showRecovery=()=>{
+api.showRecovery=error=>{
  api.ready=false;
  root._saveBlocked=true;
  root._storageCorrupt=true;
@@ -4560,6 +4591,7 @@ api.showRecovery=()=>{
   }
  };
  if(store?.recoveryGuard){
+  if(error?.code==="PROPERTY_ROW_ID")options.reason="本機"+error.message+"\n請用識別碼完整的備份還原。";
   const guard=store.recoveryGuard;
   options.prepare=async parsed=>{
    guard();
@@ -4595,7 +4627,8 @@ api.storageMessage=e=>e?.name==="QuotaExceededError"||e?.code===22||e?.code===10
 api.showSaveError=(e,retry,exportPending)=>{
  root._saveBlocked=true;
  root.refreshLed?.();
- const box=panel("尚未儲存成功",api.storageMessage(e)+"\n目前輸入仍保留。請重試儲存，或先匯出未儲存資料。",[
+ const info=e?.code==="PROPERTY_ROW_ID"?"\n已暫停寫入與同步。請先匯出未儲存資料及本機安全副本，再重新開啟以檢查資料。":"\n目前輸入仍保留。請重試儲存，或先匯出未儲存資料。";
+ const box=panel("尚未儲存成功",api.storageMessage(e)+info,[
   ["重試儲存",async()=>{if(await retry()){root._saveBlocked=false;api.dismissPanel();if(root.onLocalChange)root.onLocalChange("data")}}],
   ["匯出未儲存資料",exportPending],
   ["匯出本機安全副本",()=>api.download(api.local().rawBackup(),"物件總覽_本機安全副本.json")]
@@ -4610,7 +4643,7 @@ api.start=function(src){
   if(!embedded)throw new Error("內嵌程式遺失，請重新整理");
   // Validate local data before the storage probe, device id, sync or UI listeners.
   try{api.startupState=api.local().load()}
-  catch{api.showRecovery();return}
+  catch(e){api.showRecovery(e);return}
   api.ready=true;
   const script=document.createElement("script");script.textContent=embedded.textContent;
   document.body.appendChild(script);
@@ -4628,7 +4661,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27C";
+const APP_VERSION = "2026.12.27D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -16797,12 +16830,13 @@ let syncConnected = false, syncEmail = null;
       clearTimeout(timer); parent?.removeEventListener("abort", abort);
     });
   }
-  async function dfetch(url, opts){
+  async function dfetch(url, opts, beforeSend){
     const signal = syncAbort?.signal || syncSession.signal;
     const token = await ensureToken(); assertSyncSignal(signal);
     opts = opts || {}; opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + token });
+    beforeSend?.();
     let res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal);
-    if (res.status === 401){ accessToken = null; clearGToken(); const t2 = await requestToken(false); assertSyncSignal(signal); opts.headers.Authorization = "Bearer " + t2.token; res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal); }
+    if (res.status === 401){ accessToken = null; clearGToken(); const t2 = await requestToken(false); assertSyncSignal(signal); opts.headers.Authorization = "Bearer " + t2.token; beforeSend?.(); res = await tfetch(url, opts, undefined, signal); assertSyncSignal(signal); }
     if(!res.ok){ const error=new Error("Google 雲端回應失敗（"+res.status+"）"); error.httpStatus=res.status; throw error; }
     return res;
   }
@@ -16822,6 +16856,11 @@ let syncConnected = false, syncEmail = null;
     return data.id;
   }
   let freshMainFile=false;
+  function checkMainWrite(){
+    if(window._saveBlocked || remoteProblem)throw new Error("已暫停同步");
+    try{PropertyCore.local().assertReadable()}
+    catch(e){window.onPropertyStorageError?.(e);throw e}
+  }
   async function createMainFile(assertCurrent){
     const signal=syncAbort?.signal;
     const checkCurrent=()=>{assertSyncSignal(signal);if(assertCurrent)assertCurrent();};
@@ -16839,7 +16878,7 @@ let syncConnected = false, syncEmail = null;
       "\r\n--"+boundary+"--";
     checkCurrent();
     const res=await dfetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",{
-      method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:body});
+      method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:body},checkMainWrite);
     checkCurrent();
     const data=await res.json();
     checkCurrent();
@@ -16874,12 +16913,15 @@ let syncConnected = false, syncEmail = null;
     try{
       const data=JSON.parse(text);
       return {data,merge:PropertyCore.prepareRemote(data)};
-    }catch(e){throw new Error("雲端資料格式不正確，已停止覆寫："+e.message)}
+    }catch(e){
+      if(e?.code==="PROPERTY_ROW_ID")return {problem:e.message,raw:text};
+      throw new Error("雲端資料格式不正確，已停止覆寫："+e.message);
+    }
   }
   async function upload(id,obj){
     const signal = syncAbort && syncAbort.signal;
     const res=await dfetch("https://www.googleapis.com/upload/drive/v3/files/"+id+"?uploadType=media&fields=version",{
-      method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)});
+      method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)},id===fileId?checkMainWrite:null);
     const data=await res.json();assertSyncSignal(signal);if(!data.version)throw new Error("無法確認上傳結果");
     if(id===fileId) freshMainFile=false;
     return data.version;
@@ -17138,6 +17180,29 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   // The checkmark requires matching saved data and a verified cloud version.
   let completedCheckContent=null,completedCheckEmail=null,completedFileId=null;
   let confirmedRemote=null;
+  // Keep the failed response only in this connected session. Never persist it
+  // as a local record or pass it to the merger, automatic backup or uploader.
+  let remoteProblem=null;
+  function setRemoteProblem(value){
+    if(!value && !remoteProblem)return;
+    remoteProblem=value;
+    document.getElementById("gRawProblem").hidden=!value;
+    if(value){
+      remoteChangePending=true;
+      completedCheckContent=completedCheckEmail=completedFileId=confirmedRemote=null;
+      clearSyncCheck();
+    }
+  }
+  document.getElementById("gRawExport").addEventListener("click",()=>{
+    const problem=remoteProblem,auth=loadAuth();
+    if(!problem || problem.session.aborted || !syncConnected || needReauth ||
+       !auth.connected || !problem.email || problem.email!==linkedEmail() ||
+       String(auth.email||"").trim().toLowerCase()!==problem.email || fileId!==problem.file)return;
+    const url=URL.createObjectURL(new Blob([problem.raw],{type:"application/json"}));
+    const a=document.createElement("a");
+    a.href=url;a.download="物件總覽_雲端原始資料救援.json";
+    try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),10000)}
+  });
   function clearSyncCheck(){
     for(const id of ["listLed","coverLed","gDot"]){try{document.getElementById(id)?.classList.remove("sync-complete");}catch(_){}}
   }
@@ -17164,7 +17229,10 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         completedFileId===fileId && confirmedRemote?.version===lastVersion && !freshMainFile &&
         !PropertyCore.local().blocked && !document.querySelector?.('.tcell[aria-invalid="true"]') &&
         savedSyncContent()===completedCheckContent;
-    }catch(_){return false;}
+    }catch(e){
+      if(e?.code==="PROPERTY_ROW_ID"&&!window._saveBlocked)queueMicrotask(()=>window.onPropertyStorageError?.(e));
+      return false;
+    }
   }
   function showSyncWork(){
     if(!quietCheck)return;
@@ -17243,6 +17311,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     } else if (inFlight){
       if(quietCheck)updateSyncCheck();
       else setLed("busy");
+    } else if (remoteProblem && syncConnected && !needReauth){
+      setStatus(remoteProblem.message,"warn");
     } else if (!syncConnected || needReauth || syncFailCount > 0){
       setLed("warn");
     } else if (remoteChangePending || window._pendingMerge){
@@ -17282,6 +17352,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   function isAbortError(e){ return e && (e.name === "AbortError" || e.message === "AbortError" || e.message === "token_timeout"); }
   function markNeedReauth(){
     resetFileAccess();
+    setRemoteProblem(null);
+    clearTimeout(manualRetry);manualRetry=null;
     needReauth = true; syncFailCount = 0; pollRecoveryPending = false; syncRetryTimer = null;
     clearTimeout(pushTimer); pushTimer = null;
     setStatus("需要重新連結", "warn"); window.renderSyncCard();
@@ -17322,7 +17394,24 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     });
   }
   // ---- core two-way sync ----
+  // A user's retry may wait behind another tab or an active editor. Keep it
+  // separate from ordinary debounced work; never transfer it to a new session.
+  let manualRetry=null;
+  function deferSync(force,manual){
+    if(!manual){
+      clearTimeout(pushTimer);
+      pushTimer=setTimeout(()=>syncNow(force),2000);
+      return;
+    }
+    const session=syncSession.signal;
+    clearTimeout(manualRetry);
+    manualRetry=setTimeout(()=>{
+      manualRetry=null;
+      if(!session.aborted && syncConnected && !needReauth)syncNow(force,true);
+    },2000);
+  }
   async function syncNow(force,manual=false){
+    if(manual){clearTimeout(manualRetry);manualRetry=null;}
     const session = syncSession.signal;
     const locks=navigator.locks;
     if(!locks || typeof locks.request!=="function")return syncNowUnlocked(force,manual);
@@ -17332,7 +17421,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       entered=true;
       if(session.aborted || !syncConnected)return {ok:false,reason:"not_ready"};
       if(lock)return syncNowUnlocked(force,manual);
-      clearTimeout(pushTimer);pushTimer=setTimeout(()=>syncNow(force),2000);
+      deferSync(force,manual);
       return {ok:false,reason:"busy"};
     });}catch(e){if(!entered)return syncNowUnlocked(force,manual);throw e;}
   }
@@ -17350,12 +17439,12 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         if (!dirty && idle) return { ok: true };
         if (inFlight) return { ok: false, reason: "busy" };
       } else {
-        clearTimeout(pushTimer); pushTimer = setTimeout(function(){ syncNow(); }, 2000);
+        deferSync(false,manual);
         return { ok: false, reason: "busy" };
       }
     }
     const wasDirty = dirty;
-    if (window.isTableBusy && window.isTableBusy()){ clearTimeout(pushTimer); pushTimer = setTimeout(function(){ syncNow(); }, 2000); return { ok: false, reason: "busy" }; }
+    if (window.isTableBusy && window.isTableBusy()){ deferSync(false,manual); return { ok: false, reason: "busy" }; }
     if(manual)startLampPulse();
     quietCheck = !manual && !pollRecoveryPending && syncCheckMatches();
     pollRecoveryPending = false;
@@ -17399,9 +17488,16 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         const reuseRemote = tries===1 && !force && wasDirty && !freshMainFile && !remoteChangePending &&
           !needReauth && !syncFailCount && completedCheckContent!==null && completedCheckEmail===syncEmail &&
           completedFileId===fileId && confirmedRemote?.version===versionBefore;
+        if(remoteProblem?.version===versionBefore && !force && !manual)return {ok:false,reason:"remote_identity"};
         const downloaded = reuseRemote ? null : await download(); assertRun();
         const remote = reuseRemote ? JSON.parse(confirmedRemote.body) : downloaded.data;
         if(versionBefore!==await readVersion()) continue;
+        if(downloaded?.problem){
+          setRemoteProblem({raw:downloaded.raw,email:linkedEmail(),session:syncSession.signal,file:fileId,version:versionBefore,
+            message:"雲端"+downloaded.problem+"已暫停同步。請先匯出原始資料，待雲端資料修復後再同步。"});
+          return {ok:false,reason:"remote_identity"};
+        }
+        setRemoteProblem(null);
         if(window.isTableBusy()){
           // Keep an editor or selection in place. A known exact match requires no repaint.
           if(lastVersion && remote && !remote.__syncCorrupt && !dirty && !window._saveBlocked && !window._pendingMerge &&
@@ -17513,6 +17609,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   async function connect(){
     if (connecting) return;
     connecting = true;
+    setRemoteProblem(null);
     resetFileAccess();
     const session = syncSession.signal;
     try {
@@ -17535,7 +17632,9 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   function stopLocalSync(){
     // Only stop this app on this device. The shared Google grant belongs to the user.
     ++syncGen;
+    clearTimeout(manualRetry);manualRetry=null;
     syncSession.abort(); syncSession = new AbortController();
+    setRemoteProblem(null);
     connecting = false; syncGrantPending = null;
     resetFileAccess();
     syncAbort?.abort(); syncAbort = null;
@@ -17562,7 +17661,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   // ---- wire buttons + init ----
   document.getElementById("gConnect").addEventListener("click", connect);
   document.getElementById("gDisconnect").addEventListener("click", disconnect);
-  document.getElementById("gSyncNow").addEventListener("click", function(){ if (needReauth) connect(); else syncNow(); });
+  document.getElementById("gSyncNow").addEventListener("click", function(){ if (needReauth) connect(); else syncNow(false,!!remoteProblem); });
   document.getElementById("cloudBtn").addEventListener("click", ()=>transferBackup(true));
   document.getElementById("cloudImportBtn").addEventListener("click", ()=>transferBackup(false));
   document.addEventListener("visibilitychange", function(){
