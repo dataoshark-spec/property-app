@@ -3923,7 +3923,18 @@ function mergeLinkSettings(preferred,other,preferredTime,otherTime){
 function merge(local,remote,checkEqualRows=false){
  const l=stateFromMain(local);
  if(!remote) return mainFrom(l);
+ return mergeStates(l,stateFromMain(remote),checkEqualRows);
+}
+// The validated download stays private to one version-check attempt. Read and
+// validate the current local snapshot only after confirming the Drive version.
+function prepareRemote(remote){
  const r=stateFromMain(remote);
+ // Legacy rows receive transient IDs during validation. Do not treat
+ // a generated value as a stable identity from the downloaded file.
+ if(!remote.data.properties.every(row=>row.id))return local=>merge(local,remote,true);
+ return local=>mergeStates(stateFromMain(local),r,true);
+}
+function mergeStates(l,r,checkEqualRows){
  if(l.resetAt!==r.resetAt) return mainFrom(l.resetAt>r.resetAt?l:r);
  const del={...l.deleted};for(const k of Object.keys(r.deleted)) del[k]=Math.max(del[k]||0,r.deleted[k]);
  // Both inputs have gone through stateFromMain. Compare complete normalized
@@ -4156,7 +4167,7 @@ function createStore(storage){
      if(entries.length===1 && checkedHead?.raw===e.raw)valid.push(checkedHead.state);
      else{
        const state=validateState(p);
-       checkedHead=entries.length===1?{raw:e.raw,state}:null;
+       checkedHead=entries.length===1?{raw:e.raw,state,storedIds:p.items.every(row=>row.id)}:null;
        valid.push(state);
      }
      headHistory=p.localHistory||null;
@@ -4246,12 +4257,17 @@ function createStore(storage){
  }
  // Used on a separate, read-only store. Compare the actual head and journals on
  // every check, including same-tab writes which don't dispatch storage events.
- function makeSignatureReader(encode){
+ function validatedHeadCopy(raw){
+  // Never confirm a transient ID generated while loading a legacy head.
+  return !blocked && checkedHead?.storedIds && checkedHead.raw===raw ? clone(checkedHead.state) : null;
+ }
+ function makeSignatureReader(encode,readValidatedHead){
   let previous=null,signature;
   return ()=>{
    const entries=rawEntries();
    if(previous?.length===entries.length && entries.every((e,i)=>e.key===previous[i].key && e.raw===previous[i].raw))return signature;
-   const state=capture(false,entries).state||validateState({items:[],cats:defaults,deleted:{},settings:{}});
+   const head=entries.length===1 && entries[0].key===KEY && readValidatedHead?.(entries[0].raw);
+   const state=head||capture(false,entries).state||validateState({items:[],cats:defaults,deleted:{},settings:{}});
    signature=encode(state);
    previous=entries;
    return signature;
@@ -4461,11 +4477,12 @@ function createStore(storage){
   return out;
  }
  return {get recoveryGuard(){return recoveryGuard},get unknownFormat(){return unknownFormat},
- load,commit,readLatest,beforeCardAdd,cardPaint,matchesPaint,makeSignatureReader,acknowledge,compact,rawBackup,
+ load,commit,readLatest,beforeCardAdd,cardPaint,matchesPaint,validatedHeadCopy,makeSignatureReader,acknowledge,compact,rawBackup,
+ get paintSignature(){return JSON.stringify(mainFrom(current))},
  get preferences(){return clone({settings:current.settings,catsTs:current.catsTs,settingsTs:current.settingsTs})},get history(){return history},get current(){return current?clone(current):null},get blocked(){return blocked}};
 }
 
-const api={KEY,FIELDS,naturalOrder,UNKNOWN_DUE,DEFAULT_SORT,normalizeSort,dueValue,setDueValue,recordFields,linkSlots,rebaseLinkSlots,price,floorBound,floorInfo,floorRange,matchesFloorRange,fontSize,noteOrder,draftValues,mergeDraft,deleteStamp,record,records,categories,settings,validateState,backup,fieldMerge,track,merge,restore,mainFrom,stateFromMain,createStore,clone,defaults,ready:false};
+const api={KEY,FIELDS,naturalOrder,UNKNOWN_DUE,DEFAULT_SORT,normalizeSort,dueValue,setDueValue,recordFields,linkSlots,rebaseLinkSlots,price,floorBound,floorInfo,floorRange,matchesFloorRange,fontSize,noteOrder,draftValues,mergeDraft,deleteStamp,record,records,categories,settings,validateState,backup,fieldMerge,track,merge,prepareRemote,restore,mainFrom,stateFromMain,createStore,clone,defaults,ready:false};
 if(typeof module==="object"&&module.exports) module.exports=api;
 root.PropertyCore=api;
 if(!root.document) return;
@@ -4611,7 +4628,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27A";
+const APP_VERSION = "2026.12.27B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5012,13 +5029,10 @@ function loadDeviceId(){
 }
 const deviceId = loadDeviceId();
 
-function loadItems(){
-  const state=PropertyCore.startupState;
-  delete PropertyCore.startupState;
-  window._resetAt=state.resetAt;
-  return state.items;
-}
-let items = loadItems();
+// load() already returned an editable copy, detached from the store.
+let {items,cats,deleted}=PropertyCore.startupState;
+window._resetAt=PropertyCore.startupState.resetAt;
+delete PropertyCore.startupState;
 let visiblePreferences=null;
 function persistLocal(opts){
   opts=opts||{};
@@ -5051,7 +5065,6 @@ function persistLocal(opts){
 function saveItems(opts){ return persistLocal(opts); }
 
 // 墓碑：被刪的 id → 刪除時間（雲端同步用，避免某台刪掉的資料被另一台又同步回來）
-function loadDeleted(){ return PropertyCore.local().current.deleted; }
 function saveDeleted(){return persistLocal()}
 function markDeleted(ids){
  const stored=PropertyCore.local().readLatest();
@@ -5063,7 +5076,6 @@ function markDeleted(ids){
   deleted[id]=PropertyCore.deleteStamp(updatedAt,deleted[id],ts);
  }
 }
-let deleted=loadDeleted();
 
 // ---- Categories (editable + persisted) ----
 const DEFAULT_CATS = [
@@ -5084,9 +5096,7 @@ function categorySwatchClass(cat){
   return /^#(?:fff|ffff|ffffff|ffffffff)$/i.test(color)?" white":"";
 }
 const CATS_KEY = "property_app_cats_v4";
-function loadCats(){ return PropertyCore.local().current.cats; }
 function saveCats(){ return persistLocal(); }
-let cats=loadCats();
 
 const catCount = key => items.filter(d => d.cat === key).length;
 const catColor = key => { const c = cats.find(x => x.key === key); return c ? safeColor(c.color) : "#8494A0"; };
@@ -15630,7 +15640,7 @@ function applySettings(s,missingSort=currentSort,renderList=true,filterTs=0){
   if(renderList)applyFilter();
 }
 // Older installs may only have the separate local sort preference.
-{const saved=PropertyCore.local().current;applySettings(saved.settings,currentSort,false,saved.settingsTs);}
+{const saved=PropertyCore.local().preferences;applySettings(saved.settings,currentSort,false,saved.settingsTs);}
 visiblePreferences=PropertyCore.clone(collectSettings());
 // 開機還原上次畫面:上次在列表 → 直接回到該分類的列表(分類已被刪除則回「全部」);上次在封面 → 維持預設
 function restoreStartupList(){
@@ -16650,8 +16660,11 @@ let syncConnected = false, syncEmail = null;
   // ---- persistence for auth flag + change timestamps ----
   function saveTs(kind, v){ if (storageOK){ try { localStorage.setItem("property_app_"+kind+"_ts_v1", String(v)); } catch(e){} } }
   function loadTs(kind){ if (storageOK){ try { const v = parseInt(localStorage.getItem("property_app_"+kind+"_ts_v1"),10); if (!isNaN(v)) return v; } catch(e){} } return 0; }
-  window.__catsTs = PropertyCore.local().current.catsTs || loadTs("cats");
-  window.__settingsTs = PropertyCore.local().current.settingsTs || loadTs("settings");
+  {
+    const prefs=PropertyCore.local().preferences;
+    window.__catsTs = prefs.catsTs || loadTs("cats");
+    window.__settingsTs = prefs.settingsTs || loadTs("settings");
+  }
   function saveAuth(){ if (storageOK){ try { localStorage.setItem("property_app_gauth_v1", JSON.stringify({connected: syncConnected, email: syncEmail})); } catch(e){} } }
   function loadAuth(){ if (storageOK){ try { return JSON.parse(localStorage.getItem("property_app_gauth_v1")||"{}") || {}; } catch(e){} } return {}; }
   // access token 持久化:重開 App 時若仍在有效期內就直接沿用,避免每次開啟都閃 Google 視窗
@@ -16682,7 +16695,24 @@ let syncConnected = false, syncEmail = null;
   function gisReady(){ return !!(window.google && google.accounts && google.accounts.oauth2); }
   function whenGis(cb){
     if (gisReady()){ cb(); return; }
-    let n = 0; const t = setInterval(function(){ if (gisReady()){ clearInterval(t); cb(); } else if (++n > 120){ clearInterval(t); } }, 100);
+    // Start as soon as the script is ready. Retain a bounded fallback for
+    // asynchronously initialized clients, including an already loaded script.
+    const script=document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    let timer,finished=false,tries=0;
+    function check(){
+      if(finished)return;
+      clearTimeout(timer);
+      const ready=gisReady();
+      if(!ready && tries<125){
+        timer=setTimeout(check,tries++<5?20:100);
+        return;
+      }
+      finished=true;
+      script?.removeEventListener("load",check);
+      if(ready)cb();
+    }
+    script?.addEventListener("load",check);
+    check();
   }
   function linkedEmail(){
     return syncConnected && syncEmail?.includes("@") ? syncEmail.trim().toLowerCase() : "";
@@ -16841,10 +16871,10 @@ let syncConnected = false, syncEmail = null;
     const res=await dfetch("https://www.googleapis.com/drive/v3/files/"+fileId+"?alt=media");
     const text=await res.text(); assertSyncSignal(signal);
     if(!text) throw new Error("雲端資料為空，已停止覆寫");
-    let data;
-    try{data=JSON.parse(text);PropertyCore.stateFromMain(data)}
-    catch(e){throw new Error("雲端資料格式不正確，已停止覆寫："+e.message)}
-    return data;
+    try{
+      const data=JSON.parse(text);
+      return {data,merge:PropertyCore.prepareRemote(data)};
+    }catch(e){throw new Error("雲端資料格式不正確，已停止覆寫："+e.message)}
   }
   async function upload(id,obj){
     const signal = syncAbort && syncAbort.signal;
@@ -17038,7 +17068,7 @@ let syncConnected = false, syncEmail = null;
       rev: 0, lastWriteBy: deviceId, updatedAt: Date.now(), resetAt: window._resetAt || 0,
       data: { properties: items.map(function(x){ return Object.assign({}, x); }) },
       cats: { list: cats.map(function(c){ return Object.assign({}, c); }), _updatedAt: window.__catsTs },
-      settings: { ...PropertyCore.local().current.settings, _updatedAt: window.__settingsTs },
+      settings: { ...PropertyCore.local().preferences.settings, _updatedAt: window.__settingsTs },
       deleted: Object.assign({}, deleted)
     };
   }
@@ -17121,7 +17151,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   }
   let readSavedSignature=null;
   function savedSyncContent(){
-    readSavedSignature??=PropertyCore.createStore(localStorage).makeSignatureReader(state=>canonical(PropertyCore.mainFrom(state)));
+    readSavedSignature??=PropertyCore.createStore(localStorage).makeSignatureReader(state=>canonical(PropertyCore.mainFrom(state)),PropertyCore.local().validatedHeadCopy);
     return readSavedSignature();
   }
   // Only the display can stay quiet. Cloud checks, including forced reads, still run.
@@ -17369,7 +17399,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         const reuseRemote = tries===1 && !force && wasDirty && !freshMainFile && !remoteChangePending &&
           !needReauth && !syncFailCount && completedCheckContent!==null && completedCheckEmail===syncEmail &&
           completedFileId===fileId && confirmedRemote?.version===versionBefore;
-        const remote = reuseRemote ? JSON.parse(confirmedRemote.body) : await download(); assertRun();
+        const downloaded = reuseRemote ? null : await download(); assertRun();
+        const remote = reuseRemote ? JSON.parse(confirmedRemote.body) : downloaded.data;
         if(versionBefore!==await readVersion()) continue;
         if(window.isTableBusy()){
           // Keep an editor or selection in place. A known exact match requires no repaint.
@@ -17392,7 +17423,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         }
         const local = buildLocal();
         dirty = false;
-        const merged = PropertyCore.merge(local, remote, true);
+        const merged = downloaded ? downloaded.merge(local) : PropertyCore.merge(local, remote, true);
         const localCanon = canonical(local);
         const mergedCanon = canonical(merged);
         if(quietCheck && (localCanon!==completedCheckContent || mergedCanon!==localCanon))showSyncWork();
@@ -17653,7 +17684,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
      (event.target===document || tableWrap.contains(event.target)))lastListScroll=performance.now();
  },{capture:true,passive:true});
  const signature=s=>JSON.stringify(PropertyCore.mainFrom(s));
- lastPaint=signature(PropertyCore.local().current);
+ lastPaint=PropertyCore.local().paintSignature;
  window.acknowledgePropertyPaint=state=>{
    lastPaint=signature(state);
    visibleInlineEdits.clear();
@@ -17835,7 +17866,9 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
  window.addEventListener("focus",queue);
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)queue();});
  document.addEventListener("focusout",()=>{if(pending)queue();});
- if(persistLocal())queue();
+ // Use the same exact row + storage checks as the pre-sync read. A
+ // different head or a pending write still takes the full merge path.
+ if(persistLocal({syncRead:true}))queue();
 })();
 
 // desktop-quick-edit:start — scoped desktop editors; existing persistence owns all writes.
@@ -18908,7 +18941,7 @@ const mountPropertyColorPicker = (() => {
   }
   try{
     migrateLegacy();
-    window.applyColumnTextMap(PropertyCore.local().current.settings.columnText);
+    window.applyColumnTextMap(PropertyCore.local().preferences.settings.columnText);
   }catch{
     for(const field of fields){try{saved.set(field,readLegacy(field))}catch{}}
     paint();
