@@ -4601,7 +4601,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.26D";
+const APP_VERSION = "2026.12.26E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -19800,6 +19800,11 @@ gutter.addEventListener('click',e=>{
 @media (forced-colors:none){
  #tableWrap:focus-visible:not(.bulk-on){border-color:var(--line)}
 }
+/* Give the desktop scroll layer the same opaque surface as its parent
+   during selection, so a scroll need not repaint the whole masked table. */
+@media(min-width:820px){
+ #tableWrap.bulk-on>.tbody-wrap{background-color:var(--card)}
+}
 /* Keep repaint of a cell in its own row. Expanded rows retain their sticky positioning. */
 #tableWrap .tbody-wrap tbody tr[data-id]:not(.exp-open){position:relative}
 /* Mobile Chrome may retain :active on a date button across a burst of taps. */
@@ -20128,7 +20133,7 @@ function toggleVisibleCell(key,target){
 const observer=new MutationObserver(changes=>{
  if(gesture?.pan){
   if(!gesture.pan.pane.contains(gesture.pan.origin))stopMouseSweep();
-  else if(changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))gesture.pan.rows=null;
+  else if(changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))gesture.pan.refresh=true;
  }
  if(gesture?.grid&&changes.some(m=>m.type==='childList'))gesture.grid=null;
  if(touchCell && (!touchCell.el.isConnected || (touchCell.drag &&
@@ -20269,9 +20274,7 @@ function beginCellSweep(tap){
  const pane=tap.el.closest('.tbody-wrap'),visible=rows();
  const start=visible.indexOf(tap.el.closest('tr[data-id]'));
  if(start<0||!pane)return;
- const col=tap.el.closest('td').cellIndex,fields=tableFields(),links=linkSlotIds();
- const tracks=fields.flatMap((field,index)=>field==='links'
-  ? links.map(slot=>({index,field:'link:'+slot,slot})): [{index,field}]);
+ const col=tap.el.closest('td').cellIndex,fields=tableFields(),tracks=sweepTracks(fields);
  clearBulkText();
  guardHeldContact(tap.target);
  tap.drag={pane,rows:visible,anchor:start,cur:start,col,lastCol:col,fields,tracks,
@@ -20282,12 +20285,29 @@ function beginCellSweep(tap){
  if(!selection.has(tap.key))toggleVisibleCell(tap.key,tap.el);
  if(document.activeElement!==table)focusTable();
 }
-// Match the rendered column widths. Cross 16px into a new column to add it,
-// and 5px back into the previous one to shrink the rectangle.
-function sweepColumn(d,x){
- const cells=d.rows[d.anchor].cells;
- let i=0,rect=cells[0].getBoundingClientRect();
- while(i<d.fields.length-1&&x>=rect.right)rect=cells[++i].getBoundingClientRect();
+function sweepTracks(fields){
+ const links=linkSlotIds();
+ return fields.flatMap((field,index)=>field==='links'
+  ? links.map(slot=>({index,field:'link:'+slot,slot})): [{index,field}]);
+}
+// Cache unscrolled column edges during one gesture. Only the row and visible
+// viewport change while dragging. A resize gets fresh column bounds.
+function sweepColumn(d,box){
+ const sc=d.pane;
+ const x=Math.max(box.left+.5,Math.min(box.right-.5,d.x))-box.origin+sc.scrollLeft;
+ if(!d.bounds||d.width!==sc.clientWidth||d.extent!==sc.scrollWidth){
+  const cells=d.rows[d.anchor].cells,offset=box.origin-sc.scrollLeft;
+  d.width=sc.clientWidth;d.extent=sc.scrollWidth;
+  d.bounds=d.fields.map((_,i)=>{
+   const b=cells[i].getBoundingClientRect();
+   return {left:b.left-offset,right:b.right-offset};
+  });
+ }
+ let i=d.bounds.findIndex(b=>x<b.right);
+ if(i<0)i=d.bounds.length-1;
+ if(d.mouse)return i;
+ // Touch uses 16px entering a column and 5px on the way back.
+ const rect=d.bounds[i];
  const last=d.lastCol;
  if(i===last)return i;
  const back=(i-d.col)*(last-d.col)>=0&&Math.abs(i-d.col)<Math.abs(last-d.col);
@@ -20317,10 +20337,15 @@ function sweepRectangle(d,row,col){
  const oldLow=Math.min(d.cur,d.anchor),oldHigh=Math.max(d.cur,d.anchor);
  // Inside Links, a vertical gesture only owns its initial platform.
  // Crossing the column boundary includes each platform exactly once.
- const includes=(track,end)=>end===d.col?track.field===d.field:
-  track.index>=Math.min(d.col,end)&&track.index<=Math.max(d.col,end);
- for(const track of d.tracks){
-  const was=includes(track,d.lastCol),now=includes(track,col);
+ // Mouse ranges follow the exact platform order. Touch enters all
+ // platforms together unless the drag stays inside its starting column.
+ const includes=(track,order,end)=>{
+  if(!d.mouse&&end===d.col)return track.field===d.field;
+  const i=d.mouse?order:track.index;
+  return i>=Math.min(d.col,end)&&i<=Math.max(d.col,end);
+ };
+ for(let i=0;i<d.tracks.length;i++){
+  const track=d.tracks[i],was=includes(track,i,d.lastCol),now=includes(track,i,col);
   if(was!==now)sweepTrack(d,track,now?low:oldLow,now?high:oldHigh,now);
   else if(now){
    if(low!==oldLow)sweepTrack(d,track,Math.min(low,oldLow),Math.max(low,oldLow)-1,low<oldLow);
@@ -20343,7 +20368,7 @@ function sweepBounds(sc){
   const pinned=needPin.row.getBoundingClientRect();
   if(pinned.top<=top+.5&&pinned.bottom>top)top=pinned.bottom;
  }
- return bottom>top&&right>left?{top,bottom,left,right,scale:vv?.scale||1}:null;
+ return bottom>top&&right>left?{top,bottom,left,right,origin:box.left+sc.clientLeft,scale:vv?.scale||1}:null;
 }
 // Travel from the opposite extreme arms each edge independently. This lets
 // a gesture starting at an edge return there without moving on a plain tap.
@@ -20356,8 +20381,11 @@ function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt){
  if(dir!==axis.dir){axis.dir=dir;axis.elapsed=0;axis.rest=0;}
  if(!dir)return 0;
  const depth=Math.min(1,dir<0?(near+band-value)/band:(value-far+band)/band);
- axis.elapsed=Math.min(120,axis.elapsed+dt);
- return dir*limit*depth*(.2+.8*axis.elapsed/120)*dt/(1000*scale)+axis.rest;
+ axis.elapsed=Math.min(100,axis.elapsed+dt);
+ axis.rest+=dir*limit*depth*(axis.elapsed/100)*dt/(1000*scale);
+ const pixels=Math.trunc(axis.rest);
+ axis.rest-=pixels;
+ return pixels;
 }
 function panSweep(d,box,time){
  const sc=d.pane,{left,right,top,bottom,scale}=box;
@@ -20367,14 +20395,13 @@ function panSweep(d,box,time){
  const dy=sweepAxis(d.v??={},d.y,d.startY,top,bottom,scale,y,sc.scrollHeight-sc.clientHeight,240,dt);
  if(!d.h.dir&&!d.v.dir){d.lastTime=0;return false;}
  d.lastTime=time;
- // Retain fractional movement, even when this frame was below the browser's
- // rounding threshold. Never repay time lost to a slow/background frame.
- sc.scrollTo({left:x+dx,top:y+dy,behavior:'instant'});
- const movedX=sc.scrollLeft-x,movedY=sc.scrollTop-y;
- d.h.rest=dx-movedX;d.v.rest=dy-movedY;
- // Fractional zoom can leave scrollWidth rounded above the physical limit.
- if(!movedX&&Math.abs(dx)>=1)d.h.dir=0;
- if(!movedY&&Math.abs(dy)>=1)d.v.dir=0;
+ // Keep subpixel steps on each axis. Never repay a dropped frame.
+ if(dx||dy){
+  sc.scrollBy({left:dx,top:dy,behavior:'instant'});
+  // A fractional zoom can leave a rounded scroll limit just out of reach.
+  if(dx&&sc.scrollLeft===x)d.h.dir=0;
+  if(dy&&sc.scrollTop===y)d.v.dir=0;
+ }
  return !!(d.h.dir||d.v.dir);
 }
 function paintCellSweep(final=false,time=0){
@@ -20388,9 +20415,8 @@ function paintCellSweep(final=false,time=0){
  const box=sweepBounds(sc);
  if(!box){d.lastTime=0;return;}
  if(!final&&panSweep(d,box,time))d.raf=requestAnimationFrame(cellSweepFrame);
- const {top,bottom,left,right}=box;
- const row=_tselDragIndex(d,Math.max(top+.5,Math.min(bottom-.5,d.y)));
- const col=sweepColumn(d,Math.max(left+.5,Math.min(right-.5,d.x)));
+ const row=_tselDragIndex(d,Math.max(box.top+.5,Math.min(box.bottom-.5,d.y)));
+ const col=sweepColumn(d,box);
  sweepRectangle(d,row,col);
 }
 function cellSweepFrame(time){paintCellSweep(false,time);}
@@ -20446,87 +20472,100 @@ function stopMouseSweep(completed=false){
  if(g?.pan?.raf)cancelAnimationFrame(g.pan.raf);
  if(g?.pan&&table.hasPointerCapture(g.id))table.releasePointerCapture(g.id);
 }
-function mouseEndpoint(d,box){
- const x=Math.max(box.left+1,Math.min(box.right-1,d.x));
- const y=Math.max(box.top+1,Math.min(box.bottom-1,d.y));
- const hit=document.elementFromPoint(x,y);
- const key=cellAt(hit);
- if(key)return key;
- let td=hit?.closest('td');
- if(!td?.parentElement?.dataset.id||!d.pane.contains(td)){
-  // A clipped corner or expanded note can hide the actual grid from hit
-  // testing. Use the same row boundary as touch, preserving the true x.
-  if(!d.rows){
-   d.rows=gesture.grid?.visibleRows||rows();
-   d.anchor=d.rows.indexOf(d.origin.parentElement);
-  }
-  if(d.anchor<0)return null;
-  const row=d.rows[_tselDragIndex(d,y)];
-  if(!row?.isConnected)return null;
-  td=Array.from(row.cells).find(cell=>cell.getBoundingClientRect().right>x);
-  if(!td)return null;
-  if(!td.classList.contains('tlinks')&&!td.classList.contains('tdel'))return cellAt(td);
+// The viewport clips the corners and the trash column is not selectable.
+// Resolve the real row and column in content space, including link subcells.
+function mouseTrack(d,row,box){
+ const index=sweepColumn(d,box);
+ if(d.fields[index]!=='links')return d.tracks.findIndex(t=>t.index===index);
+ const x=Math.max(box.left+.5,Math.min(box.right-.5,d.x));
+ let best=-1,dist=Infinity;
+ for(const chip of d.rows[row].cells[index].querySelectorAll('.tchip[data-slot]')){
+  const r=chip.getBoundingClientRect(),gap=Math.max(0,r.left-x,x-r.right);
+  if(r.width&&gap<dist){dist=gap;best=Number(chip.dataset.slot);}
  }
- // A fading generation/duplicate button can still be under the pointer.
- // Only a drag that started in another selectable cell may pass through it.
- if(td.matches('.duewrap,.tcat'))return cellAt(td);
- if(td.classList.contains('tdel'))return cellAt(td.previousElementSibling);
- if(td.classList.contains('tlinks')){
-  let best=null,dist=Infinity;
-  for(const chip of td.querySelectorAll('.tchip[data-slot]')){
-   const r=chip.getBoundingClientRect(),gap=Math.max(0,r.left-x,x-r.right);
-   if(r.width&&gap<dist){dist=gap;best=chip;}
-  }
-  return cellAt(best);
- }
- return null;
+ return d.tracks.findIndex(t=>t.slot===best);
+}
+function mouseGrid(g,d){
+ const visible=g.grid?.visibleRows||rows(),fields=tableFields();
+ const tracks=sweepTracks(fields);
+ const [id,field]=JSON.parse(g.start||g.first);
+ const anchor=visible.findIndex(row=>row.dataset.id===id),col=tracks.findIndex(t=>t.field===field);
+ const cur=visible.indexOf(g.origin.parentElement),first=JSON.parse(g.first)[1];
+ const lastCol=tracks.findIndex(t=>t.field===first);
+ if(Math.min(anchor,col,cur,lastCol)<0)return false;
+ Object.assign(d,{rows:visible,fields,tracks,anchor,col,cur,lastCol,bounds:null,refresh:false});
+ return true;
 }
 function paintMouseSweep(g,box){
- const key=mouseEndpoint(g.pan,box);
- if(!key||key===g.last)return;
- if(g.pending){
-  if(key===g.first){
-   // Preserve a plain text drag inside a single cell without handing the
-   // scroller back to the browser. Editable fields keep native selection.
-   if(g.textStart&&g.origin.contains(g.textStart[0])){
-    const end=cellCaret(g.origin,g.pan.x,g.pan.y);
-    if(end&&g.textStart[1]<=g.textStart[0].length)window.getSelection()?.setBaseAndExtent(...g.textStart,...end);
-   }
-   return;
+ const d=g.pan;
+ if(!d.rows||d.refresh){
+  if(!mouseGrid(g,d)){stopMouseSweep();return;}
+  // A live table replacement invalidates the previous range boundaries.
+  if(d.started){
+   const key=g.last;
+   choose(g.start,key,g.base,false);
+   const [id,f]=JSON.parse(key);
+   d.cur=d.rows.findIndex(r=>r.dataset.id===id);
+   d.lastCol=d.tracks.findIndex(t=>t.field===f);
+   if(d.cur<0||d.lastCol<0){stopMouseSweep();return;}
   }
+ }
+ const row=_tselDragIndex(d,Math.max(box.top+.5,Math.min(box.bottom-.5,d.y)));
+ const col=mouseTrack(d,row,box);
+ if(col<0)return;
+ if(row===d.cur&&col===d.lastCol){
+  if(g.pending&&g.textStart&&g.origin.contains(g.textStart[0])){
+   const end=cellCaret(g.origin,d.x,d.y);
+   if(end&&g.textStart[1]<=g.textStart[0].length)window.getSelection()?.setBaseAndExtent(...g.textStart,...end);
+  }
+  return;
+ }
+ if(g.pending){
   g.pending=false;anchor=g.first;g.start=anchor;g.base=new Set();
   focusTable();clearBulkText();
  }
- g.last=key;choose(g.start,key,g.base,false);
+ if(!d.started){
+  d.started=true;d.base=g.base;
+  // A pending press has no painted cell. Ctrl can also have toggled the
+  // starting cell off. Crossing into another cell always includes it.
+  if(!selection.has(g.first)){
+   const empty=!selection.size;
+   sweepTrack(d,d.tracks[d.lastCol],d.cur,d.cur,true);
+   if(empty)paintControls();
+  }
+ }
+ g.last=token(d.rows[row].dataset.id,d.tracks[col].field);
+ sweepRectangle(d,row,col);
 }
-function mouseSweepFrame(time){
+function mouseSweepFrame(time,finish=false){
  const g=gesture,d=g?.pan;
  if(!d)return;
  d.raf=0;
  if(!available()||!d.pane.isConnected||!d.pane.contains(d.origin)){stopMouseSweep();return;}
  const box=sweepBounds(d.pane);
- if(!box)return;
- if(panSweep(d,box,time))d.raf=requestAnimationFrame(mouseSweepFrame);
+ if(!box){d.lastTime=0;return;}
+ if(!finish&&panSweep(d,box,time))d.raf=requestAnimationFrame(mouseSweepFrame);
  paintMouseSweep(g,box);
+ if(!finish&&gesture===g&&!g.pending&&!table.hasPointerCapture(g.id)){
+  try{table.setPointerCapture(g.id);}catch{}
+ }
 }
 function moveMouseSweep(e,final=false){
  const g=gesture;
  if(!g||e.pointerId!==g.id)return;
- if(!available()||!g.origin.isConnected){stopMouseSweep();return;}
  if(!g.pan){
-  if(final||Math.hypot(e.clientX-g.x,e.clientY-g.y)<4)return;
+  if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<4)return;
   const pane=g.origin.closest('.tbody-wrap');
   if(!pane)return;
-  g.pan={pane,origin:g.origin,startX:g.x,startY:g.y,raf:0};
+  g.pan={mouse:true,pane,origin:g.origin,startX:g.x,startY:g.y,raf:0};
  }
  const d=g.pan;d.x=e.clientX;d.y=e.clientY;
- const box=sweepBounds(d.pane);
- if(!box)return;
- paintMouseSweep(g,box);
- if(!final&&!d.raf)d.raf=requestAnimationFrame(mouseSweepFrame);
- if(!final&&!g.pending&&!table.hasPointerCapture(g.id)){
-  try{table.setPointerCapture(g.id);}catch{}
- }
+ // One sample per frame, including continuous pointer moves at an edge.
+ // Flush the true release point without a final scroll step.
+ if(final){
+  if(d.raf)cancelAnimationFrame(d.raf);
+  mouseSweepFrame(0,true);
+ }else if(!d.raf)d.raf=requestAnimationFrame(mouseSweepFrame);
 }
 table.addEventListener('lostpointercapture',e=>{
  if(gesture?.pan&&e.pointerId===gesture.id&&e.target===table)stopMouseSweep();
@@ -20607,7 +20646,7 @@ window.addEventListener('pointerup',e=>{
   }
  }
  if(gesture?.id===e.pointerId){
-  if(gesture.pan)moveMouseSweep(e,true);
+  moveMouseSweep(e,true);
   if(gesture){swallowClick=!gesture.pending;stopMouseSweep(true);}
  }
 },true);
