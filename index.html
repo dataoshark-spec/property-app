@@ -1119,6 +1119,8 @@ try{
   #fieldOrder{margin:auto;border:1px solid var(--line);width:min(390px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;border-radius:18px;padding:12px;color:var(--ink);background:var(--card);box-shadow:0 16px 40px #0003}
   #fieldOrder[open]{display:flex;flex-direction:column}
   #fieldOrder::backdrop{background:#14242f62}
+  #fieldOrder.order-layer[open]{position:fixed;inset:0;overflow:visible;z-index:2147483647;box-shadow:0 16px 40px #0003,0 0 0 200vmax #14242f62}
+  #fieldOrder.order-layer[open]::before{content:"";position:fixed;inset:0;z-index:-1;touch-action:pinch-zoom}
   #fieldOrder .fpanel-head{flex:none;border-bottom:1px solid var(--line);padding-bottom:8px}
   #fieldOrder .fpanel-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:none}
   #fieldOrder .fpanel-foot>button{min-height:44px}
@@ -4374,9 +4376,25 @@ function createStore(storage){
   if(blocked&&!opts.recover)fail("資料需要先還原，已停止覆寫");
   // A sync read can also reuse the validated rows under the same strict
   // single-head checks as a focus toggle. Never infer equality from a version.
-  const checkRows=opts.focusToggle || opts.syncRead;
+  // An option order edit changes the catalogue or a preference, never a row.
+  // Restrict reuse to a permutation of the same catalogue (including colours)
+  // or an order-only preference update. The normal latest-state check still runs.
+  let orderOnly=false;
+  if(opts.fieldOrder && opts.verifyLatest && !opts.history && current && next.settings &&
+     next.catsTs===current.catsTs && next.settingsTs===current.settingsTs && next.revision===current.revision){
+    if(opts.fieldOrder==="cat"){
+      const byKey=new Map(current.cats.map(c=>[c.key,c]));
+      orderOnly=Array.isArray(next.cats) && next.cats.length===byKey.size &&
+        next.cats.every(c=>c && same(c,byKey.get(c.key)) && byKey.delete(c.key)) &&
+        same(next.settings,current.settings);
+    }else{
+      orderOnly=same(next.cats,current.cats) &&
+        same({...next.settings,fltorder:current.settings.fltorder},current.settings);
+    }
+  }
+  const checkRows=opts.focusToggle || opts.syncRead || orderOnly;
   const focusOnly=checkRows && opts.track && !opts.move && !opts.recover &&
-    !opts.verifyLatest && !opts.changedRow && !opts.noteOrderId && current &&
+    (!opts.verifyLatest || orderOnly) && !opts.changedRow && !opts.noteOrderId && current &&
     Array.isArray(next.items) && next.resetAt===current.resetAt && same(next.deleted,current.deleted) &&
     same(next.settings?.deletedLinkSlots??[],current.settings.deletedLinkSlots??[]) &&
     same(next.items,current.items);
@@ -4397,11 +4415,11 @@ function createStore(storage){
   // deletion/reset state are identical. Any concurrent write, mixed edit or
   // pending journal uses the regular full merge. Always merge preferences.
   if(checkRows && opts.track && !opts.changedRow && !opts.noteOrderId &&
-     !opts.recover && !opts.move && !opts.verifyLatest && base && snap.state &&
+     !opts.recover && !opts.move && (!opts.verifyLatest || (orderOnly && focusOnly)) && base && snap.state &&
      snap.entries.length===1 && snap.entries[0].key===KEY &&
      next.resetAt===base.resetAt && same(next.deleted,base.deleted) &&
      same(next.settings.deletedLinkSlots??[],base.settings.deletedLinkSlots??[]) &&
-     same(next.cats,base.cats) && (next.items===base.items || same(next.items,base.items)) &&
+     (orderOnly || same(next.cats,base.cats)) && (next.items===base.items || same(next.items,base.items)) &&
      same({...base,settings:prefValue(base.settings)},{...latest,settings:prefValue(latest.settings)})){
     focusRows=next.items;
     base={...base,items:[]};latest={...latest,items:[]};next={...next,items:[]};
@@ -4715,7 +4733,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27I";
+const APP_VERSION = "2026.12.27J";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -6896,7 +6914,7 @@ function saveFieldOrder(f,source,keys){
     if(keys.length!==lookup.size||keys.some(key=>!lookup.has(key)))throw Error("類別已更新，請重新開啟。");
     next.cats=keys.map(key=>lookup.get(key));
   }else next.settings.fltorder={...next.settings.fltorder,[f]:keys};
-  const saved=store.commit(next,{verifyLatest:verify});
+  const saved=store.commit(next,{track:true,fieldOrder:f,verifyLatest:verify});
   if(f==="cat"){
     cats=saved.cats;window.__catsTs=saved.catsTs;
     if(catBg.classList.contains("open")){draftCatOrder=null;renderCatList();}
@@ -6948,6 +6966,43 @@ const rememberClosingPress=(()=>{
   };
 })();
 
+// Avoid invalidating the entire table's inert state for a short-lived order
+// layer. Keep native modality for nested dialogs and older browsers. The
+// browser still handles close requests (including Back) via closedby.
+function presentFieldOrder(dialog,list,dismiss){
+  const native=!("closedBy" in dialog) || !dialog.requestClose || document.querySelector("dialog:modal");
+  const guard=new AbortController(),opts={capture:true,signal:guard.signal};
+  const active=()=>dialog.open && (native || !document.querySelector("dialog:modal"));
+  window.addEventListener("keydown",e=>{
+    if((e.key!=="Tab" && e.key!=="Escape") || !active())return;
+    // Cross-tab storage warnings are alertdialog elements above this layer.
+    const warning=!native && document.getElementById("dataSafetyPanel");
+    if(warning){
+      if(e.key==="Tab" && !e.defaultPrevented)trapFocusKey(e,warning);
+      e.preventDefault();e.stopImmediatePropagation();return;
+    }
+    if(!dialog.contains(e.target) && e.target!==document.body && e.target!==document.documentElement)return;
+    if(e.key==="Tab"){
+      e.stopImmediatePropagation();trapFocusKey(e,dialog);
+    }else if(!dialog.contains(e.target)){
+      e.stopImmediatePropagation();e.preventDefault();dismiss();
+    }
+  },opts);
+  if(native){dialog.showModal();return guard;}
+  dialog.closedBy="closerequest";
+  dialog.classList.add("order-layer");
+  dialog.setAttribute("aria-modal","true");
+  window.addEventListener("focusin",e=>{
+    if(!dialog.contains(e.target) && !document.getElementById("dataSafetyPanel") && active()){
+      e.stopImmediatePropagation();dialog.querySelector("[data-order-close]").focus({preventScroll:true});
+    }
+  },opts);
+  dialog.addEventListener("wheel",e=>{
+    if(!list.contains(e.target))e.preventDefault();
+  },{passive:false});
+  dialog.show();
+  return guard;
+}
 function showFieldOrder(focus,align="nearest"){
   const {row,f,key}=focus,snapshot=orderSnapshot(f);
   if(!snapshot.names.includes(key))return;
@@ -7068,8 +7123,13 @@ function showFieldOrder(focus,align="nearest"){
     if(drag?.id===e.pointerId)stop(false);
   };
   function dismiss(){
-    releasePress();stop(false);window.OptionScrollHints.forget(list);dialog.close();dialog.remove();
-    const trigger=row.matches("button")?row:row.querySelector("input,button");
+    guard?.abort();releasePress();stop(false);window.OptionScrollHints.forget(list);dialog.close();dialog.remove();
+    let trigger=row.matches("button")?row:row.querySelector("input,button");
+    // These two launchers are rebuilt when their order changes.
+    if(!row.isConnected && row.matches(".cat-tab"))
+      trigger=Array.from(filterTabs.querySelectorAll(".cat-tab")).find(b=>b.dataset.cat===key);
+    if(!row.isConnected && row.matches(".cat-color"))
+      trigger=Array.from(document.querySelectorAll("#catList .cat-item")).find(n=>n.dataset.key===key)?.querySelector(".cat-color");
     if(trigger?.isConnected)trigger.focus({preventScroll:true});
     else if(fltField===f)document.querySelector("#fltBg .fpanel").focus({preventScroll:true});
   }
@@ -7116,7 +7176,8 @@ function showFieldOrder(focus,align="nearest"){
   dialog.addEventListener("touchend",e=>{
     if(dragTouch)e.stopPropagation();
   },{passive:true});
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);
+  const guard=presentFieldOrder(dialog,list,dismiss);
   window.OptionScrollHints.watch(list);
   const current=rows.get(key);
   current.firstElementChild.focus({preventScroll:true});
@@ -16733,7 +16794,7 @@ document.getElementById("catDone").addEventListener("click", ()=>{
       verifyOrder(next);
       const byKey=new Map(next.cats.map(cat=>[cat.key,cat])), previous=JSON.stringify(next.cats);
       next.cats=draftCatOrder.map(key=>byKey.get(key));
-      const saved=store.commit(next,{verifyLatest(latest){
+      const saved=store.commit(next,{track:true,fieldOrder:"cat",verifyLatest(latest){
         verifyOrder(latest);
         if(JSON.stringify(latest.cats)!==previous)throw new Error("類別已更新，請重新開啟清單。");
       }});
