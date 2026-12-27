@@ -4733,7 +4733,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27J";
+const APP_VERSION = "2026.12.27K";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7629,10 +7629,14 @@ let hiddenTablePosition = {top:0, left:0};
 // undo to its original value. Never reuse such a row from the old snapshot.
 const touchedRows = new WeakSet();
 
-// Use the last immutable render key, not the live mutable records. Only keep
-// rows still on screen, with matching display settings and identical data.
-// Discard filtered-out rows rather than retaining hidden copies of them.
-function patchList(parent, list, previousKey, render, exitEdit=false, filterOnly=false){
+// Retain one bounded set of detached rows only while switching category tabs.
+// Never hide filtered items in the active list: selection, focus and keyboard
+// navigation must continue to see just the current result.
+let tabSnapshot=null;
+function forgetTabSnapshot(){tabSnapshot=null;}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)forgetTabSnapshot();});
+window.addEventListener("pagehide",forgetTabSnapshot);
+function patchList(parent, list, previousKey, render, exitEdit=false, filterOnly=false, tabSwitch=false){
   const [appearance, links, lookup, day, previous] = JSON.parse(previousKey);
   if(previous.length!==parent.childElementCount || !previous.length ||
      day!==new Date().toDateString() || lookup!==activeLinkLookup ||
@@ -7648,12 +7652,39 @@ function patchList(parent, list, previousKey, render, exitEdit=false, filterOnly
     if(node.dataset.id!==item.id || prior.has(item.id))return false;
     if(!touchedRows.has(node))prior.set(item.id,{item,node});
   }
+  if(new Set(list.map(item=>item.id)).size!==list.length)return false;
+  const table=render===trowHTML;
+  let saved=null;
+  if(tabSwitch && (!table || filterOnly) && !exitEdit){
+    const signature=JSON.stringify([editMode,density,links,lookup,day,table && linkTableVisibleCount()]);
+    if(tabSnapshot?.parent!==parent || signature!==tabSnapshot.signature)forgetTabSnapshot();
+    // Compare against the immutable render snapshot, not live records. Keep
+    // at most one result, dropping it on return to All or another refresh.
+    saved=tabSnapshot;
+    if(!currentCat)forgetTabSnapshot();
+    else if(!saved && previous.length>list.length && previous.length<=256 && previousKey.length<=768*1024){
+      const colors=table && new Map(Array.from(new Set(previous.map(r=>r.cat)),(cat,i)=>[cat,appearance[i]]));
+      tabSnapshot={parent,signature,rows:prior,colors,blanks:table && new Set(chosenEmptyCats)};
+    }
+  }
   const kept=new Map();
+  let restored=false;
   for(const item of list){
     const old=prior.get(item.id);
-    if(old && JSON.stringify(item)===JSON.stringify(old.item))kept.set(item.id,old.node);
+    if(old){
+      if(JSON.stringify(item)===JSON.stringify(old.item))kept.set(item.id,old.node);
+      continue;
+    }
+    const row=saved?.rows.get(item.id);
+    if(!row || row.node.parentNode || touchedRows.has(row.node) || row.node.dataset.id!==item.id ||
+       (table && (saved.colors.get(item.cat)!==catColor(item.cat) ||
+                  saved.blanks.has(item.id)!==chosenEmptyCats.has(item.id))) ||
+       JSON.stringify(item)!==JSON.stringify(row.item))continue;
+    if(row.node.matches(".row-actions-open,.table-row-hover,.lp-done,.history-highlight,.selected,.tsel-row,.duplicate-new,.trow-removing") ||
+       row.node.querySelector(".saved,.copied,.gen-flash,.lp-run,.lp-done,.bulk-cell,.bulk-slot,[data-empty-hover-heading],[data-quick-edit],[contenteditable=true]"))continue;
+    kept.set(item.id,row.node);
+    restored=true;
   }
-  if(new Set(list.map(item=>item.id)).size!==list.length)return false;
   if(!kept.size){
     // Two different categories can be disjoint. Leave a matching header,
     // scroll container and columns in place. All rows still use fresh data.
@@ -7675,12 +7706,12 @@ function patchList(parent, list, previousKey, render, exitEdit=false, filterOnly
     const node=kept.get(item.id);
     if(!node){html+=render(item);continue;}
     if(node===next)next=next.nextElementSibling;
-    else if(parent.moveBefore)parent.moveBefore(node,next);
+    else if(node.parentNode && parent.moveBefore)parent.moveBefore(node,next);
     else parent.insertBefore(node,next);
     if(html){node.insertAdjacentHTML("beforebegin",html);html="";}
   }
   if(html)parent.insertAdjacentHTML("beforeend",html);
-  return kept.size===nodes.length && kept.size===list.length ? "retained" : "changed";
+  return !restored && kept.size===nodes.length && kept.size===list.length ? "retained" : "changed";
 }
 // Compare the inputs of the read-only table, including order, platform settings
 // and local date (the due-date colours can change at midnight).
@@ -7826,7 +7857,7 @@ function stageFirstGrid(list){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)takeFirstGrid();});
 window.addEventListener("pagehide",takeFirstGrid);
 
-function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searching=false){
+function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searching=false,tabSwitch=false){
   const staged=takeFirstGrid();
   hideNeedHover();
   const head = tHeadHTML();
@@ -7927,7 +7958,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
      !openNeedId && !tselMode && !catTrigger && !duplicateHighlightId && !duplicatePendingId &&
      !tableWrap.matches(".bulk-on,.tsel-on") && !body.contains(document.activeElement) &&
      !body.querySelector('[contenteditable="true"],[data-quick-edit],.needexp,.tsel-row,.duplicate-new,.trow-removing,[aria-invalid="true"]') &&
-     patchList(body,list,source.dataKey,trowHTML,false,searching && source.head===head && !wasHidden);
+     patchList(body,list,source.dataKey,trowHTML,false,searching && source.head===head && !wasHidden,tabSwitch);
   if(patch){
     if(source.head!==head){
       for(const button of oldScroll.querySelectorAll(".th-flt"))
@@ -7950,6 +7981,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
     queueTableDueFit();
     return;
   }
+  forgetTabSnapshot();
   const mw = colSumMinWidth();
   if(!oldScroll)tableLinkLayout.width=initialLinkWidth();
   // The live order and rendered content are authoritative, including colours,
@@ -10104,7 +10136,7 @@ function getFilteredItems(linkSelections = linkFilterState,skipField="",ids=link
 function cardListKey(list){
   return JSON.stringify([density,linkPreferences,activeLinkLookup,new Date().toDateString(),list]);
 }
-function renderCards(list,reopening,addedId){
+function renderCards(list,reopening,addedId,tabSwitch){
   // Both modes share card markup. Reuse it only while the ordered data and display inputs match.
   const key=!selectMode && !selected.size && list.length
     ? cardListKey(list) : null;
@@ -10125,10 +10157,11 @@ function renderCards(list,reopening,addedId){
   }
   if(key && renderedCards && !duplicateHighlightId && !duplicatePendingId &&
      !cardsEl.contains(document.activeElement) && !cardsEl.querySelector(".selected,.lp-run") &&
-     patchList(cardsEl,list,renderedCards.key,cardHTML)){
+     patchList(cardsEl,list,renderedCards.key,cardHTML,false,false,tabSwitch)){
     renderedCards={key};
     return;
   }
+  forgetTabSnapshot();
   cardsEl.innerHTML=list.length
     ? list.map(cardHTML).join("")
     : `<p class="empty">${activeLinkLookup ? "找不到這個網址" : items.length ? "找不到符合的物件" : "還沒有物件，點「＋ 新增物件」開始建立。"}</p>`;
@@ -10156,7 +10189,8 @@ function retainAddressEditPositions(sorted){
   return result;
 }
 let _searchDeb = null, queuedSearch = null, appliedSearch = "";
-function applyFilter(reason,addedId){
+function applyFilter(reason,addedId,tabSwitch=false){
+  if(!tabSwitch)forgetTabSnapshot();
   if (switchingListView) return;
   clearTimeout(_searchDeb);
   queuedSearch = null;
@@ -10193,7 +10227,7 @@ function applyFilter(reason,addedId){
   if (viewMode === "table"){
     cardsEl.hidden = true;
     syncTableMode();
-    const alreadyFitted=renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId,reason==="search");
+    const alreadyFitted=renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId,reason==="search",tabSwitch);
     if(alreadyFitted)return;
   } else {
     if (!tableWrap.hidden){
@@ -10201,7 +10235,7 @@ function applyFilter(reason,addedId){
       if (body) hiddenTablePosition = {top:body.scrollTop,left:body.scrollLeft};
     }
     tableWrap.hidden = true; cardsEl.hidden = false;
-    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search",addedId);
+    renderCards(list,reason==="categoryCatalog" || reason==="switchView" || reason==="toggleMode" || reason==="search",addedId,tabSwitch);
     stageFirstGrid(list);
   }
   syncTableMode();
@@ -10270,6 +10304,7 @@ function openList(cat){
   window.scrollTo(0,0);
 }
 function showCover(){
+  forgetTabSnapshot();
   takeFirstGrid();
   const keepTable = renderedTable && viewMode==="table" && !editMode && !openNeedId && !tselMode &&
     !window.isTableBusy?.() && listView.classList.contains("active") &&
@@ -10366,7 +10401,7 @@ filterTabsRow.addEventListener("click", e => {
     exitSelectMode();
     if(activeLinkLookup)searchEl.value="";
     currentCat=btn.dataset.cat;
-    applyFilter("search");
+    applyFilter("search",undefined,true);
   }
 });
 const searchClearBtn=document.getElementById("searchClear");
