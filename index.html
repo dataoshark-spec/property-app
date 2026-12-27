@@ -568,7 +568,6 @@ try{
     transition:background .15s ease,color .15s ease,border-color .15s ease;}
   .tabs-row .tab,#modeBtn,#expFocusBtn,#searchClear,#filterReset{transition:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   .tab:hover{border-color:var(--border-2);}
-  .tabs-row:not(.is-dragging) .tab:active{box-shadow:inset 0 0 0 1px currentColor}
   .tab.active{background:var(--ink);color:#fff;border-color:var(--ink);}
   /* 類別篩選膠囊:未選純文字、選中=類別色實心+自適應字;「全部」維持中性 */
   .cat-tab.active{background:var(--tc);color:var(--tctext,#fff);border-color:var(--tc-edge,var(--tc));}
@@ -4716,7 +4715,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27H";
+const APP_VERSION = "2026.12.27I";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5238,13 +5237,13 @@ function renderTabs(){
   allListTab.setAttribute("aria-pressed", String(allActive));
 }
 function refreshCategories(){
-  saveCats();
-  if (typeof touchCats === "function") touchCats();
+  if(!saveCats())return false; // commit already advanced catsTs
   renderCover();
   renderTabs();
   renderCatOptions();
   applyFilter("categoryCatalog");
-  if (typeof scheduleSync === "function") scheduleSync();
+  if (typeof scheduleSync === "function") scheduleSync({choiceCommit:true});
+  return true;
 }
 renderCover();
 
@@ -6605,7 +6604,7 @@ function renderFloorFilter(body){
   if(!colFilter.floor?.size && fields.every(([key])=>fltF[key]===next[key]))return;
   Object.assign(fltF,next);colFilter.floor=null;
   body.querySelector(".floor-filter-legacy").hidden=true;
-  saveColFilterState();applyFilter();onLocalChange("settings");refreshCount();
+  saveColFilterState();applyFilter();onLocalChange("settings",{choiceCommit:true});refreshCount();
  };
  fields.forEach(([,input])=>{
   input.addEventListener("input",update);
@@ -6717,7 +6716,7 @@ document.getElementById("fltClear").addEventListener("click", () => {
   else if (fltField === "price"){ fltP.lo = null; fltP.hi = null; } else if (fltField){ colFilter[fltField] = null; }
   saveColFilterState();
   renderFltBody();document.getElementById("fltBody").scrollTop=0; applyFilter();
-  if(changedFloor)onLocalChange("settings");
+  if(changedFloor)onLocalChange("settings",{choiceCommit:true});
 });
 fltBg.addEventListener("click", e => { if (e.target === fltBg) closeColFlt(); });
 document.getElementById("fltClearAll").addEventListener("click", () => {
@@ -6908,7 +6907,7 @@ function saveFieldOrder(f,source,keys){
     filterOrder=PropertyCore.clone(saved.settings.fltorder);saveFltOrder();
     if(visiblePreferences)visiblePreferences.fltorder=PropertyCore.clone(filterOrder);
   }
-  window.propertyUndo?.refresh();window.scheduleSync?.();
+  window.propertyUndo?.refresh();window.scheduleSync?.({choiceCommit:true});
   window.queuePropertyRefresh?.();
 }
 
@@ -8109,20 +8108,21 @@ function isNeedExpEditing(){
 // 編輯中(格子聚焦、連結框或類別選單開啟)時,暫停同步重繪,避免游標被打斷、畫面跳動。
 // 注意:唯讀詳情(detailBg)不算忙碌——雲端合併已走 _pendingMerge,關詳情再套用;
 // 若把 detail 算 busy,瀏覽卡片時燈會一直橘黃閃(pending)、同步也被卡住。
-window.isTableBusy = function({includeCategoryManager=true}={}){
+window.isTableBusy = function({includeCategoryManager=true,choiceSnapshot=false}={}){
   // A readback replaces the live header and cells. Wait for release, not for exit from multi-select.
   if (needOrderBusy || _rz || window.PropertyBulkSelection?.dragging()) return true;
-  if (modalBg.classList.contains("open")) return true;   // 編輯/新增表單才算忙碌
+  if (modalBg.classList.contains("open") && (!choiceSnapshot || formConflict)) return true;
   const a = document.activeElement;
   if (a && a.classList && a.classList.contains("tcell") && a.getAttribute("contenteditable") === "true") return true;
   if (isNeedExpEditing()) return true;   // 備註展開且正在編輯:延後同步
   const lp = document.getElementById("linkpop"); if (lp && lp.classList.contains("show")) return true;
-  const cm = document.getElementById("catmenu"); if (cm && cm.classList.contains("show")) return true;
-  if (tselMode) return true;   // 批次選取中:延後同步重繪(重繪雖會保留選取,但避免點選當下列順序變動)
+  const cm = document.getElementById("catmenu"); if (!choiceSnapshot && cm && cm.classList.contains("show")) return true;
+  if (tselMode && !(choiceSnapshot && document.querySelector("#bulkFillPicker.bulk-category[open]"))) return true;   // 批次選取中:延後同步重繪(重繪雖會保留選取,但避免點選當下列順序變動)
   const cb = document.getElementById("calBg"); if (cb && cb.classList.contains("open")) return true;   // 日曆開啟中:延後同步,避免底下表格被重繪
-  const fb = document.getElementById("fltBg"); if (fb && fb.classList.contains("open")) return true;   // 欄位篩選開啟中:同上
+  const fb = document.getElementById("fltBg"); if (!choiceSnapshot && fb && fb.classList.contains("open")) return true;   // 欄位篩選開啟中:同上
   if (linkFilterBg.classList.contains("open")) return true;
-  if(document.querySelector("#fieldOrder[open],.category-change-dialog[open],#bulkFillPicker[open]"))return true;
+  if(document.querySelector("#fieldOrder[open],.category-change-dialog[open]"))return true;
+  if(document.querySelector(choiceSnapshot?"#bulkFillPicker[open]:not(.bulk-category)":"#bulkFillPicker[open]"))return true;
   const cbg = document.getElementById("catBg"); if (includeCategoryManager && cbg && cbg.classList.contains("open")) return true;
   const cf = document.getElementById("confirmBg"); if (cf && cf.classList.contains("open")) return true;
   return false;
@@ -9084,7 +9084,7 @@ function commitCategoryChange(snapshot,oldKey,newKey,removing=false){
     saveFormDraft();
   }
   window.propertyUndo?.refresh();
-  window.scheduleSync?.();
+  window.scheduleSync?.({choiceCommit:true});
 }
 // The layout is shared. Only the caller decides whether an action stages a form edit or changes the catalogue.
 let claimDialogSwipe;
@@ -16288,7 +16288,7 @@ function saveCategoryAppearance(key,change,fromCard=false){
       renderTabs();renderCover();window.queuePropertyRefresh?.();
     }else paintPropertyState(saved);
     window.propertyUndo?.refresh();
-    window.scheduleSync?.();
+    window.scheduleSync?.({choiceCommit:true});
     return saved.cats.find(c=>c.key===key);
   }catch(error){
     toast("類別外觀尚未儲存",error.message);
@@ -16737,7 +16737,7 @@ document.getElementById("catDone").addEventListener("click", ()=>{
         verifyOrder(latest);
         if(JSON.stringify(latest.cats)!==previous)throw new Error("類別已更新，請重新開啟清單。");
       }});
-      paintPropertyState(saved,"categoryCatalog");window.propertyUndo?.refresh();window.scheduleSync?.();
+      paintPropertyState(saved,"categoryCatalog");window.propertyUndo?.refresh();window.scheduleSync?.({choiceCommit:true});
     }catch(error){toast("排序尚未儲存",error.message);return;}
   }
   closeCatManager();
@@ -16749,7 +16749,7 @@ function addCategory(){
   if (!name){ catNewEl.focus(); return; }
   if (cats.some(c => c.key === name)){ toast("類別名稱重複"); return; }
   cats.push(newCategory(name));
-  refreshCategories();
+  if(!refreshCategories())return;
   renderCatList();
   resetCatNew();
   toast("已新增類別");
@@ -17192,7 +17192,7 @@ let syncConnected = false, syncEmail = null;
   // expose touch/schedule hooks (called from mutation sites)
   window.touchCats = function(){ window.__catsTs = Date.now(); saveTs("cats", window.__catsTs); };
   window.touchSettings = function(){ window.__settingsTs = Date.now(); saveTs("settings", window.__settingsTs); };
-  window.onLocalChange = function(kind,opts){ if(window._saveBlocked)return; if(kind==="cats")window.touchCats();if(kind==="settings")window.touchSettings(); if(!persistLocal(opts))return; window.scheduleSync(); };
+  window.onLocalChange = function(kind,opts){ if(window._saveBlocked)return; if(kind==="cats")window.touchCats();if(kind==="settings")window.touchSettings(); if(!persistLocal(opts))return; window.scheduleSync(opts); };
   let pushTimer = null;
   let dirty = false;
   function pushSavedChange(){
@@ -17201,8 +17201,16 @@ let syncConnected = false, syncEmail = null;
     if(inFlight){pushTimer=setTimeout(pushSavedChange,300);return;}
     syncNow();
   }
-  window.scheduleSync = function(){
+  // Save the committed revision, not controls, checked rows or a form draft.
+  // A normal save or a change of account invalidates the previous permission.
+  let pendingChoice=null;
+  window.scheduleSync = function(options){
     if(window._saveBlocked || !PropertyCore.ready)return;
+    pendingChoice=null;
+    if(options?.choiceCommit && syncConnected && fileId && lastVersion && !freshMainFile && !needReauth){
+      pendingChoice={session:syncSession.signal,email:syncEmail,file:fileId,version:lastVersion,
+        snapshot:PropertyCore.local().paintSignature};
+    }
     dirty=true;clearSyncCheck();
     if(!syncConnected)return;
     refreshLed();clearTimeout(pushTimer);pushTimer=setTimeout(pushSavedChange,1500);
@@ -17402,10 +17410,10 @@ let syncConnected = false, syncEmail = null;
       throw new Error("雲端資料格式不正確，已停止覆寫："+e.message);
     }
   }
-  async function upload(id,obj){
+  async function upload(id,obj,beforeWrite){
     const signal = syncAbort && syncAbort.signal;
     const res=await dfetch("https://www.googleapis.com/upload/drive/v3/files/"+id+"?uploadType=media&fields=version",{
-      method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)},id===fileId?checkMainWrite:null);
+      method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)},id===fileId?()=>{checkMainWrite();beforeWrite?.();}:null);
     const data=await res.json();assertSyncSignal(signal);if(!data.version)throw new Error("無法確認上傳結果");
     if(id===fileId) freshMainFile=false;
     return data.version;
@@ -17880,11 +17888,21 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   // ---- core two-way sync ----
   // A user's retry may wait behind another tab or an active editor. Keep it
   // separate from ordinary debounced work; never transfer it to a new session.
-  let manualRetry=null;
+  let manualRetry=null,overlapRetry=null;
   function deferSync(force,manual){
     if(!manual){
+      // A foreground check can race the lock held by this very window.
+      // Never replace a pending save or a forced check with that duplicate.
+      const joining=inFlight && !force;
+      if(joining && pushTimer!==null)return;
       clearTimeout(pushTimer);
-      pushTimer=setTimeout(()=>syncNow(force),2000);
+      const timer=setTimeout(()=>{
+        if(pushTimer===timer)pushTimer=null;
+        if(overlapRetry===timer)overlapRetry=null;
+        syncNow(force);
+      },2000);
+      pushTimer=timer;
+      overlapRetry=joining?timer:null;
       return;
     }
     const session=syncSession.signal;
@@ -17909,6 +17927,25 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       return {ok:false,reason:"busy"};
     });}catch(e){if(!entered)return syncNowUnlocked(force,manual);throw e;}
   }
+  function choiceReady(ticket){
+    if(!ticket || ticket!==pendingChoice || ticket.session.aborted || ticket.session!==syncSession.signal ||
+       !syncConnected || !ticket.email || syncEmail!==ticket.email || fileId!==ticket.file ||
+       !lastVersion || freshMainFile || needReauth || remoteProblem || remoteChangePending ||
+       sortSavePending || window._pendingMerge || window._saveBlocked || PropertyCore.local().blocked ||
+       document.querySelector('.tcell[aria-invalid="true"],#dataSafetyPanel') ||
+       window.isTableBusy({includeCategoryManager:false,choiceSnapshot:true}))return false;
+    const auth=loadAuth();
+    return auth.connected && String(auth.email||"").trim().toLowerCase()===linkedEmail();
+  }
+  function checkChoice(ticket){
+    if(!choiceReady(ticket))throw new Error("editing_busy");
+    // Recheck the actual head and pending journals, even for same-tab writes.
+    // Compaction is harmless only if it preserves the full sync content.
+    if(savedSyncContent()!==ticket.content){
+      pendingChoice=null;
+      throw new Error("editing_busy");
+    }
+  }
   async function syncNowUnlocked(force,manual){
     if (!syncConnected || window._saveBlocked || !PropertyCore.ready) return { ok: false, reason: "not_ready" };
     if (!navigator.onLine && !force){
@@ -17928,7 +17965,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       }
     }
     const wasDirty = dirty;
-    if (window.isTableBusy && window.isTableBusy()){ deferSync(false,manual); return { ok: false, reason: "busy" }; }
+    const ticket = wasDirty && choiceReady(pendingChoice) ? pendingChoice : null;
+    if (!ticket && window.isTableBusy()){ deferSync(false,manual); return { ok: false, reason: "busy" }; }
     if(manual)startLampPulse();
     quietCheck = !manual && !pollRecoveryPending && syncCheckMatches();
     pollRecoveryPending = false;
@@ -17982,7 +18020,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
           return {ok:false,reason:"remote_identity"};
         }
         setRemoteProblem(null);
-        if(window.isTableBusy()){
+        if(!ticket && window.isTableBusy()){
           // Keep an editor or selection in place. A known exact match requires no repaint.
           if(lastVersion && remote && !remote.__syncCorrupt && !dirty && !window._saveBlocked && !window._pendingMerge &&
              (!window.isTableBusy({includeCategoryManager:false}) ||
@@ -18001,13 +18039,31 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
           setStatus("雲端資料損壞，請從快照還原", "warn");
           break;
         }
-        const local = buildLocal();
+        // Never run persistLocal() or read inputs on behalf of an open picker.
+        const local = ticket ? JSON.parse(ticket.snapshot) : buildLocal();
+        if(ticket){
+          ticket.content??=canonical(local);
+          checkChoice(ticket);
+          // A newer catalogue may lose the timestamp comparison even though
+          // it contains a real change. Do not replace it behind an open editor.
+          if(versionBefore!==ticket.version && (!remote || canonical(remote)!==ticket.content)){
+            pendingChoice=null;
+            remoteChangePending=true;
+            throw new Error("editing_busy");
+          }
+        }
         dirty = false;
         const merged = downloaded ? downloaded.merge(local) : PropertyCore.merge(local, remote, true);
-        const localCanon = canonical(local);
+        const localCanon = ticket ? ticket.content : canonical(local);
         const mergedCanon = canonical(merged);
         if(quietCheck && (localCanon!==completedCheckContent || mergedCanon!==localCanon))showSyncWork();
         if (mergedCanon !== localCanon){
+          if(ticket){
+            // A remote difference needs a normal merge and repaint after editing.
+            pendingChoice=null;
+            remoteChangePending=true;
+            throw new Error("editing_busy");
+          }
           if (modalBg.classList.contains("open") || detailBg.classList.contains("open") || catBg.classList.contains("open") || fltBg.classList.contains("open") || confirmBg.classList.contains("open")) window._pendingMerge = merged;
           else applyMerged(merged);
         }
@@ -18015,11 +18071,33 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         if (!needPush){ if(freshMainFile) pushed=merged; lastVersion = versionBefore; syncComplete = true; confirmSyncCheck(merged,remote,mergedCanon); break; }
         showSyncWork();
         merged.rev = ((remote && remote.rev) || 0) + 1; merged.lastWriteBy = deviceId; merged.updatedAt = Date.now();
-        if(window.isTableBusy && window.isTableBusy()) throw new Error("editing_busy");
+        const guardWrite=()=>{
+          assertRun();
+          if(ticket)checkChoice(ticket);
+          else if(window.isTableBusy())throw new Error("editing_busy");
+        };
+        guardWrite();
         if(versionBefore!==await readVersion()) continue;
-        if(window.isTableBusy && window.isTableBusy()) throw new Error("editing_busy");
-        const newVer = await upload(fileId, merged); assertRun();
+        guardWrite();
+        // Retrying a rejected PATCH after reauthorization needs a fresh version check.
+        let sent=false,newVer;
+        const beforeWrite=()=>{
+          guardWrite();
+          if(sent)throw new Error("recheck_version");
+          sent=true;
+        };
+        try{newVer=await upload(fileId,merged,ticket?beforeWrite:null);}
+        catch(e){if(e.message==="recheck_version")continue;throw e;}
+        assertRun();
         const afterVer = await readVersion();
+        // A second local choice may have been committed during our PATCH.
+        // Carry forward only our verified revision, never its completion status.
+        if(ticket && pendingChoice && pendingChoice!==ticket && newVer && newVer===afterVer &&
+           pendingChoice.session===ticket.session && pendingChoice.email===ticket.email &&
+           pendingChoice.file===ticket.file && pendingChoice.version===versionBefore){
+          pendingChoice.version=afterVer;
+        }
+        if(ticket)checkChoice(ticket);
         pushed = merged;
         if (afterVer && newVer && afterVer === newVer){ lastVersion = afterVer; syncComplete = true; confirmSyncCheck(merged,merged,mergedCanon); break; }
       }
@@ -18027,10 +18105,16 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
         dirty = true;
         bumpSyncFail(); setStatus("同步未完成，稍後重試", "warn"); scheduleSyncRetry();
       } else {
+        if (pendingChoice===ticket || !dirty)pendingChoice=null;
         if (pushed) maybeSnapshot(pushed);
         freshMainFile=false;
         resetSyncSuccess();
         needReauth = false;
+        if(overlapRetry!==null && pushTimer===overlapRetry && syncCheckMatches()){
+          clearTimeout(overlapRetry);
+          pushTimer=null;
+        }
+        overlapRetry=null;
         setStatus(dirty?"仍有變更等待同步":"已同步", dirty?"busy":"ok");
         try { localStorage.setItem("property_app_lastsync_v1", String(Date.now())); } catch(e){}
         window.renderLastSync();
@@ -18040,7 +18124,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       dirty = dirty || wasDirty;
       if(window._saveBlocked)return {ok:false,reason:"not_ready"};
       if(e && e.message==="editing_busy"){
-        dirty=true;setStatus("編輯中，完成後同步","busy");scheduleSyncRetry();
+        dirty=true;setStatus("編輯中，完成後同步","busy");
+        if(!pushTimer || !pendingChoice || pendingChoice===ticket)scheduleSyncRetry();
       } else if (isSyncAuthError(e)){
         markNeedReauth();
       } else if (isAbortError(e)){
@@ -18117,6 +18202,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     // Only stop this app on this device. The shared Google grant belongs to the user.
     ++syncGen;
     clearTimeout(manualRetry);manualRetry=null;
+    pendingChoice=null;
     syncSession.abort(); syncSession = new AbortController();
     setRemoteProblem(null);
     connecting = false; syncGrantPending = null;
@@ -18571,7 +18657,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
  syncToggleUI=function(...args){const result=original.sync.apply(this,args);indicator();return result;};
  applyFilter=function(...args){if(current&&!closing)return;pendingRefresh=false;return original.apply.apply(this,args);};
  const originalBusy=window.isTableBusy;
- window.isTableBusy=function(options){return !!current||pendingRefresh&&(pointerHeld||tableMoreAnchor!==null)||originalBusy(options);};
+ window.isTableBusy=function(options){return (!!current && !(options?.choiceSnapshot && current.field==="cat" && catmenu.classList.contains("show")))||pendingRefresh&&(pointerHeld||tableMoreAnchor!==null)||originalBusy(options);};
  tCellExitEdit=function(cell,opts){
   if(!current||!current.td?.contains(cell)||!textFields.has(current.field))return original.exit(cell,opts);
   if(opts?.commit===false){cell.setAttribute('contenteditable','false');return true;}
