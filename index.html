@@ -4762,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29A";
+const APP_VERSION = "2026.12.29B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8362,7 +8362,13 @@ function watchEditorBounds(cell){
 tableWrap.addEventListener("blur",event=>{
   if (tCellIsEditing(event.target)) editorBoundsObserver.disconnect();
 },true);
+// Commit the active cell before navigation. A mobile browser can freeze or
+// discard the page partway through pagehide. Never prompt or block departure.
+function flushDepartingCell(){
+  if(tCellIsEditing(document.activeElement))flushEditing();
+}
 function startTableTextDraft(cell){
+  window.addEventListener("beforeunload",flushDepartingCell);
   if(cell.dataset.field==="store"){
     cell.removeAttribute("data-store-preview");
     if(cell.firstElementChild)cell.textContent=cell.textContent;
@@ -8379,6 +8385,7 @@ function tableTextChanged(cell){
 }
 function tCellExitEdit(cell, opts){
   if (!tCellIsEditing(cell)) return;
+  window.removeEventListener("beforeunload",flushDepartingCell);
   opts = opts || {};
   clearTimeout(cell._saveT);
   editorBoundsObserver.disconnect();
@@ -17408,26 +17415,49 @@ let syncConnected = false, syncEmail = null;
 
   // ---- GIS token flow ----
   function gisReady(){ return !!(window.google && google.accounts && google.accounts.oauth2); }
-  function whenGis(cb){
-    if (gisReady()){ cb(); return; }
-    // Start as soon as the script is ready. Retain a bounded fallback for
-    // asynchronously initialized clients, including an already loaded script.
-    const script=document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    let timer,finished=false,tries=0;
-    function check(){
-      if(finished)return;
-      clearTimeout(timer);
-      const ready=gisReady();
-      if(!ready && tries<125){
-        timer=setTimeout(check,tries++<5?20:100);
-        return;
+  // The offline shell can open without the external sign-in client. Share
+  // only its load, never a grant, identity check or session across accounts.
+  let gisLoading=null;
+  function loadGis(){
+    if(gisReady())return Promise.resolve();
+    if(!navigator.onLine)return Promise.reject(new Error("目前離線"));
+    if(gisLoading)return gisLoading;
+    gisLoading=new Promise((resolve,reject)=>{
+      const src="https://accounts.google.com/gsi/client";
+      const initial=document.querySelector('script[src="'+src+'"]');
+      let script=null,timer;
+      function done(){
+        clearTimeout(timer);
+        window.removeEventListener("load",check);
+        window.removeEventListener("offline",done);
+        initial?.removeEventListener("load",check);
+        initial?.removeEventListener("error",retry);
+        if(script){script.onload=script.onerror=null;script.remove();}
+        if(gisReady())resolve();
+        else reject(new Error("Google 服務暫時無法載入"));
       }
-      finished=true;
-      script?.removeEventListener("load",check);
-      if(ready)cb();
-    }
-    script?.addEventListener("load",check);
-    check();
+      function retry(){
+        if(gisReady() || !navigator.onLine)return done();
+        if(script)return;
+        script=document.createElement("script");
+        script.src=src;
+        script.async=true;
+        script.onload=script.onerror=done;
+        document.head.appendChild(script);
+      }
+      function check(){
+        if(gisReady())done();
+        else if(document.readyState==="complete")retry();
+      }
+      timer=setTimeout(done,12000);
+      window.addEventListener("offline",done);
+      if(initial && document.readyState!=="complete"){
+        initial.addEventListener("load",check);
+        initial.addEventListener("error",retry);
+        window.addEventListener("load",check);
+      }else retry();
+    }).finally(()=>{gisLoading=null;});
+    return gisLoading;
   }
   function linkedEmail(){
     return syncConnected && syncEmail?.includes("@") ? syncEmail.trim().toLowerCase() : "";
@@ -17467,11 +17497,25 @@ let syncConnected = false, syncEmail = null;
     if (syncGrantPending) return syncGrantPending;
     const signal = syncSession.signal;
     const pending = (async()=>{
+      if(!gisReady()){
+        await loadGis();
+        assertSyncSignal(signal);
+        if(!navigator.onLine)throw new Error("目前離線");
+        if(syncConnected){
+          const auth=loadAuth();
+          if(!auth.connected || !linkedEmail() || String(auth.email||"").trim().toLowerCase()!==linkedEmail())
+            throw {error:"login_required"};
+        }
+      }
       const grant = await requestGrant(SCOPES,interactive ? "consent" : "",signal);
       assertSyncSignal(signal);
       const res = await tfetch("https://www.googleapis.com/oauth2/v2/userinfo",
         {headers:{Authorization:"Bearer "+grant.token}},FETCH_MS,signal);
-      if (!res.ok) throw {error:"login_required"};
+      if (!res.ok){
+        if (res.status===408 || res.status===429 || res.status>=500)
+          throw new Error("暫時無法核對 Google 帳號");
+        throw {error:"login_required"};
+      }
       const profile = await res.json();
       assertSyncSignal(signal);
       const email = String(profile?.email || "").trim();
@@ -17567,18 +17611,60 @@ let syncConnected = false, syncEmail = null;
     if(!data.id) throw new Error("雲端檔案建立未完成");
     return data.id;
   }
+  // Two offline devices may both find an empty folder before either POST.
+  // Pick one stable write target, retaining other valid files as read-only inputs.
+  let createdMainId=null, otherMains=[];
+  async function listMains(check){
+    const q=encodeURIComponent("name='"+MAIN_NAME+"' and trashed=false");
+    const seen=new Map(),pages=new Set();
+    let token="";
+    do{
+      check();
+      const res=await dfetch("https://www.googleapis.com/drive/v3/files?q="+q+
+        "&spaces=appDataFolder&fields=nextPageToken,incompleteSearch,files(id,version)&pageSize=100"+
+        (token?"&pageToken="+encodeURIComponent(token):""));
+      const data=await res.json();check();
+      if(data.incompleteSearch || !Array.isArray(data.files))throw new Error("無法確認雲端主檔清單");
+      for(const f of data.files){
+        if(typeof f?.id!=="string" || !/^[A-Za-z0-9_-]+$/.test(f.id) || !f.version ||
+           (seen.has(f.id) && seen.get(f.id).version!==f.version))throw new Error("無法確認雲端主檔版本");
+        seen.set(f.id,{id:f.id,version:f.version});
+      }
+      token=data.nextPageToken||"";
+      if(token && pages.has(token))throw new Error("雲端主檔清單已變更");
+      pages.add(token);
+    }while(token);
+    return [...seen.values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  }
+  function sameGroup(files){
+    return files[0]?.id===fileId && files.length===1+otherMains.length &&
+      otherMains.every((f,i)=>f.id===files[i+1].id && f.version===files[i+1].version);
+  }
   async function ensureFileId(assertCurrent){
     const signal=syncAbort?.signal;
-    const checkCurrent=()=>{assertSyncSignal(signal);if(assertCurrent)assertCurrent();};
-    checkCurrent();
-    if (fileId) return fileId;
-    const f = await findFile(MAIN_NAME);
-    checkCurrent();
-    const id = f ? f.id : await createMainFile(assertCurrent);
-    checkCurrent();
-    fileId = id;
-    freshMainFile=!f;
-    return fileId;
+    const check=()=>{assertSyncSignal(signal);assertCurrent();};
+    check();
+    // Existing single-file sessions retain the original version-only polling.
+    if(fileId && !createdMainId && !otherMains.length)return;
+    let files=await listMains(check);check();
+    if(!files.length && !fileId && !createdMainId){
+      const created=await createMainFile(assertCurrent);check();
+      createdMainId=created;
+      files=await listMains(check);check();
+    }
+    if(!files.length || [fileId,createdMainId,...otherMains.map(f=>f.id)].some(id=>id && !files.some(f=>f.id===id)))
+      throw new Error("無法確認原有雲端主檔");
+    if(fileId && !sameGroup(files)){
+      lastVersion=null;
+      remoteChangePending=true;
+      setRemoteProblem(null);
+      completedCheckContent=completedCheckEmail=completedFileId=confirmedRemote=null;
+      clearSyncCheck();
+      refreshLed();
+    }
+    if(!fileId)freshMainFile=!!createdMainId;
+    fileId=files[0].id;
+    otherMains=files.slice(1);
   }
   async function getVersion(){
     const signal = syncAbort && syncAbort.signal;
@@ -17587,9 +17673,9 @@ let syncConnected = false, syncEmail = null;
     if(!data.version)throw new Error("無法確認雲端版本");
     return data.version;
   }
-  async function download(){
+  async function download(id=fileId){
     const signal = syncAbort && syncAbort.signal;
-    const res=await dfetch("https://www.googleapis.com/drive/v3/files/"+fileId+"?alt=media");
+    const res=await dfetch("https://www.googleapis.com/drive/v3/files/"+id+"?alt=media");
     const text=await res.text(); assertSyncSignal(signal);
     if(!text) throw new Error("雲端資料為空，已停止覆寫");
     try{
@@ -17599,6 +17685,20 @@ let syncConnected = false, syncEmail = null;
       if(e?.code==="PROPERTY_ROW_ID")return {problem:e.message,raw:text};
       throw new Error("雲端資料格式不正確，已停止覆寫："+e.message);
     }
+  }
+  async function downloadGroup(check){
+    const primary=await download();check();
+    if(!otherMains.length || primary.problem || primary.data.__syncCorrupt)return primary;
+    // Validate every source before applying anything. Compare to the actual
+    // primary (not the union) so unique fields are written to the shared file.
+    let union=primary.data;
+    for(const file of otherMains){
+      const part=await download(file.id);check();
+      if(part.problem)return part;
+      if(part.data.__syncCorrupt)throw new Error("雲端主檔損壞，已停止覆寫");
+      union=part.merge(union);
+    }
+    return {data:primary.data,merge:PropertyCore.prepareRemote(union)};
   }
   async function upload(id,obj,beforeWrite){
     const signal = syncAbort && syncAbort.signal;
@@ -17995,7 +18095,9 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       else setLed("busy");
     } else if (remoteProblem && syncConnected && !needReauth){
       setStatus(remoteProblem.message,"warn");
-    } else if (!syncConnected || needReauth || syncFailCount > 0){
+    } else if (needReauth){
+      setStatus("需要重新連結","warn");
+    } else if (!syncConnected || syncFailCount > 0){
       setLed("warn");
     } else if (remoteChangePending || window._pendingMerge){
       setStatus("雲端有更新，等待同步", "pending");
@@ -18063,7 +18165,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       return;
     }
     bootSyncPending = false;
-    syncNow().then(function(){ if (!needReauth) startPolling(); });
+    const session=syncSession.signal;
+    syncNow().then(function(){ if (!session.aborted && syncConnected && !needReauth) startPolling(); });
   }
   function waitSyncIdle(ms){
     const deadline = Date.now() + (ms || 45000);
@@ -18138,7 +18241,8 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   }
   async function syncNowUnlocked(force,manual){
     if (!syncConnected || window._saveBlocked || !PropertyCore.ready) return { ok: false, reason: "not_ready" };
-    if (!navigator.onLine && !force){
+    if (needReauth) return { ok:false, reason:"reauth" };
+    if (!navigator.onLine){
       if (window.refreshLed) window.refreshLed();
       return { ok: false, reason: "offline" };
     }
@@ -18170,6 +18274,11 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     };
     const readVersion = async function(){
       const version=await getVersion(); assertRun();
+      if(otherMains.length){
+        const files=await listMains(assertRun);assertRun();
+        if(!sameGroup(files) || files[0].version!==version)
+          throw new Error("雲端主檔已變動");
+      }
       if(quietCheck && (version!==lastVersion || !syncCheckMatches()))showSyncWork();
       return version;
     };
@@ -18201,7 +18310,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
           !needReauth && !syncFailCount && completedCheckContent!==null && completedCheckEmail===syncEmail &&
           completedFileId===fileId && confirmedRemote?.version===versionBefore;
         if(remoteProblem?.version===versionBefore && !force && !manual)return {ok:false,reason:"remote_identity"};
-        const downloaded = reuseRemote ? null : await download(); assertRun();
+        const downloaded = reuseRemote ? null : await downloadGroup(assertRun); assertRun();
         const remote = reuseRemote ? JSON.parse(confirmedRemote.body) : downloaded.data;
         if(versionBefore!==await readVersion()) continue;
         if(downloaded?.problem){
@@ -18340,10 +18449,10 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     if (!syncConnected) return;
     stopPolling();
     pollTimer = setInterval(async function(){
-      if (!syncConnected || document.hidden || inFlight || needReauth || (syncRetryTimer !== null && pushTimer === syncRetryTimer && syncFailCount > 0)) return;
+      if (!syncConnected || !navigator.onLine || document.hidden || inFlight || needReauth || (syncRetryTimer !== null && pushTimer === syncRetryTimer && syncFailCount > 0)) return;
       if (dirty){ syncNow(); return; }
       const pollGen=syncGen;
-      const isCurrentPoll=function(){ return syncConnected && !inFlight && pollGen===syncGen; };
+      const isCurrentPoll=function(){ return syncConnected && navigator.onLine && !inFlight && pollGen===syncGen; };
       const assertPoll=function(){ if(!isCurrentPoll()){ const error=new Error("AbortError"); error.name="AbortError"; throw error; } };
       try {
         await ensureFileId(assertPoll); assertPoll(); const v = await getVersion(); assertPoll();
@@ -18400,6 +18509,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     syncAbort?.abort(); syncAbort = null;
     stopPolling(); resetSyncSuccess(); clearTimeout(pushTimer); pushTimer = null;
     syncConnected = false; syncEmail = null; accessToken = null; tokenExpiry = 0;
+    createdMainId=null; otherMains=[];
     fileId = null; lastVersion = null; freshMainFile = false; remoteChangePending = false;
     needReauth = false; inFlight = false; quietCheck = false; bootSyncPending = false;
     completedCheckContent = completedCheckEmail = completedFileId = confirmedRemote = null;
@@ -18427,52 +18537,36 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
   document.addEventListener("visibilitychange", function(){
     if (!document.hidden){ if (syncConnected) syncNow(); return; }
     if (window.flushEditing) window.flushEditing();
-    if (syncConnected && !needReauth){ clearTimeout(pushTimer); pushTimer = null; syncNow(true); }
+    if (navigator.onLine && syncConnected && !needReauth){ clearTimeout(pushTimer); pushTimer = null; syncNow(true); }
   });
-  // 關閉/切背景:不攔 beforeunload(避免瀏覽器跳出「要離開應用程式嗎」系統框),改在 pagehide 盡力同步
+  // 切背景或離頁仍先在本機存檔，有網路才嘗試同步。
   window.addEventListener("pagehide", function(){
     if (window.flushEditing) window.flushEditing();
-    if (syncConnected && !needReauth){ clearTimeout(pushTimer); pushTimer = null; syncNow(true); }
+    if (navigator.onLine && syncConnected && !needReauth){ clearTimeout(pushTimer); pushTimer = null; syncNow(true); }
   });
-  // 網路恢復:立即嘗試同步。離線開啟時 GIS 載入不了的那次失敗,回到有網路這裡會馬上再試;
-  // 若之前殘留 needReauth,syncNow 會 silent 取得 token,成功即自動清除,使用者不必手動點「重新連結」。
   window.addEventListener("online", function(){
-    if (window.refreshLed) window.refreshLed();       // 恢復網路先把燈更新(脫離離線灰)
-    if (!syncConnected) return;
-    retryMs = 5000;                                  // 網路回來→退避歸位,立刻試
+    refreshLed();
+    if (!gisReady())loadGis().catch(()=>{}); // Also restore the manual sign-in button.
+    if (!syncConnected || needReauth) return;
+    retryMs = 5000;
     clearTimeout(pushTimer); pushTimer = null;
-    if (bootSyncPending){
-      bootSyncPending = false;
-      syncNow().then(function(){ if (!needReauth) startPolling(); });
-      return;
-    }
-    syncNow();
+    if (bootSyncPending || !pollTimer) maybeBootSync();
+    else syncNow();
   });
   window.addEventListener("offline", function(){ if (window.refreshLed) window.refreshLed(); });   // 斷網:燈轉離線灰
 
-  // 開檔先依「上次的連結狀態」渲染同步卡片(純讀本機 localStorage,不等 GIS client 從網路載入完成),
-  // 避免視窗長時間背景後恢復/開啟時,「連結 Google 帳號」登入介面因枯等 GIS 載入而先露出、隨後才被隱藏(閃一下)。
-  (function(){
-    try { const a = loadAuth(); if (a && a.connected){ syncConnected = true; syncEmail = a.email || null; } } catch(e){}
-    window.renderSyncCard();
-    refreshLed();   // 開檔即顯示兩顆燈的初始狀態(含離線判斷)
-  })();
-
-  whenGis(function(){
-    const auth = loadAuth();
-    if (auth && auth.connected){
-      syncConnected = true; syncEmail = auth.email || null;
-      const gt = loadGToken();   // 重開 App:token 未過期且帳號相符 → 直接沿用,不會閃 Google 視窗
-      if (gt && gt.t && gt.exp && Date.now() < gt.exp - 60000 && (gt.email || "") === (syncEmail || "")){
-        accessToken = gt.t; tokenExpiry = gt.exp;
-      }
-      window.renderSyncCard();
-      maybeBootSync();
-    } else {
-      window.renderSyncCard();
+  // Schedule boot and polling even if the external script failed offline.
+  const auth = loadAuth();
+  if (auth.connected){
+    syncConnected = true; syncEmail = auth.email || null;
+    const gt = loadGToken();
+    if (gt && gt.t && gt.exp && Date.now() < gt.exp - 60000 && linkedEmail() && gt.email === syncEmail){
+      accessToken = gt.t; tokenExpiry = gt.exp;
     }
-    refreshLed();
-  });
+  }
+  window.renderSyncCard();
+  refreshLed();
+  if (syncConnected) maybeBootSync();
 })();
 // Background convergence follows the customer app: receive now, repaint after editing.
 function propertyViewBusy(ignoreSaveError=false){
