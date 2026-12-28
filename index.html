@@ -4735,7 +4735,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28B";
+const APP_VERSION = "2026.12.28C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -21259,9 +21259,13 @@ function sweepRectangle(d,row,col){
 }
 // Both input types use the visible body, excluding the marker rail, sticky
 // header, scrollbars and a pinned note row. Coordinates are in CSS pixels.
-function sweepBounds(sc){
+function sweepBounds(sc,drag){
  const box=sc.getBoundingClientRect(),vv=window.visualViewport;
- const header=sc.querySelector('.thead-wrap');
+ let header=drag?.header;
+ if(!header||!sc.contains(header)){
+  header=sc.querySelector('.thead-wrap');
+  if(drag)drag.header=header;
+ }
  let top=Math.max(header?.getBoundingClientRect().bottom??box.top+sc.clientTop,vv?.offsetTop||0);
  const bottom=Math.min(box.top+sc.clientTop+sc.clientHeight,vv?vv.offsetTop+vv.height:innerHeight);
  const left=Math.max(table.getBoundingClientRect().left+table.clientLeft,vv?.offsetLeft||0);
@@ -21274,35 +21278,60 @@ function sweepBounds(sc){
 }
 // Travel from the opposite extreme arms each edge independently. This lets
 // a gesture starting at an edge return there without moving on a plain tap.
-function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt){
+function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt,touch){
  axis.low=Math.min(axis.low??start,value);
  axis.high=Math.max(axis.high??start,value);
  const band=Math.min(40/scale,(far-near)/4);
  const dir=value<near+band&&value<axis.high-7/scale&&offset>0?-1:
   value>far-band&&value>axis.low+7/scale&&offset<max?1:0;
+ // At fractional zoom the reported maximum may exceed the reachable end.
+ // Do not keep probing this axis while the other axis is still moving.
+ if(touch&&axis.edge){
+  if(dir===axis.edge.dir&&offset===axis.edge.offset&&max===axis.edge.max&&scale===axis.edge.scale)return 0;
+  axis.edge=null;
+ }
  if(dir!==axis.dir){axis.dir=dir;axis.elapsed=0;axis.rest=0;}
  if(!dir)return 0;
  const depth=Math.min(1,dir<0?(near+band-value)/band:(value-far+band)/band);
  axis.elapsed=Math.min(100,axis.elapsed+dt);
  axis.rest+=dir*limit*depth*(axis.elapsed/100)*dt/(1000*scale);
+ // Let touch movement use the browser's real scroll resolution. Rounding
+ // can move further than requested. Never pay that back by going backwards.
+ if(touch)return axis.rest*dir>0?axis.rest:0;
  const pixels=Math.trunc(axis.rest);
  axis.rest-=pixels;
  return pixels;
+}
+function accountTouchPan(axis,requested,offset,actual,max,scale){
+ if(!requested)return;
+ const moved=actual-offset;
+ axis.rest-=moved;
+ // Smaller requests can round to zero on whole-pixel devices. Carry them
+ // forward until a full CSS pixel still cannot move the viewport.
+ if(!moved&&Math.abs(requested)>=1){
+  axis.edge={dir:axis.dir,offset,max,scale};
+  axis.dir=axis.elapsed=axis.rest=0;
+ }
 }
 function panSweep(d,box,time){
  const sc=d.pane,{left,right,top,bottom,scale}=box;
  const dt=d.lastTime?Math.min(32,Math.max(0,time-d.lastTime)):16;
  const x=sc.scrollLeft,y=sc.scrollTop;
- const dx=sweepAxis(d.h??={},d.x,d.startX,left,right,scale,x,sc.scrollWidth-sc.clientWidth,300,dt);
- const dy=sweepAxis(d.v??={},d.y,d.startY,top,bottom,scale,y,sc.scrollHeight-sc.clientHeight,240,dt);
+ const maxX=sc.scrollWidth-sc.clientWidth,maxY=sc.scrollHeight-sc.clientHeight;
+ const dx=sweepAxis(d.h??={},d.x,d.startX,left,right,scale,x,maxX,300,dt,!d.mouse);
+ const dy=sweepAxis(d.v??={},d.y,d.startY,top,bottom,scale,y,maxY,240,dt,!d.mouse);
  if(!d.h.dir&&!d.v.dir){d.lastTime=0;return false;}
  d.lastTime=time;
  // Keep subpixel steps on each axis. Never repay a dropped frame.
  if(dx||dy){
   sc.scrollBy({left:dx,top:dy,behavior:'instant'});
-  // A fractional zoom can leave a rounded scroll limit just out of reach.
-  if(dx&&sc.scrollLeft===x)d.h.dir=0;
-  if(dy&&sc.scrollTop===y)d.v.dir=0;
+  if(d.mouse){
+   if(dx&&sc.scrollLeft===x)d.h.dir=0;
+   if(dy&&sc.scrollTop===y)d.v.dir=0;
+  }else{
+   if(dx)accountTouchPan(d.h,dx,x,sc.scrollLeft,maxX,scale);
+   if(dy)accountTouchPan(d.v,dy,y,sc.scrollTop,maxY,scale);
+  }
  }
  return !!(d.h.dir||d.v.dir);
 }
@@ -21314,10 +21343,14 @@ function paintCellSweep(final=false,time=0){
  if(!touchSelecting||!available()||!sc.contains(d.rows[d.anchor])||!sc.isConnected){
   interruptCellSweep();return;
  }
- const box=sweepBounds(sc);
+ const box=sweepBounds(sc,d);
  if(!box){d.lastTime=0;return;}
  if(!final&&panSweep(d,box,time))d.raf=requestAnimationFrame(cellSweepFrame);
- const row=_tselDragIndex(d,Math.max(box.top+.5,Math.min(box.bottom-.5,d.y)));
+ // Most frames stay in one row. Use its current rect, never an assumed
+ // row height. Keep the full search for jumps, gaps and pinned notes.
+ const y=Math.max(box.top+.5,Math.min(box.bottom-.5,d.y));
+ const current=!needPin&&d.rows[d.cur].getBoundingClientRect();
+ const row=current&&current.top<=y&&y<current.bottom?d.cur:_tselDragIndex(d,y);
  const col=sweepColumn(d,box);
  sweepRectangle(d,row,col);
 }
