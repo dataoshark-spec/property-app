@@ -1379,6 +1379,8 @@ try{
   .toast .order-saved-name{display:block;margin:3px 0;color:#ffda83;font-size:1rem;font-weight:700;}
   .toast.show{opacity:1;transform:translate(-50%,0);}
   @media(prefers-reduced-motion:reduce){.toast{transition:none;}}
+  #toast.unchanged{z-index:12501}
+  :is(#categorySheet,#bulkFillPicker) #toast.unchanged{bottom:72px}
   #mark-color-dialog #toast{bottom:calc(82px + var(--safe-bottom));}
   #toast .notice-folder{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
   #gStatus{white-space:normal;overflow-wrap:anywhere;}
@@ -4733,7 +4735,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28A";
+const APP_VERSION = "2026.12.28B";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -4907,7 +4909,7 @@ function linkIsRenamed(d,slot){return !!d?.["linkName"+slot]&&d["linkName"+slot]
 function linkNameEditValues(d,slot,value,initialLabel){
   const baseField="linkBaseName"+slot,nameField="linkName"+slot,label=String(value||"").trim();
   // Opening an editor or changing only a URL must not create a name override.
-  if(label===initialLabel)return {[baseField]:d?.[baseField]||"",[nameField]:d?.[nameField]||""};
+  if(label===initialLabel||(!label&&!linkIsRenamed(d,slot)&&initialLabel===linkDefaultName(slot)))return {[baseField]:d?.[baseField]||"",[nameField]:d?.[nameField]||""};
   const base=linkDefaultName(slot),name=label||base;
   return {[baseField]:base,[nameField]:name===base?"":name};
 }
@@ -6064,6 +6066,9 @@ function setDueDraftRange(range){
 }
 function applyDueDraft(){
   if(!dueDraft||dueCalendar.open)return;
+  const {values,range}=dueDraft;
+  if(values.size===dueFilter.size && [...values].every(k=>dueFilter.has(k)) &&
+      range?.start===dueRange?.start && range?.end===dueRange?.end && !!range?.manual===!!dueRange?.manual)return false;
   dueFilter.clear();
   for(const key of dueDraft.values)dueFilter.add(key);
   dueRange=dueDraft.range;
@@ -6125,8 +6130,10 @@ function openDueCalendar(opener){
     if(!calendar.open||accept&&done.disabled)return;
     calendar.close();
     if(accept&&dueDraft){
+      const same=dueDraft.range && draft.start===dueDraft.range.start && draft.end===dueDraft.range.end && roc===dueDraft.roc;
       dueDraft.roc=roc;
       setDueDraftRange(validRange(draft)?draft:null);
+      if(same)notifyUnchanged();
     }
     if(fltField==="due")opener.focus({preventScroll:true});
   }
@@ -6442,11 +6449,13 @@ document.getElementById("linkFilterRows").addEventListener("click", e => {
 });
 function applyLinkDialog(){
   if (!linkFilterDraft) return;
-  if(!commitPlatformDraft())return;
-  linkFilterState=Object.fromEntries(Object.entries(linkFilterDraft).filter(([id])=>linkSlotById(Number(id))));
-  saveLinkFilterState();
+  const edited=platformEdit && JSON.stringify(platformEdit.draft)!==JSON.stringify(platformEdit.base);
+  if(edited && !commitPlatformDraft())return;
+  const selected=Object.fromEntries(Object.entries(linkFilterDraft).filter(([id])=>linkSlotById(Number(id))));
+  const filtered=JSON.stringify(selected)!==JSON.stringify(linkFilterState);
+  if(filtered){linkFilterState=selected;saveLinkFilterState();}
   closeLinkFilter();
-  applyFilter();
+  if(edited || filtered)applyFilter();else notifyUnchanged();
 }
 document.getElementById("platformCancel").addEventListener("click",closeLinkFilter);
 document.getElementById("platformApply").addEventListener("click",applyLinkDialog);
@@ -6712,8 +6721,9 @@ function renderFltBody({opening=false}={}){
 document.getElementById("fltX").addEventListener("click", closeColFlt);
 document.getElementById("fltDone").addEventListener("click",()=>{
   if(composingFilter||dueCalendar.open)return;
-  if(fltField==="due")applyDueDraft();
+  const unchanged=fltField==="due" && applyDueDraft()===false;
   closeColFlt();
+  if(unchanged)notifyUnchanged();
 });
 document.getElementById("fltGen").addEventListener("click", () => {
   if(fltField!=="due" || tableRowActionsBlocked())return;
@@ -7149,7 +7159,8 @@ function showFieldOrder(focus,align="nearest"){
     if(e.target.closest("[data-order-cancel],[data-order-close]"))return dismiss();
     if(e.target.closest("[data-order-done]")){
       const keys=Array.from(list.children,n=>n.dataset.orderValue);
-      if(keys.some((key,i)=>key!==snapshot.names[i])){
+      const changed=keys.some((key,i)=>key!==snapshot.names[i]);
+      if(changed){
         try{saveFieldOrder(f,snapshot,keys);}
         catch(err){dialog.querySelector("[role=alert]").textContent=err.message;return;}
         if(fltField===f){
@@ -7158,7 +7169,9 @@ function showFieldOrder(focus,align="nearest"){
         }
       }
       rememberClosingPress(e);
-      dismiss();return;
+      dismiss();
+      if(!changed)notifyUnchanged();
+      return;
     }
   };
   dialog.addEventListener("touchstart",e=>{
@@ -9020,7 +9033,7 @@ function previewTableCategory(value){
   const item=tFindItem(catTrigger);
   if(item)paintTableCategory(catTrigger,value??item.cat,value===""||chosenEmptyCats.has(item.id));
 }
-function applyCatChoice(key){
+function applyCatChoice(key,explicitSave=false){
   const item = catTrigger && tFindItem(catTrigger);
   if (!item || window._saveBlocked) return false;
   if (key && !cats.some(cat => cat.key === key)) return false;
@@ -9043,7 +9056,9 @@ function applyCatChoice(key){
     return closed;
   }
   if(!key)chosenEmptyCats.add(item.id);
-  return closeCatMenuAndFocus();
+  const closed=closeCatMenuAndFocus();
+  if(closed && explicitSave)notifyUnchanged();
+  return closed;
 }
 function closeCatMenuAndFocus(){
   const trigger = catTrigger, quiet=trigger===pointerCatTrigger, id = trigger?.closest("tr[data-id]")?.dataset.id;
@@ -9330,7 +9345,7 @@ function installCategoryAdd(menu,form){
     if(!e.target.closest("[data-add-category]"))return;
     const input=menu.querySelector("[data-new-category]");
     const draft=menu.querySelector(form?'.cselect-opt[aria-selected="true"]':'.catmenu-opt[aria-pressed="true"]');
-    if(!form && draft)return applyCatChoice(draft.dataset.key);
+    if(!form && draft)return applyCatChoice(draft.dataset.key,true);
     const name=draft?draft.dataset.key:input.value.trim();
     if(!draft && !name){input.focus();return;}
     if(form)return applyFormCatChoice(name);
@@ -9360,7 +9375,7 @@ function installCategoryAdd(menu,form){
       window.scheduleSync?.();
     }
     chosenEmptyCats.delete(item.id);
-    closeCatMenuAndFocus();
+    if(closeCatMenuAndFocus() && existing && !changed){notifyUnchanged();return;}
     if(!existing){renderCover();renderTabs();renderCatOptions();}
     applyFilter();
   });
@@ -9936,10 +9951,11 @@ function propertyTableLinkValue(){
   if(path && explicitFolderPath(lpInput.value) && fileLikePath(path))return path+"\\";
   return path||lpInput.value.trim();
 }
-function commitLink(refreshTable=true){
+function commitLink(refreshTable=true,explicit=false){
   if (lpNeed){                                    // 備註欄「連結」標籤:寫回 data-url;清空後完成 = 整顆移除
     const nd = lpNeed; lpNeed = null;
     const url = lpInput.value.trim();
+    const unchanged=url && nd.chip?.isConnected && nd.chip.dataset.url===url;
     if (nd.chip && nd.chip.isConnected){
       if (url){ nd.chip.setAttribute("data-url", url); }
       else { nd.chip.remove(); }
@@ -9947,7 +9963,7 @@ function commitLink(refreshTable=true){
         commitTableNeedEditor(nd.ed);
       }
     }
-    closeLinkPop(); return;
+    closeLinkPop();if(explicit && unchanged)notifyUnchanged();return;
   }
   if (!lpTableTarget){ closeLinkPop(); return; }
   const url = propertyTableLinkValue();
@@ -9965,6 +9981,7 @@ function commitLink(refreshTable=true){
     if(chip){if(changed)touchedRows.add(chip.closest("tr"));const rendered=document.createElement("span");rendered.innerHTML=tchip(it,slot,editMode);chip.replaceWith(rendered.firstElementChild);}
   }
   closeLinkPop();
+  if(explicit&&it&&field&&!changed)notifyUnchanged();
   if(refreshTable!==false&&changed&&activeLinkLookup){applyFilter();return;}
   if(refreshTable!==false&&it&&!getFilteredItems().some(d=>d.id===it.id)){applyFilter();return;}
   listCounter.refresh(getFilteredItems());
@@ -9972,7 +9989,7 @@ function commitLink(refreshTable=true){
 function closeLinkPop(){ lpSession++; document.removeEventListener("click", lpOutside); lpop.classList.remove("show"); lpTableTarget = null; lpNeed = null; }
 function finishLinkEditor(save){
   const target=lpTableTarget;
-  if(save)commitLink();else closeLinkPop();
+  if(save)commitLink(true,true);else closeLinkPop();
   if(target){
     const row=tableLinkRow(target.itemId);
     const anchor=row?.querySelector(`.tchip[data-slot="${target.slot}"]`)||row?.querySelector(".more-links");
@@ -10670,8 +10687,15 @@ function dismissOwnedToast(owner){
   toastEl.style.removeProperty("margin-bottom");
   if (toastEl.parentElement !== toastHome) toastHome.append(toastEl);
 }
+document.addEventListener("close",event=>{
+  const owner=event.target;
+  if(owner===toastOwner && !owner.open && owner.matches("#categorySheet,#bulkFillPicker"))dismissOwnedToast(owner);
+},true);
 function positionDialogToast(){
   if (!toastEl.classList.contains("show")) return;
+  if(toastEl.parentElement.matches("#categorySheet,#bulkFillPicker")){
+    toastEl.style.removeProperty("margin-bottom");return;
+  }
   const actions = toastEl.parentElement !== toastHome
     ? toastEl.parentElement.querySelector("footer")
     : document.querySelector("#confirmBg.open .confirm-foot") ||
@@ -10754,11 +10778,16 @@ function noticeAfterStorage(message){
 function toastCategoryResult(message,count,whenUnused=""){
   toast(message+(count?"，已更新 "+count+" 筆物件":whenUnused),undefined,"picker-result");
 }
+function notifyUnchanged(){
+  toast("沒有任何變更",undefined,"unchanged");
+}
 function toast(msg, detail, kind){
   if (window._saveBlocked) return;
   document.querySelector(".history-feedback.show")?.classList.remove("show");
   clearTimeout(toastTimer);
-  const host = document.querySelector("#mark-color-dialog[open]") || toastHome;
+  const pickerHost=kind==="unchanged" && document.querySelector("#categorySheet[open],#bulkFillPicker[open]");
+  const host = pickerHost || document.querySelector("#mark-color-dialog[open]") || toastHome;
+  toastEl.classList.toggle("unchanged",kind==="unchanged");
   toastOwner = kind === "form-draft" && host === toastHome ? modalBg : host;
   if (toastEl.parentElement !== host) host.append(toastEl);
   const picker = kind === "picker-result";
@@ -11115,13 +11144,16 @@ function hideFormLinkOptions(){
 function finishFormLinkOptions(apply){
   const slot=formLinkOptionSlot,row=formLinkRows.get(slot);
   if(!row)return;
+  let unchanged=false;
   if(apply){
-    row.names=linkNameEditValues(row.names,slot,formLinkOptionName.value,formLinkOptionInitialName);
+    const names=linkNameEditValues(row.names,slot,formLinkOptionName.value,formLinkOptionInitialName);
+    unchanged=row.none===formLinkOptionNone.checked && Object.entries(names).every(([k,v])=>(row.names[k]||"")===v);
+    row.names=names;
     setFormLinkNone(row,formLinkOptionNone.checked);
     paintFormLinkRow(slot,row);
   }
   hideFormLinkOptions();
-  saveFormDraft();
+  if(unchanged)notifyUnchanged();else saveFormDraft();
   row.trigger.focus();
 }
 function openFormLinkOptions(slot){
@@ -13381,7 +13413,12 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    render();
    const cancel=e=>{leave();if(e?.detail===0)handle.focus({preventScroll:true})};
    node(footer,"cancel","button","取消").onclick=cancel;
-   node(footer,"done","button","完成").onclick=e=>{if(!held){leave();apply(order,handle,e.detail===0)}};
+   node(footer,"done","button","完成").onclick=e=>{
+     if(held)return;
+     const unchanged=scope.isConnected && readRecord() && seq().join()===order.join();
+     leave();apply(order,handle,e.detail===0);
+     if(unchanged)notifyUnchanged();
+   };
    dialog.oncancel=e=>{e.preventDefault();cancel()};
    let backdrop=false;
    dialog.addEventListener("pointerdown",e=>{backdrop=e.target===dialog},true);
@@ -16405,7 +16442,9 @@ function sizeCatManager(){
 }
 window.visualViewport?.addEventListener("resize",sizeCatManager);
 window.visualViewport?.addEventListener("scroll",sizeCatManager);
+let openedCatalog=null;
 function openCatManager(){
+  openedCatalog=JSON.stringify(cats);
   renderCatList();
   resetCatNew();
   catBg.classList.add("open");
@@ -16416,6 +16455,7 @@ function openCatManager(){
 }
 function closeCatManager(){
   cancelCatDrag?.();
+  openedCatalog=null;
   draftCatOrder=null;
   catInkChoice.close();
   closePalette();
@@ -16621,6 +16661,7 @@ function openCategoryPalette(key,trigger){
     }
     close(event);
     if(trigger?.hasAttribute("data-table-category-color") && catmenu.classList.contains("show"))closeCatMenuAndFocus();
+    if(!changed && !clear)notifyUnchanged();
   }
   dialog.querySelector("[data-clear-color]").onclick=event=>commitColor(event,true);
   dialog.querySelector("[data-apply]").onclick=event=>commitColor(event,false);
@@ -16635,7 +16676,6 @@ palettePop.prepend(linkPaletteHead);
 const linkPaletteFoot=document.createElement("div");linkPaletteFoot.className="link-palette-foot";
 linkPaletteFoot.innerHTML='<button type="button" class="link-palette-done">完成</button>';
 palettePop.append(linkPaletteFoot);
-linkPaletteFoot.querySelector("button").addEventListener("click",()=>closePalette());
 const LINK_PALETTE=[...LINK_COLORS,"#687F95","#D57A3A","#9070AD","#AC6584","#368F99","#586A76"];
 function paletteLinkSlot(){
   const value=paletteFor&&paletteFor.dataset.linkColorSlot;
@@ -16684,7 +16724,9 @@ function cpkCommit(){
   const slot=paletteLinkSlot();
   if(slot){
     const hex=cpkHexNow();if(String(currentPaletteLinkColor()).toUpperCase()===hex)return;
-    if(slot==="renamed")platformEdit.draft.renamedLinkColor=hex;else draftSlot(slot).color=hex;
+    const base=slot==="renamed"?platformEdit.base.renamedLinkColor:platformEdit.base.linkSlots.find(s=>s.id===slot)?.color;
+    const color=base?.toUpperCase()===hex?base:hex;
+    if(slot==="renamed")platformEdit.draft.renamedLinkColor=color;else draftSlot(slot).color=color;
     renderLinkSettings();return;
   }
 
@@ -16751,6 +16793,12 @@ function openPalette(btn){
   const link=!!paletteLinkSlot();
   // Presets and drags preview in the outer link draft. A swipe cancels only this opening.
   const original=currentPaletteLinkColor();
+  linkPaletteFoot.querySelector("button").onclick=()=>{
+    const slot=paletteLinkSlot();
+    closePalette();
+    const current=slot==="renamed"?platformEdit?.draft.renamedLinkColor:draftSlot(slot)?.color;
+    if(slot && current?.toUpperCase()===original?.toUpperCase())notifyUnchanged();
+  };
   bindColorSwipe(palettePop,()=>{
     if(paletteFor!==btn)return;
     cpkDirty=linkHexDirty=false;
@@ -16818,7 +16866,9 @@ document.getElementById("catManage").addEventListener("click", openCatManager);
 document.getElementById("catCloseX").addEventListener("click", closeCatManager);
 document.getElementById("catCancelOrder").addEventListener("click", closeCatManager);
 document.getElementById("catDone").addEventListener("click", ()=>{
-  if(draftCatOrder && JSON.stringify(draftCatOrder)!==JSON.stringify(displayedCatOrder)){
+  const reordered=draftCatOrder && JSON.stringify(draftCatOrder)!==JSON.stringify(displayedCatOrder);
+  const untouched=!reordered && openedCatalog===JSON.stringify(cats);
+  if(reordered){
     try{
       if(window._saveBlocked)throw new Error("請先處理本機儲存提示。");
       const store=PropertyCore.local(),next=store.current;
@@ -16837,6 +16887,7 @@ document.getElementById("catDone").addEventListener("click", ()=>{
     }catch(error){toast("排序尚未儲存",error.message);return;}
   }
   closeCatManager();
+  if(untouched)notifyUnchanged();
 });
 catBg.addEventListener("click", e => { if (e.target === catBg) closeCatManager(); });
 
@@ -18760,10 +18811,10 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
   if(!commitText(cell))return false;
   cell.setAttribute('contenteditable','false');return true;
  };
- applyCatChoice=function(key){
-  if(!current||current.field!=='cat')return original.catChoice(key);
+ applyCatChoice=function(key,explicitSave){
+  if(!current||current.field!=='cat')return original.catChoice(key,explicitSave);
   if(!ready())return false;
-  const saved=original.catChoice(key);
+  const saved=original.catChoice(key,explicitSave);
   if(saved)finishQuick();else indicator();
   return saved;
  };
@@ -18903,7 +18954,7 @@ function startQuickLink(info){
     lpTableTarget?.itemId===info.id&&lpTableTarget.slot===info.slot&&lpop.classList.contains('show');
 }
 
-function commitQuickPlatformLink(session){
+function commitQuickPlatformLink(session,explicit=false){
   if(!ready()||current!==session)return false;
   const target=lpTableTarget;
   if(!target||target.itemId!==session.id)return false;
@@ -18923,11 +18974,12 @@ function commitQuickPlatformLink(session){
   // Do not clear targets, inputs or popup until both persistence stages have succeeded.
   // A retry may already have saved these values: unchanged is OK only after ready().
   if(!quickLinkCloseOwned(session))return false;
+  if(explicit&&!changed)notifyUnchanged();
   listCounter.refresh(getFilteredItems());
   return true;
 }
 
-function commitQuickNoteLink(session){
+function commitQuickNoteLink(session,explicit=false){
   if(!ready()||current!==session)return false;
   const nd=lpNeed,ed=nd?.ed,chip=nd?.chip;
   if(!nd||!chip||ed!==session.ed||!ed.isConnected||!session.exp?.contains(ed)||
@@ -18941,6 +18993,7 @@ function commitQuickNoteLink(session){
     quickNeedLinkState.set(nd,state);
   }
   const url=lpInput.value.trim();
+  const unchanged=url && !state.removed && ed.contains(chip) && chip.dataset.url===url;
   if(url){
     if(!ed.contains(chip)){
       // A previous clear can remove the chip before save fails. Keep its insertion point
@@ -18963,7 +19016,9 @@ function commitQuickNoteLink(session){
   if(!ready())return false;
   // On failure lpNeed remains the SAME object and the input/checkbox/title stay visible.
   // Do not revert the editor after failure: the existing retry must save pending items.
-  return quickLinkCloseOwned(session); // note quick session intentionally remains active
+  const closed=quickLinkCloseOwned(session); // note quick session intentionally remains active
+  if(explicit && closed && unchanged)notifyUnchanged();
+  return closed;
 }
 function commitQuickLinksForCurrent(){
   if(!current||current.field!=='links')return true;
@@ -18972,11 +19027,11 @@ function commitQuickLinksForCurrent(){
   return !lpop.classList.contains('show');
 }
 
-commitLink=function(refreshTable=true){
+commitLink=function(refreshTable=true,explicit=false){
   const session=quickLinkOwner();
-  if(!session)return quickLinkOriginal.commit(refreshTable);
+  if(!session)return quickLinkOriginal.commit(refreshTable,explicit);
   if(!ready())return false;
-  return session.field==='links'?commitQuickPlatformLink(session):commitQuickNoteLink(session);
+  return session.field==='links'?commitQuickPlatformLink(session,explicit):commitQuickNoteLink(session,explicit);
 };
 closeLinkPop=function(){
   const session=quickLinkOwner();
@@ -18990,7 +19045,7 @@ finishLinkEditor=function(save){
   const session=quickLinkOwner();
   if(!session)return quickLinkOriginal.finish(save);
   const target=lpTableTarget,ed=lpNeed?.ed;
-  const ok=save?commitLink():closeLinkPop();
+  const ok=save?commitLink(true,true):closeLinkPop();
   if(ok===false){indicator();return false;}
   if(target){
     const row=tableLinkRow(target.itemId);
@@ -19608,6 +19663,7 @@ const mountPropertyColorPicker = (() => {
   const fields = T_FIELDS;
   const parts = ["head","body"];
   const weights = new Map([[300,"細"],[500,"中"],[900,"粗"]]);
+  const weightChoice=w=>w>=650?900:w>=400?500:300;
   const sizes = Array.from({length:15}, (_,i) => i+10);
   const saved = new Map();
   const rules = document.head.appendChild(document.createElement("style"));
@@ -19777,7 +19833,7 @@ const mountPropertyColorPicker = (() => {
       g.querySelector("select").value=String(look.size ?? session.defaults[part].size);
       g.querySelector(".ct-swatch").style.backgroundColor=look.color || session.defaults[part].color;
       const weight=look.weight ?? session.defaults[part].weight;
-      const selected=weight>=650?900:weight>=400?500:300;
+      const selected=weightChoice(weight);
       for(const button of g.querySelectorAll("[data-weight]"))button.setAttribute("aria-pressed",String(Number(button.dataset.weight)===selected));
     }
     preview.tabIndex=preview.scrollHeight>preview.clientHeight?0:-1;
@@ -19850,11 +19906,17 @@ const mountPropertyColorPicker = (() => {
       const changes=[];
       if(next.resetAt!==session.epoch)throw new Error("資料已還原，請重新開啟。");
       for(const part of parts)for(const prop of ["size","weight","color"]){
-        const before=original[part][prop]??null,value=draft[part][prop]??null;
+        const before=original[part][prop]??null;
+        let value=draft[part][prop]??null;
+        // An untouched inherited style must keep following the active theme.
+        if(before===null && value!==null){
+          const initial=session.defaults[part][prop];
+          if(value===(prop==="weight"?weightChoice(initial):initial))value=null;
+        }
         if(!session.reset && value===before)continue;
         const key=field+"."+part+"."+prop,latest=entries[key];
         if((latest?.value??null)!==before && latest?.value!==value)throw new Error("這個設定已在其他視窗變更，請重新開啟。");
-        if(latest?.value===value)continue;
+        if((latest?.value??null)===value)continue;
         changes.push({key,previous:latest});
         entries[key]={at:Math.max(Date.now(),(latest?.at||0)+1),value};
       }
@@ -19867,15 +19929,16 @@ const mountPropertyColorPicker = (() => {
       }
       dialog.close();
       paintPropertyState(state,"columnText");
-      if(changes.length)window.scheduleSync?.();
-      toast("已儲存欄位文字設定");
+      if(changes.length){window.scheduleSync?.();toast("已儲存欄位文字設定");}
+      else notifyUnchanged();
     }catch(e){error.textContent="未能儲存。"+e.message;}
   }
   dialog.addEventListener("input",e=>{
     const part=e.target.closest("fieldset")?.dataset.part;if(!part || !session)return;
     if(e.target.matches("select")){
       const size=Number(e.target.value);
-      if(size===session.defaults[part].size)delete session.draft[part].size;else session.draft[part].size=size;
+      if(size===session.defaults[part].size && session.original[part].size==null)delete session.draft[part].size;
+      else session.draft[part].size=size;
     }else if(e.target.matches("[data-ct-hex]")){
       const raw=e.target.value.trim();
       const hex=/^#?([\da-f]{3}|[\da-f]{6})$/i.exec(raw)?.[1];
@@ -20410,12 +20473,16 @@ gutter.addEventListener('pointercancel',()=>{ignoreTap=true;finishHold()});
 gutter.addEventListener('lostpointercapture',finishHold);
 apply.onclick=()=>{
  if(picker&&!picker.validate())return;
+ const ink=markParts(baseMark).color;
+ const next=['1',draftShape,inherit?'':(ink.toUpperCase()===draft.toUpperCase()?ink:draft)].join('|');
+ const unchanged=custom?next===baseMark:draftShape===defaultShape&&draft===defaultInk;
  if(custom){
-   if(!setMark(editingId,baseMark,['1',draftShape,inherit?'':draft].join('|'),openEpoch))return;
- }else{
+   if(!setMark(editingId,baseMark,next,openEpoch))return;
+ }else if(!unchanged){
    defaultInk=draft;defaultShape=draftShape;try{localStorage.setItem(prefKey,defaultInk);localStorage.setItem(prefKey+'-shape',defaultShape)}catch{}
  }
  colorDialog.close();
+ if(unchanged)notifyUnchanged();
 };
 // In the per-property editor Enter applies the draft through the same validation as the button.
 colorDialog.addEventListener('keydown',event=>{
