@@ -4363,13 +4363,13 @@ function createStore(storage){
   compacting=locks.request(compactLock,async()=>{
    if(blocked)return false;
    const entries=rawEntries(),verified=matchesVerifiedWrite(entries)?verifiedWrite:null;
-   const snap=verified?{state:verified.state,entries,eventKeys:verified.focusOnly?[]:[verified.key]}:capture(false,entries);
+   const snap=verified?{state:verified.state,entries,eventKeys:(verified.focusOnly||verified.restoreRead)?[]:[verified.key]}:capture(false,entries);
    if(!snap.state)return true;
    const journals=snap.entries.filter(e=>e.key!==KEY);if(!journals.length)return true;
    const previous=snap.entries.find(e=>e.key===KEY);
    if(previous){
     let old=verified?.old;if(!old)try{old=validateState(JSON.parse(previous.raw))}catch(e){}
-    if(old&&(verified?.focusOnly||verified?.noteOnly||old.items.length!==snap.state.items.length||content(old)!==content(snap.state)))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
+    if(old&&(verified?.focusOnly||verified?.noteOnly||(verified?.restoreRead&&old.resetAt!==snap.state.resetAt)||old.items.length!==snap.state.items.length||content(old)!==content(snap.state)))storage.setItem(KEY+":before-merge",JSON.stringify({app:"property-local-recovery",exportedAt:new Date().toISOString(),state:old}));
    }
    const raw=JSON.stringify({...snap.state,localHistory:verified?verified.history:history,appliedLocalEvents:snap.eventKeys});
    storage.setItem(KEY,raw);
@@ -4425,6 +4425,18 @@ function createStore(storage){
   try{snap=capture(!!opts.recover)}catch(e){blocked=true;throw e}
   let latest=snap.state||current,base=opts.move?latest:current;
   if(opts.verifyLatest)opts.verifyLatest(latest);
+  // After applying a backup the UI saves its effective preferences. Only reuse
+  // the complete readback when the displayed, committed and merged data agree,
+  // including IDs, field clocks, order, tombstones and settings. The lock still
+  // compares both raw inputs and falls back on any concurrent write.
+  if(opts.restoreRead && opts.track && !opts.move && !opts.recover && !opts.verifyLatest &&
+     base && snap.state && snap.entries.length===2 && snap.entries[1].key===KEY &&
+     !snap.eventKeys.length && same({...next,revision:base.revision},base) && same(base,snap.state)){
+    verifiedWrite={key:snap.entries[0].key,packet:snap.entries[0].raw,head:snap.entries[1].raw,
+      current:base,state:snap.state,history:clone(history),restoreRead:true};
+    Promise.resolve().then(()=>compact()).catch(noteError);
+    return clone(base);
+  }
   // For a pure reorder, don't merge every unchanged note twice. Both snapshots
   // have been validated. Any concurrent change or mixed edit takes the full path.
   let siblings=null,at=-1,focusRows=null;
@@ -4750,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28H";
+const APP_VERSION = "2026.12.29A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5160,7 +5172,7 @@ function persistLocal(opts){
   opts=opts||{};
   if(!PropertyCore.ready || (window._saveBlocked && !opts.retry)) return false;
   try{
-    const previous=(opts.cardAddition||opts.focusToggle||opts.syncRead||opts.noteOrderId)?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
+    const previous=(opts.cardAddition||opts.focusToggle||opts.syncRead||opts.noteOrderId||opts.restoreRead)?PropertyCore.local().preferences:PropertyCore.local().current,shown=collectSettings();
     // Keep unpainted remote preferences; only changes made in this view count as local edits.
     const effective={...previous.settings};
     for(const [key,value] of Object.entries(shown)){
@@ -5172,7 +5184,7 @@ function persistLocal(opts){
     const state=PropertyCore.local().commit({
       items,cats,deleted,settings:effective,resetAt:window._resetAt||0,
       catsTs:window.__catsTs||previous.catsTs,settingsTs:window.__settingsTs||previous.settingsTs
-    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition,focusToggle:opts.focusToggle,syncRead:opts.syncRead});
+    },{track:opts.track!==false,history:opts.track!==false,group:window.propertyUndo?.group(),noteOrderId:opts.noteOrderId,changedRow:opts.changedRow,cardAddition:opts.cardAddition,focusToggle:opts.focusToggle,syncRead:opts.syncRead,restoreRead:opts.restoreRead});
     window.propertyUndo?.refresh();
     items=state.items;cats=state.cats;deleted=state.deleted;window._resetAt=state.resetAt;
     window.__catsTs=state.catsTs;window.__settingsTs=state.settingsTs;
@@ -15845,7 +15857,7 @@ function applyBackup(parsed){
     }
     window.acknowledgePropertyPaint?.(next);
   }
-  onLocalChange("data");if(window._saveBlocked)return false;noticeAfterStorage("已匯入 "+items.length+" 筆物件");
+  onLocalChange("data",{restoreRead:true});if(window._saveBlocked)return false;noticeAfterStorage("已匯入 "+items.length+" 筆物件");
   return true;
 }
 
@@ -20146,6 +20158,11 @@ const mountPropertyColorPicker = (() => {
 #tableWrap .tbody-wrap:not(:has(> #mark-outside:not([hidden])))::after{content:"";grid-area:1/1;position:sticky;left:0;z-index:4;background:var(--paper);pointer-events:none;}
 #mark-outside .mark-action{width:100%;bottom:auto;pointer-events:auto;color:var(--marked-ink,#815810);touch-action:pan-x pan-y pinch-zoom;}
 @media(hover:hover){#mark-outside:not([inert]) .mark-action[aria-pressed=false]:hover{opacity:.35}}
+/* Keep every rail button interactive. Only lay out its decorative glyph
+   while visible, including keyboard focus and a pending long press. */
+@media (hover:hover) and (pointer:fine){
+ #mark-outside .mark-action[aria-pressed=false]:not(:hover,:focus-visible,.mark-press)>span{display:none}
+}
 #mark-outside .mark-action.mark-press{opacity:.65}
 #mark-outside .mark-action.mark-press[aria-pressed=true]{opacity:.35}
 #mark-outside:not([inert]) .mark-action:focus-visible{opacity:1}
@@ -20266,7 +20283,23 @@ function markIconHTML(key){
   markDrawings.set(key,markup);
   return markup;
 }
-function paint(b,on,shape){if(b.getAttribute('aria-pressed')!==String(on)){b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',b.title=on?'取消重點標記':'標記為重點物件')}if(b.firstElementChild.dataset.shape!==shape){b.firstElementChild.dataset.shape=shape;b.firstElementChild.innerHTML=markIconHTML(shape)}}
+// All rows of a given shape use the same icon. Copy the detached SVG
+// rather than parsing the markup again for every button in the table.
+const railIcons=new Map();
+function paint(b,on,shape){
+ if(b.getAttribute('aria-pressed')!==String(on)){b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',b.title=on?'取消重點標記':'標記為重點物件')}
+ const glyph=b.firstElementChild;
+ if(glyph.dataset.shape===shape)return;
+ let icon=railIcons.get(shape);
+ if(!icon){
+   const sample=document.createElement('span');
+   sample.innerHTML=markIconHTML(shape);
+   icon=sample.firstElementChild;
+   railIcons.set(shape,icon);
+ }
+ glyph.replaceChildren(icon.cloneNode(true));
+ glyph.dataset.shape=shape;
+}
 
 const table=document.getElementById("tableWrap");
 const gutter=document.createElement('div');
@@ -20569,14 +20602,16 @@ function layout(){
    if(box.height)positions.set(row.dataset.id,{y:top-origin,height:box.height});
  }
  gutter.hidden=false;
+ let added;
  for(const [id,box] of positions){
   let b=controls.get(id);
-  if(!b){b=document.createElement('button');b.type='button';b.className='mark-action';b.dataset.markId=id;b.append(document.createElement('span'));controls.set(id,b);track.append(b)}
+  if(!b){b=document.createElement('button');b.type='button';b.className='mark-action';b.dataset.markId=id;b.append(document.createElement('span'));controls.set(id,b);(added??=document.createDocumentFragment()).append(b)}
   styleIfChanged(b,'top',box.y+'px');styleIfChanged(b,'height',box.height+'px');
   const value=records.get(id)?.priorityMark||'',mark=markParts(value),color=mark.color||defaultInk;
   if(b.style.getPropertyValue('--marked-ink')!==color)b.style.setProperty('--marked-ink',color);
   paint(b,!!value,mark.shape||defaultShape);
  }
+ if(added)track.append(added);
  for(const [id,b] of controls)if(!positions.has(id)){b.remove();controls.delete(id)}
  if(openNeedId)syncNeedPin();
 }
