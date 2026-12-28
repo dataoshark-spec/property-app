@@ -4750,7 +4750,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28G";
+const APP_VERSION = "2026.12.28H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -15830,8 +15830,21 @@ function applyBackup(parsed){
   if(typeof hideNeedHover==="function") hideNeedHover();
   items=next.items;cats=next.cats;deleted=next.deleted;window._resetAt=next.resetAt;
   window.__catsTs=next.catsTs;window.__settingsTs=next.settingsTs;
-  applySettings(next.settings,DEFAULT_SORT);resetListFilters();visiblePreferences=PropertyCore.clone(collectSettings());
+  // Draw once after the import clears the old search and filters.
+  applySettings(next.settings,DEFAULT_SORT,false);
+  resetListFilters();visiblePreferences=PropertyCore.clone(collectSettings());
   renderCover();renderTabs();renderCatOptions();applyFilter();
+  // Remember only the committed snapshot actually drawn. A backup with active
+  // filters still needs the normal second pass to restore them. A later merge
+  // or another tab's write must differ from this snapshot and repaint as usual.
+  const shown=serializeColFilterState();
+  if(!switchingListView && Object.keys(shown).every(k=>next.settings[k]===undefined ||
+      JSON.stringify(next.settings[k])===JSON.stringify(shown[k]))){
+    if(next.settings.colFilter || next.settings.fltP || next.settings.fltF){
+      filterSource=filterRevision(next.settings,next.settingsTs);saveColFilterState();
+    }
+    window.acknowledgePropertyPaint?.(next);
+  }
   onLocalChange("data");if(window._saveBlocked)return false;noticeAfterStorage("已匯入 "+items.length+" 筆物件");
   return true;
 }
