@@ -4735,7 +4735,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28C";
+const APP_VERSION = "2026.12.28D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -21023,6 +21023,8 @@ const observer=new MutationObserver(changes=>{
   else if(changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))gesture.pan.refresh=true;
  }
  if(gesture?.grid&&changes.some(m=>m.type==='childList'))gesture.grid=null;
+ // A width change can move platforms between chips and the overflow button.
+ if(touchCell?.drag?.linkRows&&changes.some(m=>m.type==='childList'))touchCell.drag.linkRows=null;
  if(touchCell && (!touchCell.el.isConnected || (touchCell.drag &&
     changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))))interruptCellSweep();
  // A refreshed table can replace selected cells between two input events.
@@ -21216,18 +21218,45 @@ function sweepColumn(d,box){
  const gap=back?5:16;
  return i>last?(x>=rect.left+gap?i:i-1):(x<=rect.right-gap?i:i+1);
 }
+// Each row's visible links and +N button are shared by all sweeps in this
+// touch gesture. Seed the overflow count with any previously selected slots.
+function touchLinkTarget(d,i,track){
+ const rows=d.linkRows??=[];
+ if(!rows[i]){
+  const row=d.rows[i],group=row.cells[track.index].firstElementChild;
+  const visible=new Map(),overflow={el:null,count:0};
+  for(let node=group?.firstElementChild;node;node=node.nextElementSibling){
+   if(node.dataset.slot)visible.set(node.dataset.slot,node);
+   else if(node.classList.contains('more-links'))overflow.el=node;
+  }
+  const targets=rows[i]=new Map(),id=row.dataset.id;
+  for(const t of (d.linkTracks??=d.tracks.filter(t=>t.slot))){
+   const key=token(id,t.field),chip=visible.get(String(t.slot));
+   if(!chip&&selection.has(key))overflow.count++;
+   targets.set(t,{key,el:chip||overflow.el,overflow:chip?null:overflow});
+  }
+ }
+ return rows[i].get(track);
+}
 function sweepTrack(d,track,first,last,add){
  const {index,field,slot}=track;
  for(let i=first;i<=last;i++){
-  const row=d.rows[i],td=row.cells[index],key=token(row.dataset.id,field);
+  const row=d.rows[i],link=slot&&!d.mouse?touchLinkTarget(d,i,track):null;
+  const key=link?link.key:token(row.dataset.id,field);
   if(add?selection.has(key):d.base.has(key)||!selection.has(key))continue;
   if(add)selection.add(key);else selection.delete(key);
-  const chip=slot&&td.querySelector('.tchip[data-slot="'+slot+'"]');
-  const el=slot?(chip||td.querySelector('.more-links')):td;
+  let el;
+  if(link){
+   // Only the first addition and last removal change the visible badge.
+   if(link.overflow&&(add?++link.overflow.count!==1:--link.overflow.count!==0))continue;
+   el=link.el;
+  }else{
+   const td=row.cells[index],chip=slot&&td.querySelector('.tchip[data-slot="'+slot+'"]');
+   el=slot?(chip||td.querySelector('.more-links')):td;
+   if(!add&&slot&&!chip&&d.tracks.some(t=>t.slot&&selection.has(token(row.dataset.id,t.field))&&
+      !td.querySelector('.tchip[data-slot="'+t.slot+'"]')))continue;
+  }
   if(!el)continue;
-  // Several overflow platforms share the same visible +N button.
-  if(!add&&slot&&!chip&&d.tracks.some(t=>t.slot&&selection.has(token(row.dataset.id,t.field))&&
-     !td.querySelector('.tchip[data-slot="'+t.slot+'"]')))continue;
   const cls=slot?'bulk-slot':'bulk-cell';
   if(add)painted.set(el,cls);else painted.delete(el);
   el.classList.toggle(cls,add);
@@ -21335,6 +21364,22 @@ function panSweep(d,box,time){
  }
  return !!(d.h.dir||d.v.dir);
 }
+// During continuous scrolling the finger usually stays on the current row
+// or moves one row. Use live bounds, never an assumed height. A pinned row
+// can move independently, so leave it, gaps and jumps to the full search.
+function touchSweepRow(d,y){
+ const row=d.rows[d.cur],pinned=needPin?.row;
+ if(row!==pinned){
+  const r=row.getBoundingClientRect();
+  if(r.top<=y&&y<r.bottom)return d.cur;
+  const next=d.cur+(y<r.top?-1:1),near=d.rows[next];
+  if(near&&near!==pinned){
+   const n=near.getBoundingClientRect();
+   if(n.top<=y&&y<n.bottom)return next;
+  }
+ }
+ return _tselDragIndex(d,y);
+}
 function paintCellSweep(final=false,time=0){
  const d=touchCell?.drag;
  if(!d)return;
@@ -21346,11 +21391,8 @@ function paintCellSweep(final=false,time=0){
  const box=sweepBounds(sc,d);
  if(!box){d.lastTime=0;return;}
  if(!final&&panSweep(d,box,time))d.raf=requestAnimationFrame(cellSweepFrame);
- // Most frames stay in one row. Use its current rect, never an assumed
- // row height. Keep the full search for jumps, gaps and pinned notes.
  const y=Math.max(box.top+.5,Math.min(box.bottom-.5,d.y));
- const current=!needPin&&d.rows[d.cur].getBoundingClientRect();
- const row=current&&current.top<=y&&y<current.bottom?d.cur:_tselDragIndex(d,y);
+ const row=touchSweepRow(d,y);
  const col=sweepColumn(d,box);
  sweepRectangle(d,row,col);
 }
