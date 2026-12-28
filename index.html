@@ -4733,7 +4733,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.27K";
+const APP_VERSION = "2026.12.28A";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -12167,7 +12167,7 @@ function saveFormNow(event){
     // No effective field change: keep timestamps, history and the outbox untouched.
     if(!addCategory && !formPendingNewId && !formConflict && !window._saveBlocked &&
        JSON.stringify(next)===JSON.stringify(items[i])){
-      closeForm(event);return;
+      closeForm(event);toast("沒有任何變更");return;
     }
     items[i]={...next,updatedAt:Date.now()};
   } else {
