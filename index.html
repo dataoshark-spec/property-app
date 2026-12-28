@@ -4735,7 +4735,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28D";
+const APP_VERSION = "2026.12.28E";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -21020,7 +21020,11 @@ const observer=new MutationObserver(changes=>{
  if(changes.every(notePreviewStyle))return;
  if(gesture?.pan){
   if(!gesture.pan.pane.contains(gesture.pan.origin))stopMouseSweep();
-  else if(changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))gesture.pan.refresh=true;
+  else if(changes.some(m=>m.type==='childList')){
+   // A link group can be rebuilt without replacing its table row.
+   gesture.pan.linkRows=gesture.pan.linkEdges=null;
+   if(changes.some(m=>m.type==='childList'&&m.target.tagName==='TBODY'))gesture.pan.refresh=true;
+  }
  }
  if(gesture?.grid&&changes.some(m=>m.type==='childList'))gesture.grid=null;
  // A width change can move platforms between chips and the overflow button.
@@ -21202,6 +21206,7 @@ function sweepColumn(d,box){
  if(!d.bounds||d.width!==sc.clientWidth||d.extent!==sc.scrollWidth){
   const cells=d.rows[d.anchor].cells,offset=box.origin-sc.scrollLeft;
   d.width=sc.clientWidth;d.extent=sc.scrollWidth;
+  if(d.mouse)d.linkEdges=null;
   d.bounds=d.fields.map((_,i)=>{
    const b=cells[i].getBoundingClientRect();
    return {left:b.left-offset,right:b.right-offset};
@@ -21219,8 +21224,8 @@ function sweepColumn(d,box){
  return i>last?(x>=rect.left+gap?i:i-1):(x<=rect.right-gap?i:i+1);
 }
 // Each row's visible links and +N button are shared by all sweeps in this
-// touch gesture. Seed the overflow count with any previously selected slots.
-function touchLinkTarget(d,i,track){
+// gesture. Seed the overflow count with any previously selected slots.
+function sweepLinkTarget(d,i,track){
  const rows=d.linkRows??=[];
  if(!rows[i]){
   const row=d.rows[i],group=row.cells[track.index].firstElementChild;
@@ -21240,22 +21245,17 @@ function touchLinkTarget(d,i,track){
 }
 function sweepTrack(d,track,first,last,add){
  const {index,field,slot}=track;
+ // The mouse may repeatedly cross the same column over hundreds of rows.
+ // Track keys live only until the grid changes or the pointer is released.
+ const keys=d.mouse&&!slot?(track.keys??=[]):null;
  for(let i=first;i<=last;i++){
-  const row=d.rows[i],link=slot&&!d.mouse?touchLinkTarget(d,i,track):null;
-  const key=link?link.key:token(row.dataset.id,field);
+  const row=d.rows[i],link=slot?sweepLinkTarget(d,i,track):null;
+  const key=link?link.key:keys?(keys[i]??=token(row.dataset.id,field)):token(row.dataset.id,field);
   if(add?selection.has(key):d.base.has(key)||!selection.has(key))continue;
   if(add)selection.add(key);else selection.delete(key);
-  let el;
-  if(link){
-   // Only the first addition and last removal change the visible badge.
-   if(link.overflow&&(add?++link.overflow.count!==1:--link.overflow.count!==0))continue;
-   el=link.el;
-  }else{
-   const td=row.cells[index],chip=slot&&td.querySelector('.tchip[data-slot="'+slot+'"]');
-   el=slot?(chip||td.querySelector('.more-links')):td;
-   if(!add&&slot&&!chip&&d.tracks.some(t=>t.slot&&selection.has(token(row.dataset.id,t.field))&&
-      !td.querySelector('.tchip[data-slot="'+t.slot+'"]')))continue;
-  }
+  // Only the first addition and last removal change the visible badge.
+  if(link?.overflow&&(add?++link.overflow.count!==1:--link.overflow.count!==0))continue;
+  const el=link?link.el:row.cells[index];
   if(!el)continue;
   const cls=slot?'bulk-slot':'bulk-cell';
   if(add)painted.set(el,cls);else painted.delete(el);
@@ -21307,7 +21307,7 @@ function sweepBounds(sc,drag){
 }
 // Travel from the opposite extreme arms each edge independently. This lets
 // a gesture starting at an edge return there without moving on a plain tap.
-function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt,touch){
+function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt,whole){
  axis.low=Math.min(axis.low??start,value);
  axis.high=Math.max(axis.high??start,value);
  const band=Math.min(40/scale,(far-near)/4);
@@ -21315,7 +21315,7 @@ function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt,touch){
   value>far-band&&value>axis.low+7/scale&&offset<max?1:0;
  // At fractional zoom the reported maximum may exceed the reachable end.
  // Do not keep probing this axis while the other axis is still moving.
- if(touch&&axis.edge){
+ if(axis.edge){
   if(dir===axis.edge.dir&&offset===axis.edge.offset&&max===axis.edge.max&&scale===axis.edge.scale)return 0;
   axis.edge=null;
  }
@@ -21324,14 +21324,12 @@ function sweepAxis(axis,value,start,near,far,scale,offset,max,limit,dt,touch){
  const depth=Math.min(1,dir<0?(near+band-value)/band:(value-far+band)/band);
  axis.elapsed=Math.min(100,axis.elapsed+dt);
  axis.rest+=dir*limit*depth*(axis.elapsed/100)*dt/(1000*scale);
- // Let touch movement use the browser's real scroll resolution. Rounding
- // can move further than requested. Never pay that back by going backwards.
- if(touch)return axis.rest*dir>0?axis.rest:0;
- const pixels=Math.trunc(axis.rest);
- axis.rest-=pixels;
- return pixels;
+ // Keep the original whole-pixel mouse steps at 1:1. At other scales
+ // request the accumulated distance directly, as on touch screens.
+ if(axis.rest*dir<=0)return 0;
+ return whole?Math.trunc(axis.rest):axis.rest;
 }
-function accountTouchPan(axis,requested,offset,actual,max,scale){
+function accountSweepPan(axis,requested,offset,actual,max,scale){
  if(!requested)return;
  const moved=actual-offset;
  axis.rest-=moved;
@@ -21347,27 +21345,24 @@ function panSweep(d,box,time){
  const dt=d.lastTime?Math.min(32,Math.max(0,time-d.lastTime)):16;
  const x=sc.scrollLeft,y=sc.scrollTop;
  const maxX=sc.scrollWidth-sc.clientWidth,maxY=sc.scrollHeight-sc.clientHeight;
- const dx=sweepAxis(d.h??={},d.x,d.startX,left,right,scale,x,maxX,300,dt,!d.mouse);
- const dy=sweepAxis(d.v??={},d.y,d.startY,top,bottom,scale,y,maxY,240,dt,!d.mouse);
+ const whole=d.mouse&&window.devicePixelRatio===1;
+ const dx=sweepAxis(d.h??={},d.x,d.startX,left,right,scale,x,maxX,300,dt,whole);
+ const dy=sweepAxis(d.v??={},d.y,d.startY,top,bottom,scale,y,maxY,240,dt,whole);
  if(!d.h.dir&&!d.v.dir){d.lastTime=0;return false;}
  d.lastTime=time;
  // Keep subpixel steps on each axis. Never repay a dropped frame.
  if(dx||dy){
   sc.scrollBy({left:dx,top:dy,behavior:'instant'});
-  if(d.mouse){
-   if(dx&&sc.scrollLeft===x)d.h.dir=0;
-   if(dy&&sc.scrollTop===y)d.v.dir=0;
-  }else{
-   if(dx)accountTouchPan(d.h,dx,x,sc.scrollLeft,maxX,scale);
-   if(dy)accountTouchPan(d.v,dy,y,sc.scrollTop,maxY,scale);
-  }
+  // The browser can round CSS pixels either way. Charge only what moved.
+  if(dx)accountSweepPan(d.h,dx,x,sc.scrollLeft,maxX,scale);
+  if(dy)accountSweepPan(d.v,dy,y,sc.scrollTop,maxY,scale);
  }
  return !!(d.h.dir||d.v.dir);
 }
 // During continuous scrolling the finger usually stays on the current row
 // or moves one row. Use live bounds, never an assumed height. A pinned row
 // can move independently, so leave it, gaps and jumps to the full search.
-function touchSweepRow(d,y){
+function sweepRowAt(d,y){
  const row=d.rows[d.cur],pinned=needPin?.row;
  if(row!==pinned){
   const r=row.getBoundingClientRect();
@@ -21392,7 +21387,7 @@ function paintCellSweep(final=false,time=0){
  if(!box){d.lastTime=0;return;}
  if(!final&&panSweep(d,box,time))d.raf=requestAnimationFrame(cellSweepFrame);
  const y=Math.max(box.top+.5,Math.min(box.bottom-.5,d.y));
- const row=touchSweepRow(d,y);
+ const row=sweepRowAt(d,y);
  const col=sweepColumn(d,box);
  sweepRectangle(d,row,col);
 }
@@ -21454,13 +21449,23 @@ function stopMouseSweep(completed=false){
 function mouseTrack(d,row,box){
  const index=sweepColumn(d,box);
  if(d.fields[index]!=='links')return d.tracks.findIndex(t=>t.index===index);
- const x=Math.max(box.left+.5,Math.min(box.right-.5,d.x));
- let best=-1,dist=Infinity;
- for(const chip of d.rows[row].cells[index].querySelectorAll('.tchip[data-slot]')){
-  const r=chip.getBoundingClientRect(),gap=Math.max(0,r.left-x,x-r.right);
-  if(r.width&&gap<dist){dist=gap;best=Number(chip.dataset.slot);}
+ // fitTableLinks gives every row the same visible platforms and spacing.
+ // Measure in content coordinates so vertical and horizontal pans can reuse them.
+ const offset=d.pane.scrollLeft-box.origin;
+ const x=Math.max(box.left+.5,Math.min(box.right-.5,d.x))+offset;
+ if(!d.linkEdges){
+  d.linkEdges=[];
+  for(const chip of d.rows[row].cells[index].querySelectorAll('.tchip[data-slot]')){
+   const r=chip.getBoundingClientRect(),slot=Number(chip.dataset.slot);
+   if(r.width)d.linkEdges.push({left:r.left+offset,right:r.right+offset,order:d.tracks.findIndex(t=>t.slot===slot)});
+  }
  }
- return d.tracks.findIndex(t=>t.slot===best);
+ let best=-1,dist=Infinity;
+ for(const edge of d.linkEdges){
+  const gap=Math.max(0,edge.left-x,x-edge.right);
+  if(gap<dist){dist=gap;best=edge.order;}
+ }
+ return best;
 }
 function mouseGrid(g,d){
  const visible=g.grid?.visibleRows||rows(),fields=tableFields();
@@ -21470,7 +21475,8 @@ function mouseGrid(g,d){
  const cur=visible.indexOf(g.origin.parentElement),first=JSON.parse(g.first)[1];
  const lastCol=tracks.findIndex(t=>t.field===first);
  if(Math.min(anchor,col,cur,lastCol)<0)return false;
- Object.assign(d,{rows:visible,fields,tracks,anchor,col,cur,lastCol,bounds:null,refresh:false});
+ Object.assign(d,{rows:visible,fields,tracks,anchor,col,cur,lastCol,bounds:null,refresh:false,
+  linkRows:null,linkEdges:null,linkTracks:null});
  return true;
 }
 function paintMouseSweep(g,box){
@@ -21487,7 +21493,7 @@ function paintMouseSweep(g,box){
    if(d.cur<0||d.lastCol<0){stopMouseSweep();return;}
   }
  }
- const row=_tselDragIndex(d,Math.max(box.top+.5,Math.min(box.bottom-.5,d.y)));
+ const row=sweepRowAt(d,Math.max(box.top+.5,Math.min(box.bottom-.5,d.y)));
  const col=mouseTrack(d,row,box);
  if(col<0)return;
  if(row===d.cur&&col===d.lastCol){
@@ -21519,7 +21525,7 @@ function mouseSweepFrame(time,finish=false){
  if(!d)return;
  d.raf=0;
  if(!available()||!d.pane.isConnected||!d.pane.contains(d.origin)){stopMouseSweep();return;}
- const box=sweepBounds(d.pane);
+ const box=sweepBounds(d.pane,d);
  if(!box){d.lastTime=0;return;}
  if(!finish&&panSweep(d,box,time))d.raf=requestAnimationFrame(mouseSweepFrame);
  paintMouseSweep(g,box);
