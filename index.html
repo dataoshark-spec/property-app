@@ -1482,6 +1482,11 @@ try{
   .tbody-wrap{overflow:auto;scrollbar-gutter:stable;max-height:max(220px, calc(100dvh - 418px));scrollbar-width:thin;scrollbar-color:var(--border-2) transparent;}
   /* 備註欄選字中:禁水平自動捲,避免與還原 scrollLeft 震盪造成表頭狂晃 */
   .table-wrap.need-sel-hlock .tbody-wrap{overflow-x:hidden;}
+  /* Keep the native scrolling surface ready on mouse-driven tables.
+     No wheel interception or custom thumb movement. */
+  @media (hover:hover) and (pointer:fine){
+    #app.table-mode #list.active #tableWrap > .tbody-wrap{will-change:scroll-position;}
+  }
   .tbody-wrap::-webkit-scrollbar{height:12px;width:12px;}
   .tbody-wrap::-webkit-scrollbar-track{background:transparent;}
   .tbody-wrap::-webkit-scrollbar-track:vertical{margin:0 0 12px 0;}     /* 底部避開圓角 */
@@ -4735,7 +4740,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28E";
+const APP_VERSION = "2026.12.28F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -8840,12 +8845,15 @@ tableWrap.addEventListener("pointerout",e=>{
     if(td===hoveredCell)return;
     clearHeading();
     hoveredCell=td;
-    if(document.querySelector("#calBg.open,#catmenu.show,#linkpop.show,#tableMoreLinks:not([hidden])"))return;
+    // Avoid scanning every table row to check four fixed popovers.
+    if(document.getElementById("calBg")?.classList.contains("open") ||
+       catmenu.classList.contains("show") || lpop.classList.contains("show") ||
+       !tableMorePanel.hidden)return;
     const value=td.querySelector(":scope > :is(.tcell,.tdue-btn),.tcat-label");
     if(!value || value.matches(":focus,[contenteditable='true']") || value.closest(".tcat-trigger:focus"))return;
     const empty=value.classList.contains("tneed") ? !!value.querySelector(":scope > .tneed-ph") : !value.textContent.trim();
     if(!empty)return;
-    const label=tableWrap.querySelectorAll(".thead-wrap th")[td.cellIndex]?.querySelector(".th-label")?.textContent.trim();
+    const label=tableWrap.querySelector(".thead-wrap thead tr")?.cells[td.cellIndex]?.querySelector(".th-label")?.textContent.trim();
     if(label)td.dataset.emptyHoverHeading=label;
   }
   tableWrap.addEventListener("pointermove",e=>{
@@ -20550,7 +20558,7 @@ function layout(){
  if(openNeedId)syncNeedPin();
 }
 const observe=new MutationObserver(changes=>{
- if(changes.every(m=>gutter.contains(m.target)||onlyBulkHighlightChanged(m)||notePreviewStyle(m)))return;
+ if(changes.every(m=>gutter.contains(m.target)||onlyPaintClassChanged(m)||notePreviewStyle(m)))return;
  const bodyReplaced=rowBody&&!rowBody.isConnected;
  if(rowBody&&changes.some(m=>m.type==='childList'&&(m.target===rowBody||!rowBody.isConnected))){
    resize.unobserve(rowBody);rowBody=null;
@@ -20561,9 +20569,11 @@ const observe=new MutationObserver(changes=>{
    layout();
  }else schedule();
 });
-function onlyBulkHighlightChanged(m){
+// The hover tint and the absolutely positioned row actions do not
+// move a marker. Still relayout if any structural class changed too.
+function onlyPaintClassChanged(m){
  if(m.attributeName!=='class'||!table.contains(m.target))return false;
- const strip=value=>(value||'').split(/\s+/).filter(c=>c&&!['bulk-cell','bulk-slot','bulk-on'].includes(c)).join(' ');
+ const strip=value=>(value||'').split(/\s+/).filter(c=>c&&!['bulk-cell','bulk-slot','bulk-on','table-row-hover','row-actions-open'].includes(c)).join(' ');
  return strip(m.oldValue)===strip(m.target.getAttribute('class'));
 }
 observe.observe(table,{childList:true,subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['style','class','contenteditable']});
