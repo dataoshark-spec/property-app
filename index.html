@@ -1591,6 +1591,16 @@ try{
      decorative icons and text only when the row can display them. */
   .gen-btn,.dup-btn{content-visibility:hidden}
   .gen-open :is(.gen-btn,.dup-btn),tr:is(.row-actions-open,:focus-within) :is(.gen-btn,.dup-btn){content-visibility:visible}
+  /* Skip hidden action panels when hit-testing desktop rows. Their trigger
+     stays available, and keyboard focus, open actions and expanded notes
+     retain their normal overflow. Keep room for the row's painted edges. */
+  @media (hover:hover) and (pointer:fine){
+    #tableWrap .tbody-wrap tbody tr[data-id]:not(.exp-open,:focus-within,.row-actions-open){clip-path:inset(-12px)}
+    #tableWrap:not(.gen-open) tr:not(.row-actions-open,:focus-within) :is(.gen-btn,.dup-btn){display:none}
+    @starting-style{
+      #tableWrap tr.row-actions-open :is(.gen-btn,.dup-btn){transform:translateX(-100%)}
+    }
+  }
   .gen-btn,.dup-btn{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
   /* Shared vector masks keep the original strokes and inherit the button colour. */
   .gen-btn::before,.dup-btn::before{content:"";width:13px;height:13px;flex:none;background:currentColor;forced-color-adjust:none;}
@@ -4740,7 +4750,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.28F";
+const APP_VERSION = "2026.12.28G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
