@@ -4763,7 +4763,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29I";
+const APP_VERSION = "2026.12.29J";
 // A slow or coalesced out-and-back touch can end inside Chrome's tap radius.
 function outsideTouch(event,start){
   const far=p=>Math.hypot(p.clientX-start.x,p.clientY-start.y)>8;
@@ -5775,7 +5775,7 @@ const listCounter=(()=>{
   button.addEventListener("click",e=>{
     if(ignoreClick&&e.detail!==0){ignoreClick=false;return;}
     ignoreClick=false;mode=mode==="links"?"total":"links";pages=[];page=0;
-    touchFeedback(15);
+    touchFeedback(10);
     try{if(storageOK)localStorage.setItem(KEY,mode);}catch(err){}
     layout();
   });
@@ -6875,7 +6875,7 @@ document.getElementById("fltClearAll").addEventListener("click", () => {
   applyFilter();
   if(hadFloor)onLocalChange("settings");
   toast("已清除所有欄位篩選");
-  touchFeedback(10);
+  touchFeedback(15);
 });
 // 篩選時可能已重建表頭。回到同欄，只有從指標開啟才暫時隱去焦點框。
 let pointerFilterHeader=null;
@@ -10160,7 +10160,7 @@ lpInput.addEventListener("keydown", e=>{
 });
 document.getElementById("lpDone").addEventListener("click",()=>finishLinkEditor(true));
 document.getElementById("lpClose").addEventListener("click",()=>finishLinkEditor(false));
-document.getElementById("lpClear").addEventListener("click", ()=>{ lpSession++; lpInput.value=""; lpRefresh(); lpInput.focus(); });
+document.getElementById("lpClear").addEventListener("click", ()=>{ if(lpInput.value)touchFeedback(10); lpSession++; lpInput.value=""; lpRefresh(); lpInput.focus(); });
 document.getElementById("lpPaste").addEventListener("click", ()=>{
   const session = ++lpSession, before = lpInput.value;
   const current = () => session === lpSession && lpop.classList.contains("show") && lpInput.value === before;
@@ -10229,13 +10229,47 @@ document.getElementById("viewBtn").addEventListener("click", () => {
 // Chrome can stop an inertial scroll on the first tap without sending click.
 // Reuse the normal click handlers for short stationary taps during a list fling.
 function setupListSwitchTaps(buttons){
-  let lastScroll=-Infinity, press=null;
+  let lastScroll=-Infinity, press=null, lastCardScroll=-Infinity, searchTap=null;
+  // Chrome can consume the first click to stop a card fling. Do not synthesize
+  // a click or edit the input; focus only on an unambiguous single-finger tap.
+  const dropSearchTap=()=>{searchTap=null;};
+  const canFocusSearch=()=>viewMode==="card" && listView.classList.contains("active") &&
+    !document.hidden && !_overlayLock && !composingSearch && !searchEl.disabled &&
+    !searchEl.readOnly && document.activeElement!==searchEl;
+  const trackSearch=e=>{
+    if(searchTap && e.pointerType==="touch" && (!e.isPrimary || outsideTouch(e,searchTap)))dropSearchTap();
+  };
+  const passive={passive:true};
+  searchEl.addEventListener("pointermove",trackSearch,passive);
+  searchEl.addEventListener("pointerup",trackSearch,passive);
+  searchEl.addEventListener("pointercancel",dropSearchTap,passive);
+  searchEl.addEventListener("touchcancel",dropSearchTap,passive);
+  searchEl.addEventListener("touchmove",e=>{
+    if(searchTap && (e.touches.length!==1 || outside(searchTap,e.touches[0])))dropSearchTap();
+  },passive);
+  searchEl.addEventListener("touchend",e=>{
+    const start=searchTap,t=e.changedTouches[0];
+    dropSearchTap();
+    if(!start || e.defaultPrevented || e.touches.length || e.changedTouches.length!==1 ||
+       outside(start,t) || e.timeStamp-start.time>350 || !canFocusSearch() ||
+       document.activeElement!==start.focus || document.elementFromPoint(t.clientX,t.clientY)!==searchEl)return;
+    searchEl.focus({preventScroll:true});
+  },passive);
+  window.addEventListener("blur",dropSearchTap);
+  document.addEventListener("visibilitychange",dropSearchTap);
+  document.addEventListener("scrollend",()=>{lastCardScroll=-Infinity;},passive);
   const cancel=()=>{press=null;};
   document.addEventListener("scroll",e=>{
     if(e.target===document || e.target.classList?.contains("tbody-wrap"))lastScroll=performance.now();
+    if(e.target===document && viewMode==="card")lastCardScroll=lastScroll;
   },{capture:true,passive:true});
   document.addEventListener("touchstart",e=>{
+    dropSearchTap();
     if(e.touches.length!==1){if(press)press.moved=true;return;}
+    if(e.target===searchEl && performance.now()-lastCardScroll<140 && !e.defaultPrevented && canFocusSearch()){
+      const t=e.touches[0];
+      searchTap={id:t.identifier,x:t.clientX,y:t.clientY,time:e.timeStamp,tolerance:8,focus:document.activeElement};
+    }
     cancel();
     const button=e.target.closest("button");
     if(!buttons.includes(button)||button.disabled)return;
@@ -18111,7 +18145,7 @@ let syncConnected = false, syncEmail = null;
     if (!gisReady()){ toast("Google 服務尚未載入","請稍候再試。"); return; }
     if (connecting){ toast("連結中…"); return; }
     fileAction?.abort();
-    if(upload)touchFeedback(15);
+    touchFeedback(upload ? 15 : 10);
     fileAction = new AbortController();
     const {signal} = fileAction;
     let progress, target;
