@@ -4762,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29E";
+const APP_VERSION = "2026.12.29F";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10082,6 +10082,17 @@ document.getElementById("coverVT").addEventListener("click", e=>{
   viewMode = (b.dataset.vm === "table") ? "table" : "card"; saveViewMode();
   openList("");
 });
+// Only explicit list actions give feedback. Entry, automatic resets and sync stay silent.
+function buzzListSwitch(){
+  try {
+    if (!window._saveBlocked && matchMedia("(pointer:coarse)").matches) navigator.vibrate?.(15);
+  } catch (_) {}
+}
+function toggleListEditing(){
+  const next = !editMode;
+  setEditMode(next);
+  if (editMode === next) buzzListSwitch();
+}
 let switchingListView = false;
 document.getElementById("viewBtn").addEventListener("click", () => {
   const vm = (viewMode === "table") ? "card" : "table";   // 一顆按鈕:在卡片/表格之間切換
@@ -10097,6 +10108,7 @@ document.getElementById("viewBtn").addEventListener("click", () => {
   } finally { switchingListView = false; }
   tableWrap.classList.remove("gen-open");   // 收起手機的生成面板,避免狀態殘留
   setViewMode(vm);
+  if (viewMode === vm) buzzListSwitch();
 });
 // Chrome can stop an inertial scroll on the first tap without sending click.
 // Reuse the normal click handlers for short stationary taps during a list fling.
@@ -10175,7 +10187,7 @@ function setupSwitchPreview(button){
 }
 setupSwitchPreview(document.getElementById("modeBtn"));
 setupSwitchPreview(document.getElementById("expFocusBtn"));
-document.getElementById("modeBtn").addEventListener("click", () => setEditMode(!editMode));
+document.getElementById("modeBtn").addEventListener("click", toggleListEditing);
 
 function getFilteredItems(linkSelections = linkFilterState,skipField="",ids=linkSlotIds()){
   if(activeLinkLookup)return items.filter(item=>ids.some(slot=>matchesLinkLookup(item,slot)));
@@ -11147,7 +11159,7 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     flushEditing();                       // 正在編輯的格先落地,避免重繪時漏存
     if (document.getElementById("saveErrorRetry")) return;
-    setEditMode(!editMode);
+    toggleListEditing();
     toast(editMode ? "編輯模式" : "正常模式");
     return;
   }
@@ -15379,7 +15391,19 @@ function applyExpFocus(){
   const b = document.getElementById("expFocusBtn");
   if (b){ b.classList.toggle("on", expFocus); b.setAttribute("aria-pressed", expFocus ? "true" : "false"); }
 }
-(function(){ const b = document.getElementById("expFocusBtn"); if (b) b.addEventListener("click", () => { expFocus = !expFocus; saveExpFocus(); applyExpFocus(); onLocalChange("settings",{focusToggle:true}); noticeAfterStorage(expFocus ? "展開聚焦：開" : "展開聚焦：關"); }); applyExpFocus(); })();
+(function(){
+  const b = document.getElementById("expFocusBtn");
+  if (b) b.addEventListener("click", () => {
+    const next = !expFocus;
+    expFocus = next;
+    saveExpFocus();
+    applyExpFocus();
+    onLocalChange("settings",{focusToggle:true});
+    if (expFocus === next) buzzListSwitch();
+    noticeAfterStorage(expFocus ? "展開聚焦：開" : "展開聚焦：關");
+  });
+  applyExpFocus();
+})();
 
 // 游標是否緊鄰「連結」標籤之後(允許中間隔著零寬錨點)——用來決定貼上時要不要補分隔
 function caretAfterChip(ed){
