@@ -4762,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29B";
+const APP_VERSION = "2026.12.29C";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7897,7 +7897,7 @@ function stageFirstGrid(list){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)takeFirstGrid();});
 window.addEventListener("pagehide",takeFirstGrid);
 
-function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searching=false,tabSwitch=false){
+function renderTable(list, reopening, modeSwitch, preservePane=false,addedId,searching=false,tabSwitch=false){
   const staged=takeFirstGrid();
   hideNeedHover();
   const head = tHeadHTML();
@@ -8036,7 +8036,7 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
   const bodyTable = `<table class="ptable ${cls}" style="min-width:${mw}px"><colgroup>${cols}</colgroup><tbody>${rows}</tbody></table>`;
   // 兩張表共用欄寬及同一個原生捲動區，表頭固定在捲動區頂端。
   clearNeedPin();
-  if(syncing && oldScroll){
+  if(preservePane && oldScroll){
     oldScroll.querySelector(".table-scroll-content").innerHTML=header+bodyTable;
   }else{
     tableWrap.innerHTML = `<div class="tbody-wrap"><div class="table-scroll-content">${header}${bodyTable}</div></div>`;
@@ -8049,8 +8049,8 @@ function renderTable(list, reopening, modeSwitch, syncing=false,addedId,searchin
     bodyWrap.querySelector("tbody").replaceWith(staged.body);
   }
   tableWrap.hidden = false;
-  if(syncing || sTop)bodyWrap.scrollTop = sTop;
-  if(syncing || sLeft)bodyWrap.scrollLeft = sLeft;
+  if(preservePane || sTop)bodyWrap.scrollTop = sTop;
+  if(preservePane || sLeft)bodyWrap.scrollLeft = sLeft;
   observeTableHeader(headWrap, bodyWrap);
   bindTrashTouches();
   modeSource={body:bodyWrap.querySelector("tbody"),dataKey,edit:editMode,head,cols,addedId,otherRows:addedId?tableDataKey(list.filter(row=>row.id!==addedId)):null};
@@ -10242,10 +10242,14 @@ function retainAddressEditPositions(sorted){
   for(const {index,item} of pinned)result.splice(index,0,item);
   return result;
 }
-let _searchDeb = null, queuedSearch = null, appliedSearch = "";
+let _searchDeb = null, queuedSearch = null, appliedSearch = "", keepSearchPane = false;
 function applyFilter(reason,addedId,tabSwitch=false){
   if(!tabSwitch)forgetTabSnapshot();
   if (switchingListView) return;
+  // A pending search can finish during the first swipe, even with zero hits.
+  // Keep the same native scroller for this refresh, then consume the flag.
+  const preservePane=reason==="sync" || (reason==="search" && keepSearchPane);
+  keepSearchPane=false;
   clearTimeout(_searchDeb);
   queuedSearch = null;
   if(checkedFilterFrame!==null||checkedFilterTask!==null)cancelCheckedFilterRefresh();
@@ -10281,7 +10285,7 @@ function applyFilter(reason,addedId,tabSwitch=false){
   if (viewMode === "table"){
     cardsEl.hidden = true;
     syncTableMode();
-    const alreadyFitted=renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",reason==="sync",addedId,reason==="search",tabSwitch);
+    const alreadyFitted=renderTable(list,reason==="categoryCatalog" || reason==="reopenTable" || reason==="switchView" || reason==="search",reason==="toggleMode",preservePane,addedId,reason==="search",tabSwitch);
     if(alreadyFitted)return;
   } else {
     if (!tableWrap.hidden){
@@ -10481,7 +10485,7 @@ function queueSearch(event){
   queuedSearch=value;
   _searchDeb=setTimeout(filterSearchResults,150);
 }
-searchEl.addEventListener("focus",()=>{clearedSearch=false;});
+searchEl.addEventListener("focus",()=>{clearedSearch=false;keepSearchPane=false;});
 searchEl.addEventListener("compositionstart",()=>{
   composingSearch=true;
   clearedSearch=false;
@@ -10526,6 +10530,17 @@ searchClearBtn.addEventListener("click",()=>{
 function syncSearchHint(){
   tableWrap.classList.toggle("search-hint", !activeLinkLookup && (!!searchEl.value || document.activeElement === searchEl));
 }
+// Native panning can cancel the click that normally blurs the search input.
+// Leave composition to the keyboard and keep all table gestures native.
+// Run before the multi-select handler consumes a cell press.
+window.addEventListener("pointerdown",event=>{
+  if(event.pointerType!=="touch" || !event.isPrimary || document.activeElement!==searchEl ||
+     composingSearch || viewMode!=="table" || !tableWrap.contains(event.target))return;
+  keepSearchPane=queuedSearch!==null;
+  const end=searchEl.selectionEnd;
+  if(searchEl.selectionStart!==end)searchEl.setSelectionRange(end,end);
+  searchEl.blur();
+},{capture:true,passive:true});
 searchEl.addEventListener("focus", syncSearchHint);
 searchEl.addEventListener("blur", syncSearchHint);
 /* search-help:start */
