@@ -4763,7 +4763,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29J";
+const APP_VERSION = "2026.12.29K";
 // A slow or coalesced out-and-back touch can end inside Chrome's tap radius.
 function outsideTouch(event,start){
   const far=p=>Math.hypot(p.clientX-start.x,p.clientY-start.y)>8;
@@ -4801,7 +4801,7 @@ function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
   },watch);
   window.addEventListener('blur',()=>{if(actionTouch){actionTouch.moved=true;stop();}});
   window.addEventListener('click',e=>{
-    if(!e.detail||!actionTouch?.moved)return;
+    if(!e.detail||!(actionTouch?.moved || actionTouch?.cardClear))return;
     if(e.pointerType?e.pointerType!=='touch':!e.sourceCapabilities?.firesTouchEvents)return;
     if(e.pointerId>0&&e.pointerId!==actionTouch.id)return;
     actionTouch=null;
@@ -7422,7 +7422,9 @@ function syncToggleUI(){
   const ce = document.getElementById("cards");
   if (ce) ce.classList.toggle("cmode-view", !editMode);
 }
+let cardSearchTap=null;
 function syncTableMode(){
+  if(cardSearchTap && (viewMode!=="card" || !listView.classList.contains("active") || editMode!==cardSearchTap.edit))cardSearchTap=null;
   syncFilterTabsLayout();
   const app=document.getElementById("app");
   const tableActive=viewMode==="table" && listView.classList.contains("active");
@@ -10229,47 +10231,13 @@ document.getElementById("viewBtn").addEventListener("click", () => {
 // Chrome can stop an inertial scroll on the first tap without sending click.
 // Reuse the normal click handlers for short stationary taps during a list fling.
 function setupListSwitchTaps(buttons){
-  let lastScroll=-Infinity, press=null, lastCardScroll=-Infinity, searchTap=null;
-  // Chrome can consume the first click to stop a card fling. Do not synthesize
-  // a click or edit the input; focus only on an unambiguous single-finger tap.
-  const dropSearchTap=()=>{searchTap=null;};
-  const canFocusSearch=()=>viewMode==="card" && listView.classList.contains("active") &&
-    !document.hidden && !_overlayLock && !composingSearch && !searchEl.disabled &&
-    !searchEl.readOnly && document.activeElement!==searchEl;
-  const trackSearch=e=>{
-    if(searchTap && e.pointerType==="touch" && (!e.isPrimary || outsideTouch(e,searchTap)))dropSearchTap();
-  };
-  const passive={passive:true};
-  searchEl.addEventListener("pointermove",trackSearch,passive);
-  searchEl.addEventListener("pointerup",trackSearch,passive);
-  searchEl.addEventListener("pointercancel",dropSearchTap,passive);
-  searchEl.addEventListener("touchcancel",dropSearchTap,passive);
-  searchEl.addEventListener("touchmove",e=>{
-    if(searchTap && (e.touches.length!==1 || outside(searchTap,e.touches[0])))dropSearchTap();
-  },passive);
-  searchEl.addEventListener("touchend",e=>{
-    const start=searchTap,t=e.changedTouches[0];
-    dropSearchTap();
-    if(!start || e.defaultPrevented || e.touches.length || e.changedTouches.length!==1 ||
-       outside(start,t) || e.timeStamp-start.time>350 || !canFocusSearch() ||
-       document.activeElement!==start.focus || document.elementFromPoint(t.clientX,t.clientY)!==searchEl)return;
-    searchEl.focus({preventScroll:true});
-  },passive);
-  window.addEventListener("blur",dropSearchTap);
-  document.addEventListener("visibilitychange",dropSearchTap);
-  document.addEventListener("scrollend",()=>{lastCardScroll=-Infinity;},passive);
+  let lastScroll=-Infinity, press=null;
   const cancel=()=>{press=null;};
   document.addEventListener("scroll",e=>{
     if(e.target===document || e.target.classList?.contains("tbody-wrap"))lastScroll=performance.now();
-    if(e.target===document && viewMode==="card")lastCardScroll=lastScroll;
   },{capture:true,passive:true});
   document.addEventListener("touchstart",e=>{
-    dropSearchTap();
     if(e.touches.length!==1){if(press)press.moved=true;return;}
-    if(e.target===searchEl && performance.now()-lastCardScroll<140 && !e.defaultPrevented && canFocusSearch()){
-      const t=e.touches[0];
-      searchTap={id:t.identifier,x:t.clientX,y:t.clientY,time:e.timeStamp,tolerance:8,focus:document.activeElement};
-    }
     cancel();
     const button=e.target.closest("button");
     if(!buttons.includes(button)||button.disabled)return;
@@ -10677,7 +10645,7 @@ searchEl.addEventListener("input",queueSearch);
 searchEl.addEventListener("keydown",event=>{
   if((event.key==="Enter" || event.key==="Escape") && (composingSearch || event.isComposing || event.keyCode===229))event.stopPropagation();
 });
-searchClearBtn.addEventListener("click",()=>{
+function clearKeywordSearch(){
   keepSearchPane=false;
   if(composingSearch)searchEl.blur();
   composingSearch=false;
@@ -10688,7 +10656,70 @@ searchClearBtn.addEventListener("click",()=>{
   searchEl.value="";
   searchClearBtn.classList.remove("show");
   filterSearchResults();
-});
+}
+searchClearBtn.addEventListener("click",clearKeywordSearch);
+// Chrome can consume the first tap to stop a fling. Track only these two
+// controls, once per page, separately from the mode and bulk button groups.
+(()=>{
+  let lastScroll=-Infinity;
+  const passive={passive:true};
+  const drop=()=>{cardSearchTap=null;};
+  const leave=()=>{drop();lastScroll=-Infinity;};
+  const available=clear=>viewMode==="card" && listView.classList.contains("active") &&
+    !document.hidden && !_overlayLock && (clear || !composingSearch) && !searchEl.disabled && !searchEl.readOnly;
+  const hit=(el,t)=>el.contains(document.elementFromPoint(t.clientX,t.clientY));
+  const outside=(start,t)=>!t || t.identifier!==start.id || Math.hypot(t.clientX-start.x,t.clientY-start.y)>8;
+  document.addEventListener("scroll",e=>{
+    if(e.target===document && viewMode==="card")lastScroll=performance.now();
+  },passive);
+  document.addEventListener("scrollend",()=>{lastScroll=-Infinity;},passive);
+  window.addEventListener("blur",leave);
+  window.addEventListener("pagehide",leave);
+  window.addEventListener("popstate",leave);
+  document.addEventListener("visibilitychange",leave);
+  document.addEventListener("touchstart",e=>{
+    drop();
+    const el=e.target, clear=el===searchClearBtn;
+    if((!clear && el!==searchEl) || e.touches.length!==1 || e.defaultPrevented ||
+       performance.now()-lastScroll>=140 || !available(clear))return;
+    const t=e.touches[0];
+    if(clear){
+      if(!searchEl.value || searchClearBtn.disabled || !hit(el,t))return;
+      // The existing pointer guard discards only this touch's compatibility
+      // click, including after a cancellation or a new query. Next press resets it.
+      if(actionTouch)actionTouch.cardClear=true;
+    }else if(document.activeElement===searchEl)return;
+    cardSearchTap={el,clear,id:t.identifier,x:t.clientX,y:t.clientY,time:e.timeStamp,
+         focus:document.activeElement,value:searchEl.value,edit:editMode};
+  },{capture:true,passive:true});
+  const track=e=>{
+    if(cardSearchTap && e.pointerType==="touch" && (!e.isPrimary || outsideTouch(e,cardSearchTap)))drop();
+  };
+  const move=e=>{
+    if(cardSearchTap && (e.touches.length!==1 || outside(cardSearchTap,e.touches[0])))drop();
+  };
+  const end=e=>{
+    const start=cardSearchTap,t=e.changedTouches[0];
+    drop();
+    if(!start || e.currentTarget!==start.el || e.defaultPrevented || e.touches.length ||
+       e.changedTouches.length!==1 || outside(start,t) || e.timeStamp-start.time>350 ||
+       !available(start.clear) || document.activeElement!==start.focus || !hit(start.el,t))return;
+    if(start.clear){
+      if(searchClearBtn.disabled || start.value!==searchEl.value || start.edit!==editMode || actionTouch?.moved)return;
+      if(e.cancelable)e.preventDefault();
+      clearKeywordSearch();
+    }else if(document.activeElement!==searchEl)searchEl.focus({preventScroll:true});
+  };
+  for(const el of [searchEl,searchClearBtn]){
+    el.addEventListener("pointermove",track,passive);
+    el.addEventListener("pointerup",track,passive);
+    el.addEventListener("pointercancel",drop,passive);
+    el.addEventListener("touchcancel",drop,passive);
+    el.addEventListener("touchmove",move,passive);
+    el.addEventListener("touchend",end,{passive:el===searchEl});
+  }
+  for(const name of ["input","compositionstart","compositionupdate","compositionend"])searchEl.addEventListener(name,drop);
+})();
 // 搜尋提示:點進搜尋框就點亮可搜尋欄位;離開時若沒有文字才熄滅
 function syncSearchHint(){
   tableWrap.classList.toggle("search-hint", !activeLinkLookup && (!!searchEl.value || document.activeElement === searchEl));
