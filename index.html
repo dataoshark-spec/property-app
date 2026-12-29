@@ -1007,6 +1007,7 @@ try{
   .th-flt:focus-visible{outline:1px solid currentColor;outline-offset:-2px;}
   @media(forced-colors:none){
     .th-flt[data-pointer-focus]:focus-visible,.ptable .tcat-trigger[data-pointer-focus]:focus-visible{outline:none;box-shadow:none;}
+    :is(#catManage,#sortBtn,.cat-tab)[data-pointer-focus]:focus-visible{outline:none;box-shadow:none;}
   }
   .th-flt .fmk{display:none;position:absolute;top:3px;right:3px;width:5px;height:5px;background:#FFCB47;clip-path:polygon(0 0,100% 0,100% 100%);pointer-events:none;}
   .th-flt.on .fmk{display:block;}
@@ -4762,7 +4763,74 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29H";
+const APP_VERSION = "2026.12.29I";
+// A slow or coalesced out-and-back touch can end inside Chrome's tap radius.
+function outsideTouch(event,start){
+  const far=p=>Math.hypot(p.clientX-start.x,p.clientY-start.y)>8;
+  return far(event)||event.getCoalescedEvents?.().some(far);
+}
+let actionTouch=null;
+function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
+(()=>{
+  const watch={capture:true,passive:true};
+  const controls='button,[role="button"],.fopt,.bulk-value,.bulk-clear,.link-none-check,.mark-inheritance,.ix-group,.tneed,.tneed-close,.card[data-id],.tchip,.cat-btn,#f_due,input[type="checkbox"],input[type="radio"]';
+  function stop(){
+    window.removeEventListener('pointermove',track,true);
+    window.removeEventListener('pointerup',track,true);
+    window.removeEventListener('pointercancel',track,true);
+  }
+  function track(e){
+    const a=actionTouch;
+    if(!a||a.id!==e.pointerId)return;
+    if(e.type==='pointercancel'||outsideTouch(e,a))a.moved=true;
+    if(a.moved||e.type!=='pointermove')stop();
+  }
+  window.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary){
+      if(actionTouch&&e.pointerType==='touch'){actionTouch.moved=true;stop();}
+      return;
+    }
+    if(actionTouch){stop();actionTouch=null;}
+    if(e.pointerType!=='touch'||e.button!==0)return;
+    const control=e.target.closest(controls);
+    if(!control||control.closest('.thead-wrap,.col-resize')||control.matches('#viewBtn,#modeBtn,#expFocusBtn'))return;
+    actionTouch={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    window.addEventListener('pointermove',track,watch);
+    window.addEventListener('pointerup',track,watch);
+    window.addEventListener('pointercancel',track,watch);
+  },watch);
+  window.addEventListener('blur',()=>{if(actionTouch){actionTouch.moved=true;stop();}});
+  window.addEventListener('click',e=>{
+    if(!e.detail||!actionTouch?.moved)return;
+    if(e.pointerType?e.pointerType!=='touch':!e.sourceCapabilities?.firesTouchEvents)return;
+    if(e.pointerId>0&&e.pointerId!==actionTouch.id)return;
+    actionTouch=null;
+    e.preventDefault();e.stopImmediatePropagation();
+  },true);
+  // Preserve the return target. Only pointer entry hides its ring until keyboard navigation.
+  const launcher='#catManage,#sortBtn,.cat-tab';
+  let pointer=null;
+  window.addEventListener('pointerdown',e=>{
+    if(e.isPrimary)pointer=e.target.closest(launcher);
+  },watch);
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape')return;
+    if(pointer)pointer.removeAttribute('data-pointer-focus');
+    pointer=null;
+    e.target.closest?.(launcher)?.removeAttribute('data-pointer-focus');
+  },true);
+  document.addEventListener('focusin',e=>{
+    if(e.target===pointer)pointer.setAttribute('data-pointer-focus','');
+  });
+  document.addEventListener('focusout',e=>{
+    if(e.target.matches?.(launcher))e.target.removeAttribute('data-pointer-focus');
+  });
+})();
+function touchFeedback(ms){
+  try{
+    if(!window._saveBlocked && matchMedia('(pointer:coarse)').matches)navigator.vibrate?.(ms);
+  }catch(_){}
+}
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -5707,6 +5775,7 @@ const listCounter=(()=>{
   button.addEventListener("click",e=>{
     if(ignoreClick&&e.detail!==0){ignoreClick=false;return;}
     ignoreClick=false;mode=mode==="links"?"total":"links";pages=[];page=0;
+    touchFeedback(15);
     try{if(storageOK)localStorage.setItem(KEY,mode);}catch(err){}
     layout();
   });
@@ -6033,6 +6102,7 @@ filterMatches.onclick=()=>{
   }
   colFilter[fltField]=checked.size?checked:null;
   commitCheckedFilter();
+  if(controls.length)touchFeedback(10);
 };
 
 const colFilter = { cat:null, layout:null, floor:null, agent:null, store:null, name:null, addr:null, tel:null, note:null };
@@ -6161,6 +6231,7 @@ function openDueCalendar(opener){
       dueDraft.roc=roc;
       setDueDraftRange(validRange(draft)?draft:null);
       if(same)notifyUnchanged();
+      if(!same)touchFeedback(15);
     }
     if(fltField==="due")opener.focus({preventScroll:true});
   }
@@ -6184,6 +6255,7 @@ function openDueCalendar(opener){
     if("rangeCancel" in a)return finish();
     if("rangePrev" in a||"rangeNext" in a)month=first(month,"rangePrev" in a?-1:1);
     if("rangeFormat" in a)roc=!roc;
+    if("rangeFormat" in a || ("rangeClear" in a && (draft.start!=null||draft.end!=null)))touchFeedback(10);
     if("rangeClear" in a){draft.start=draft.end=null;editing="start";error="";}
     if(a.rangeEdit){
       editing=a.rangeEdit;error="";
@@ -6195,6 +6267,7 @@ function openDueCalendar(opener){
       if(editing==="end"&&draft.start!=null&&day<draft.start)error="迄日不能早於起日";
       else if(editing==="start"&&draft.end!=null&&day>draft.end)error="起日不能晚於迄日";
       else{
+        if(draft[editing]!==day)touchFeedback(10);
         draft[editing]=day;
         editing=draft.end==null?"end":draft.start==null?"start":null;
         error="";
@@ -6204,6 +6277,7 @@ function openDueCalendar(opener){
   };
   render();
   calendar.showModal();calendar.scrollTop=0;
+  touchFeedback(10);
   const current=get('[data-range-day="'+new Date(anchor).toISOString().slice(0,10)+'"]');
   (current||get(".range-days button")).focus({preventScroll:true});
 }
@@ -6273,6 +6347,7 @@ function makeInkChoiceMenu(menu,root,clip,onSelect){
     button.setAttribute("aria-expanded","true");
     menu.hidden=false;
     position();
+    if(anchor)touchFeedback(10);
     if(anchor)menu.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
   }
   menu.addEventListener("keydown",e=>{
@@ -6300,6 +6375,7 @@ const linkInkChoice=makeInkChoiceMenu(document.getElementById("linkInkMenu"),lin
   if(slot==="renamed")platformEdit.draft.renamedLinkTextColor=mode;
   else if(draftSlot(Number(slot)))draftSlot(Number(slot)).ink=mode;
   renderLinkSettings();
+  touchFeedback(10);
 });
 window.visualViewport?.addEventListener("resize",linkInkChoice.position);
 window.visualViewport?.addEventListener("scroll",linkInkChoice.position);
@@ -6420,7 +6496,7 @@ function showLinkTab(manage){
   }else renderLinkFilter();
 }
 for(const tab of linkTabs){
-  tab.addEventListener("click",()=>showLinkTab(tab===linkTabs[1]));
+  tab.addEventListener("click",()=>{const change=tab.getAttribute("aria-selected")!=="true";showLinkTab(tab===linkTabs[1]);if(change)touchFeedback(10);});
   tab.addEventListener("keydown",e=>{
     if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
     e.preventDefault();
@@ -6440,6 +6516,7 @@ function openLinkFilter(trigger){
   lockOverlay(trigger);
   syncLinkFilterTriggers();
   focusTrapEl(document.getElementById("linkFilterX"));
+  touchFeedback(10);
 }
 function closeLinkFilter(){
   if (!linkFilterBg.classList.contains("open")) return;
@@ -6483,11 +6560,13 @@ function applyLinkDialog(){
   if(filtered){linkFilterState=selected;saveLinkFilterState();}
   closeLinkFilter();
   if(edited || filtered)applyFilter();else notifyUnchanged();
+  if(edited||filtered)touchFeedback(15);
 }
 document.getElementById("platformCancel").addEventListener("click",closeLinkFilter);
 document.getElementById("platformApply").addEventListener("click",applyLinkDialog);
 document.getElementById("linkFilterApply").addEventListener("click",applyLinkDialog);
 document.getElementById("linkFilterClear").addEventListener("click", () => {
+  if(anyLinkFilter()||Object.keys(linkFilterDraft||{}).length)touchFeedback(10);
   clearLinkFilters();
   closeLinkFilter();
   applyFilter();
@@ -6604,16 +6683,25 @@ function columnOptionCounts(field,word=noteKeyword){
  return counts;
 }
 const fltBg = document.getElementById("fltBg");
+let openedCriteria;
+function filterCriteria(){
+  if(fltField==="note")return JSON.stringify([noteKeyword,[...(colFilter.note||[])].sort()]);
+  if(fltField==="price")return JSON.stringify(fltP);
+  if(fltField==="due")return JSON.stringify([[...dueDraft.values].sort(),dueDraft.range]);
+  return JSON.stringify([[...(colFilter[fltField]||[])].sort(),fltField==="floor"?fltF:null]);
+}
 function openColFlt(f,trigger){
   closeOtherOverlays("flt"); tableWrap.classList.remove("gen-open");
   fltField = f;
   dueDraft=f==="due"?{values:new Set(dueFilter),range:dueRange,roc:true}:null;
   resetFilterSearch(f);
+  openedCriteria=filterCriteria();
   document.getElementById("fltGen").hidden = f !== "due" || tableRowActionsBlocked() || !window.matchMedia("(hover: none)").matches;
   splitFieldHeading(document.getElementById("fltTitle"),"篩選",(T_COLS[T_FIELDS.indexOf(f)]||FLT_NAME[f]||f)+"選擇");
   document.getElementById("fltClear").textContent = "清除此欄篩選";
   renderFltBody({opening:true});
   fltBg.classList.add("open");
+  touchFeedback(10);
   document.getElementById("fltBody").scrollTop=0;
   const panel=fltBg.querySelector(".fpanel");
   panel.style.removeProperty("--initial-filter-height");
@@ -6748,17 +6836,21 @@ function renderFltBody({opening=false}={}){
 document.getElementById("fltX").addEventListener("click", closeColFlt);
 document.getElementById("fltDone").addEventListener("click",()=>{
   if(composingFilter||dueCalendar.open)return;
+  const edited=openedCriteria!==filterCriteria();
   const unchanged=fltField==="due" && applyDueDraft()===false;
   closeColFlt();
   if(unchanged)notifyUnchanged();
+  if(edited&&!unchanged)touchFeedback(15);
 });
 document.getElementById("fltGen").addEventListener("click", () => {
   if(fltField!=="due" || tableRowActionsBlocked())return;
   closeColFlt();
   tableWrap.classList.add("gen-open");
+  touchFeedback(10);
 });
 document.getElementById("fltClear").addEventListener("click", () => {
 
+  const prior=filterCriteria();
   const wasFloor=fltField==="floor";
   const changedFloor=wasFloor && (floorRangeOn() || !!colFilter.floor?.size);
   if(fltField==="note")noteKeyword="";
@@ -6766,12 +6858,13 @@ document.getElementById("fltClear").addEventListener("click", () => {
   if(wasFloor){Object.assign(fltF,{lo:null,hi:null,totalLo:null,totalHi:null});colFilter.floor=null;}
   else if (fltField === "due"){
     dueDraft.values.clear();dueDraft.range=null;
-    renderFltBody();document.getElementById("fltBody").scrollTop=0;return;
+    if(prior!==filterCriteria())touchFeedback(10);renderFltBody();document.getElementById("fltBody").scrollTop=0;return;
   }
   else if (fltField === "price"){ fltP.lo = null; fltP.hi = null; } else if (fltField){ colFilter[fltField] = null; }
   saveColFilterState();
   renderFltBody();document.getElementById("fltBody").scrollTop=0; applyFilter();
   if(changedFloor)onLocalChange("settings",{choiceCommit:true});
+  if(prior!==filterCriteria())touchFeedback(10);
 });
 fltBg.addEventListener("click", e => { if (e.target === fltBg) closeColFlt(); });
 document.getElementById("fltClearAll").addEventListener("click", () => {
@@ -6782,6 +6875,7 @@ document.getElementById("fltClearAll").addEventListener("click", () => {
   applyFilter();
   if(hadFloor)onLocalChange("settings");
   toast("已清除所有欄位篩選");
+  touchFeedback(10);
 });
 // 篩選時可能已重建表頭。回到同欄，只有從指標開啟才暫時隱去焦點框。
 let pointerFilterHeader=null;
@@ -7101,6 +7195,7 @@ function showFieldOrder(focus,align="nearest"){
     d.line.classList.remove("dragging");
     if(apply){
       move(d.line,d.to);
+      if(d.from!==d.to)touchFeedback(10);
       // Re-inserting the focused row can send Esc to the page underneath.
       if(!dialog.contains(document.activeElement))d.line.firstElementChild.focus({preventScroll:true});
     }
@@ -7117,6 +7212,7 @@ function showFieldOrder(focus,align="nearest"){
     const {line,id,start,top}=p,nodes=Array.from(list.children),from=nodes.indexOf(line);
     drag={id,line,nodes,start,y:start,top,h:line.getBoundingClientRect().height,from,to:from};
     line.classList.add("dragging");
+    touchFeedback(15);
     line.firstElementChild.focus({preventScroll:true});
   }
   function checkDirection(point,time){
@@ -7190,6 +7286,7 @@ function showFieldOrder(focus,align="nearest"){
       if(changed){
         try{saveFieldOrder(f,snapshot,keys);}
         catch(err){dialog.querySelector("[role=alert]").textContent=err.message;return;}
+        touchFeedback(15);
         if(fltField===f){
           const body=document.getElementById("fltBody"),top=body.scrollTop;
           renderFltBody();body.scrollTop=top;
@@ -7236,7 +7333,7 @@ function showFieldOrder(focus,align="nearest"){
     const mobileHold=e.pointerType==="touch" && matchMedia("(pointer:coarse)").matches;
     const timer=setTimeout(()=>{
       abort();
-      if(cancelledPickerPress(source.row,e.pointerId) || !source.row.isConnected ||
+      if(actionSwept(e.pointerId) || cancelledPickerPress(source.row,e.pointerId) || !source.row.isConnected ||
          !source.row.getClientRects().length || document.getElementById("fieldOrder"))return;
       // A category name starts a list drag at 6px, before the 9px hold tolerance.
       if(mobileHold && source.row.matches(".cat-color[data-dragged]"))return;
@@ -9004,6 +9101,7 @@ tableWrap.addEventListener("click", e=>{
       markDeleted([it.id]); saveDeleted();
       items = items.filter(x => x.id !== it.id); saveItems(); onLocalChange("data");
       tr.classList.add("trow-removing"); setTimeout(()=>applyFilter(), 220);
+      touchFeedback(18);
     });
     return;
   }
@@ -9093,6 +9191,7 @@ function applyCatChoice(key,explicitSave=false){
     }
     if(key)chosenEmptyCats.delete(item.id);else chosenEmptyCats.add(item.id);
     window.scheduleSync?.();
+    touchFeedback(15);
     const closed=closeCatMenuAndFocus();
     if(!window.applyCategoryCells?.(PropertyCore.local().current,[item.id]))applyFilter();
     return closed;
@@ -9346,6 +9445,7 @@ function bindCategoryAction(dialog,validateName,submit){
   },{once:true});
   document.body.append(dialog);
   dialog.showModal();
+  touchFeedback(10);
   if(input&&matchMedia("(pointer:fine)").matches)input.focus({preventScroll:true});
   if(!input)dialog.querySelector("[data-category-cancel]").focus({preventScroll:true});
 }
@@ -9359,6 +9459,7 @@ function openCategoryRename(oldKey,opener,onRenamed){
     try{commitCategoryChange(snapshot,oldKey,newKey);}
     catch(error){hint.textContent="尚未儲存。"+error.message;return;}
     dialog.close();onRenamed?.(newKey);toastCategoryResult("已重新命名",snapshot.count,"，未更新物件");
+    touchFeedback(15);
   });
 }
 
@@ -9420,6 +9521,7 @@ function installCategoryAdd(menu,form){
     if(closeCatMenuAndFocus() && existing && !changed){notifyUnchanged();return;}
     if(!existing){renderCover();renderTabs();renderCatOptions();}
     applyFilter();
+    if(!existing || changed)touchFeedback(15);
   });
 }
 function fitCategoryMenu(menu,anchor,gap,clip){
@@ -9631,12 +9733,15 @@ function openCatMenu(trigger,keyboard=false){
     const button=event.target.closest(".catmenu-opt");
     if(!button||!catTrigger||button.closest("[hidden]")||input.parentElement.hasAttribute("data-composing"))return;
     const key=button.dataset.key;
+    const changedChoice=button.getAttribute("aria-pressed")!=="true";
     pick(key);
     // Only an explicit choice in an originally empty cell can commit immediately.
     if(!initial && !save.disabled)return applyCatChoice(key);
+    if(changedChoice)touchFeedback(10);
     button.focus({preventScroll:true});
   };
   catmenu.classList.add("show");
+  touchFeedback(10);
   positionTableCategoryMenu();
   catmenu.scrollTop=0;
   if(categorySheet.contains(catmenu))categorySheet.style.setProperty("--category-top",(-categorySheet.getBoundingClientRect().height/2)+"px");
@@ -9724,6 +9829,7 @@ function duplicateTableItem(sourceId){
   // 失敗時保留同一個新 id，既有重試視窗會儲存這一筆，不再新增另一筆。
   if(!saveItems())return;
   applyFilter();onLocalChange("data");
+  touchFeedback(15);
 }
 function revealNewItemCategory(category){
   if (!currentCat || currentCat === category) return;
@@ -9740,6 +9846,7 @@ function addTableRow(){
   // onLocalChange would persist the same addition a second time.
   const savedRow=saveItems({changedRow:it.id});
   if(savedRow)window.scheduleSync();
+  if(savedRow)touchFeedback(15);
   revealNewItemCategory(it.cat);
   applyFilter("add",savedRow?it.id:null);
   const row = tableWrap.querySelector(`tr[data-id="${it.id}"]`);
@@ -9945,6 +10052,7 @@ function openLinkPop(source,slot=Number(source.dataset.slot)){
   lpInput.value=propertyLocalPath(lpTableTarget.originalValue)||lpTableTarget.originalValue;
   lpTableTarget.initialValue=lpInput.value;
   lpop.classList.add("show");
+  touchFeedback(10);
   lpRefresh();
   lpop.classList.add("table-link-editor");
   positionTableLinkEditor();
@@ -9977,6 +10085,7 @@ function openLinkPopNeed(chip){
   lpInput.value = chip.getAttribute("data-url") || "";
   const r = chip.getBoundingClientRect();
   lpop.classList.add("show");
+  touchFeedback(10);
   lpRefresh();
   const w = lpop.offsetWidth;
   const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;   // clientWidth 不含捲軸;innerWidth 含捲軸會讓面板壓進捲軸底下,看起來跑出視窗外
@@ -10005,7 +10114,7 @@ function commitLink(refreshTable=true,explicit=false){
         commitTableNeedEditor(nd.ed);
       }
     }
-    closeLinkPop();if(explicit && unchanged)notifyUnchanged();return;
+    closeLinkPop();if(explicit && unchanged)notifyUnchanged();else if(explicit)touchFeedback(15);return;
   }
   if (!lpTableTarget){ closeLinkPop(); return; }
   const url = propertyTableLinkValue();
@@ -10024,6 +10133,7 @@ function commitLink(refreshTable=true,explicit=false){
   }
   closeLinkPop();
   if(explicit&&it&&field&&!changed)notifyUnchanged();
+  if(explicit&&changed)touchFeedback(15);
   if(refreshTable!==false&&changed&&activeLinkLookup){applyFilter();return;}
   if(refreshTable!==false&&it&&!getFilteredItems().some(d=>d.id===it.id)){applyFilter();return;}
   listCounter.refresh(getFilteredItems());
@@ -10086,13 +10196,14 @@ document.getElementById("coverVT").addEventListener("click", e=>{
   const b = e.target.closest("button"); if (!b) return;
   viewMode = (b.dataset.vm === "table") ? "table" : "card"; saveViewMode();
   openList("");
+  touchFeedback(15);
 });
-// Only explicit list actions give feedback. Entry, automatic resets and sync stay silent.
-function buzzListSwitch(){
-  try {
-    if (!window._saveBlocked && matchMedia("(pointer:coarse)").matches) navigator.vibrate?.(15);
-  } catch (_) {}
-}
+// Explicit actions only. Restoration and remote changes stay silent.
+function buzzListSwitch(){ touchFeedback(15); }
+
+
+
+
 function toggleListEditing(){
   const next = !editMode;
   setEditMode(next);
@@ -10408,9 +10519,9 @@ function showCover(){
 
 document.getElementById("cats").addEventListener("click", e => {
   const btn = e.target.closest(".cat-btn");
-  if (btn){ viewMode = "card"; saveViewMode(); openList(btn.dataset.cat); }   // 首頁點類別一律進卡片檢視
+  if (btn){ viewMode = "card"; saveViewMode(); openList(btn.dataset.cat); touchFeedback(10); }   // 首頁點類別一律進卡片檢視
 });
-document.getElementById("allBtn").addEventListener("click", () => { viewMode = "card"; saveViewMode(); openList(""); });
+document.getElementById("allBtn").addEventListener("click", () => { viewMode = "card"; saveViewMode(); openList(""); touchFeedback(10); });
 document.getElementById("coverSearch").addEventListener("click", function(){ viewMode = "card"; saveViewMode(); openList(""); searchEl.focus(); });
 desktopTabPointer.addEventListener("change", syncFilterTabsLayout);
 // Start on a tab (including pinned All) or a gap. Native touch and wheel
@@ -10471,8 +10582,10 @@ filterTabsRow.addEventListener("click", e => {
   if (btn) {
     exitSelectMode();
     if(activeLinkLookup)searchEl.value="";
+    const changedTab=currentCat!==btn.dataset.cat;
     currentCat=btn.dataset.cat;
     applyFilter("search",undefined,true);
+    if(changedTab)touchFeedback(10);
   }
 });
 const searchClearBtn=document.getElementById("searchClear");
@@ -10663,11 +10776,12 @@ document.getElementById("backBtn").addEventListener("click", showCover);
   const led = document.getElementById(ledId);
   if (!led) return;
   let lpTimer = null, longFired = false;
-  function startLP(){
+  function startLP(e){
     longFired = false; clearTimeout(lpTimer);
     lpTimer = setTimeout(function(){
+      if(actionSwept(e.pointerId))return;
       longFired = true;
-      if (navigator.vibrate){ try { navigator.vibrate(15); } catch(e){} }
+      touchFeedback(15);
       openSettings(led);
     }, 500);
   }
@@ -10771,6 +10885,7 @@ function setSort(key){
   reflectSortChoice();
   saveSort();
   applyFilter("sort");
+  touchFeedback(10);
   queueSortSave();
 }
 function fitSortMenu(){
@@ -10786,6 +10901,7 @@ function openSortSel(){
   if(typeof closeOtherOverlays==="function")closeOtherOverlays("sort");
   sortSel.classList.add("open");sortBtn.setAttribute("aria-expanded","true");
   fitSortMenu();
+  touchFeedback(10);
 }
 window.addEventListener("resize",fitSortMenu);
 window.visualViewport?.addEventListener("resize",fitSortMenu);
@@ -11099,6 +11215,7 @@ function askPropertyDelete(item, onYes, count = 1){
   const showName = !batch && tableFields().includes("name");
   const name = showName ? String(item?.name || "").trim() : "";
   askConfirm(title, detail, onYes, {recordDelete:true, subject:name, emptyName:showName && !name});
+  touchFeedback(10);
 }
 function askConfirm(title, detail, onYes, {recordDelete = false, subject = "", emptyName = false, action = "確定", dataReplace = false} = {}){
   confirmBg.classList.toggle("data-replace", dataReplace);
@@ -11278,6 +11395,7 @@ function finishFormLinkOptions(apply){
   }
   hideFormLinkOptions();
   if(unchanged)notifyUnchanged();else saveFormDraft();
+  if(apply&&!unchanged)touchFeedback(15);
   row.trigger.focus();
 }
 function openFormLinkOptions(slot){
@@ -11287,6 +11405,7 @@ function openFormLinkOptions(slot){
   formLinkOptionSlot=slot;formLinkOptionInitialName=linkName(row.names,slot);
   formLinkOptionName.value=formLinkOptionInitialName;formLinkOptionNone.checked=row.none;
   formLinkOptions.hidden=false;row.trigger.setAttribute("aria-expanded","true");
+  touchFeedback(10);
   formLinkOptionName.focus();formLinkOptionName.select();
 }
 document.getElementById("formLinkOptionCancel").addEventListener("click",()=>finishFormLinkOptions(false));
@@ -11411,6 +11530,7 @@ function todayROC(){
     const cur = rocToDate(value) || new Date();
     calY = cur.getFullYear(); calM = cur.getMonth();
     render(); calBg.classList.add("open");
+    touchFeedback(10);
     const panel = calBg.querySelector(".cal");
     if (panel){
       panel.scrollTop = 0;
@@ -11425,7 +11545,9 @@ function todayROC(){
   document.getElementById("calPrev").addEventListener("click", () => { calM--; if (calM<0){calM=11;calY--;} if (calY < 1912){ calY = 1912; calM = 0; } render(); });
   document.getElementById("calNext").addEventListener("click", () => { calM++; if (calM>11){calM=0;calY++;} render(); });
   function pickDate(value){
+    const was=calTarget.get();
     if(calTarget.set(value)===false)return;
+    if(was!==calTarget.get())touchFeedback(10);
     if(!calTarget.apply){closeCal();return;}
     const chosen=rocToDate(value);
     if(chosen&&(calY!==chosen.getFullYear()||calM!==chosen.getMonth())){
@@ -11448,7 +11570,7 @@ function todayROC(){
   }));
   unknownButton.addEventListener("click", () => { pickDate(UNKNOWN_DUE); });
   document.getElementById("calCancel").addEventListener("click", closeCal);
-  document.getElementById("calFmt").addEventListener("click", () => { calFmtROC = !calFmtROC; render(); });
+  document.getElementById("calFmt").addEventListener("click", () => { calFmtROC = !calFmtROC; render();touchFeedback(10); });
   calBg.addEventListener("click", e => { if (e.target === calBg) closeCal(); });
   if (F.due){ F.due.setAttribute("readonly",""); F.due.addEventListener("click", () => openCal(FORM_TARGET)); }
   window.openCalFor = openCal;   // 供表格編輯模式的到期日共用同一個日曆
@@ -11562,8 +11684,10 @@ function renderCatOptions(stage){
     const button=e.target.closest(".cselect-opt");
     if(!button||button.closest("[hidden]")||entry.hasAttribute("data-composing"))return;
     const key=button.dataset.key;
+    const changedChoice=button.getAttribute("aria-selected")!=="true";
     pick(key);
     if(!formCat && !save.disabled)return applyFormCatChoice(key);
+    if(changedChoice)touchFeedback(10);
     button.focus({preventScroll:true});
   };
 }
@@ -11578,6 +11702,7 @@ function applyFormCatChoice(key){
   setFormCat(key,true,color);
   closeCatSel();
   if(changed)saveFormDraft();
+  if(changed)touchFeedback(15);
 }
 function setFormCat(key,explicit=false,color=""){
   formCat=key||"";
@@ -11660,6 +11785,7 @@ window.visualViewport?.addEventListener("resize",positionOpenCategoryMenu);
 window.visualViewport?.addEventListener("scroll",positionOpenCategoryMenu);
 function openCatSel(){
   catSel.classList.add("open");
+  touchFeedback(10);
   // The swipe can start outside the list. Only intercept while the picker is open.
   modalBg.addEventListener("touchmove",claimDialogSwipe,{passive:false});
   catSelBtn.setAttribute("aria-expanded","true");
@@ -12347,6 +12473,7 @@ function saveFormNow(event){
   try{closeForm(null,isEdit?null:rec.id);}finally{switchingListView=previousSwitch;}
   applyFilter(isEdit?undefined:"add",isEdit?null:rec.id);window.scheduleSync();
   toast(isEdit?"已更新":"已新增");
+  touchFeedback(15);
 }
 
 function deleteItem(id){
@@ -12360,12 +12487,13 @@ function deleteItem(id){
     applyFilter();
     onLocalChange("data");
     toast("已刪除");
+    touchFeedback(18);
   });
 }
 
 document.getElementById("fab").addEventListener("click", () => {
   if (openNeedId && typeof closeNeedExp === "function") closeNeedExp();   // 有展開時先收合,避免殘留半吊子畫面
-  if (viewMode === "table") addTableRow(); else openForm(null);
+  if (viewMode === "table") addTableRow(); else {openForm(null);if(modalBg.classList.contains("open"))touchFeedback(15);}
 });
 
 // ---- Card interaction: tap = edit, long-press = multi-select delete ----
@@ -12473,6 +12601,7 @@ cardsEl.addEventListener("pointerdown", e => {
   }
   pressTimer = setTimeout(() => {
     card.classList.remove("lp-run");
+    if(actionSwept(e.pointerId)){endPress();return;}
     if (editMode && !selectMode){ card.classList.add("lp-done"); setTimeout(() => card.classList.remove("lp-done"), 460); }   // 畫滿後整圈亮一下作完成回饋
     if (selectMode) return;
     longPressed = true;
@@ -12675,7 +12804,7 @@ function trackTableActionTouch(e){
   const t = tableActionTouch;
   if (!t || t.id !== e.pointerId || t.held || t.released) return;
   const dx = t.x - e.clientX, dy = t.y - e.clientY;
-  if (!t.moved && Math.hypot(dx,dy) >= 3){
+  if (!t.moved && (t.button?.matches(tableActionSelector) ? outsideTouch(e,t) : Math.hypot(dx,dy)>=3)){
     t.moved = true;
     if (t.text) lastTouchTextTap=null;
     if (_tdelLp.t) _tdelLpCancel();
@@ -12762,7 +12891,7 @@ tableWrap.addEventListener("pointerdown", e => {
     if (!tableWrap.contains(btn)) return;
     if (tableActionTouch?.button === btn){
       const t = tableActionTouch;
-      if (t.blocked || t.scroller.scrollTop !== t.top || t.scroller.scrollLeft !== t.left){
+      if (actionSwept(t.id) || t.blocked || t.scroller.scrollTop !== t.top || t.scroller.scrollLeft !== t.left){
         _tdelLpCancel();
         return;
       }
@@ -13293,10 +13422,11 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    window.addEventListener("blur",abortDrag);
    window.addEventListener("resize",abortDrag);
  }
- function apply(next,handle,keyboard=false,position){
+ function apply(next,handle,keyboard=false,position,feedback=10){
    const x=position?.x??pane.scrollLeft,y=position?.y??pane.scrollTop;
    if(scope.isConnected && readRecord() && !window._saveBlocked && seq().join()!==next.join()){
      if(writeOrder(next)===false)return;
+     touchFeedback(feedback);
      refresh();
    }
    if(keyboard)handle.focus({preventScroll:true});
@@ -13392,6 +13522,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        window.removeEventListener("resize",abortDrag);
        d.compact=compactNoteDrag(scope,d.handle,d.y0,abortDrag,ended&&e.pointerType==="touch",grip);
      }else lift(d);
+     touchFeedback(15);
    }
    if(d.compact){d.compact.move(e);return}
    d.x=e.clientX;d.y=e.clientY;draw(d);
@@ -13410,7 +13541,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    if(d.float){d.x=e.clientX;d.y=e.clientY;draw(d,true);if(drag!==d)return}
    leave();
    if(!d.float){
-     if(!d.slip&&(!d.vertical||Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5))openMini(d.id,true);
+     if(!actionSwept(e.pointerId)&&!d.slip&&(!d.vertical||Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5))openMini(d.id,true);
    }
    else if(d.next)apply(d.next,d.handle);
  }
@@ -13469,6 +13600,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
      const to=order.indexOf(n)+dir;
      if(held||to<0||to>=order.length)return;
      active=n;order=insert(order,n,to);render(true);
+     touchFeedback(10);
      if(keyboard)rows.get(n).querySelector(".mini-grip").focus({preventScroll:true});
    }
    for(const n of order){
@@ -13513,6 +13645,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        const r=held.bounds,inside=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
        const offset=inside?dy+held.carry:0,to=inside?destination(offset):from;
        if(held.to!==to){
+         if(held.to<0)touchFeedback(15);
          held.to=to;
          const proposed=insert(order,n,to);
          row.classList.add("dragging");
@@ -13530,7 +13663,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        const r=rect(list);
        const dy=e.clientY-held.y;
        if(e.type==="pointerup"&&(held.to>=0||Math.abs(dy)>=3)&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
-         order=insert(order,n,destination(dy+held.carry));
+         {order=insert(order,n,destination(dy+held.carry));if(order.indexOf(n)!==held.from)touchFeedback(10);}
        held=null;render(true);
      };
    }
@@ -13540,7 +13673,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    node(footer,"done","button","完成").onclick=e=>{
      if(held)return;
      const unchanged=scope.isConnected && readRecord() && seq().join()===order.join();
-     leave();apply(order,handle,e.detail===0);
+     leave();apply(order,handle,e.detail===0,undefined,15);
      if(unchanged)notifyUnchanged();
    };
    dialog.oncancel=e=>{e.preventDefault();cancel()};
@@ -13549,6 +13682,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
    dialog.onclick=e=>{if(backdrop&&e.target===dialog)cancel(e);backdrop=false};
    rows.get(id).querySelector(".mini-grip").autofocus=true;
    dialog.show();
+   touchFeedback(10);
    document.addEventListener("focusin",containFocus,true);
  }
  for(const [id,handle] of handles){
@@ -13634,6 +13768,7 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   const next=swappedNeedOrder(needOrder(it),source,target);
   const saved=writeOrder(next);refresh();
   if(saved===false)return;
+  touchFeedback(10);
   if(keyboard)handles.get(source).focus({preventScroll:true});
  }
  function openMenu(sg,btn){
@@ -13673,6 +13808,7 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
   outsideHandler=e=>{if(menu&&!menu.contains(e.target)&&e.target!==btn&&!btn.contains(e.target))cleanup();};
   document.addEventListener("pointerdown",outsideHandler,true);
   menu.firstElementChild.focus({preventScroll:true});
+  touchFeedback(10);
  }
  function positionNoteMenu(){
   if(!menu||!menuAnchor)return;
@@ -13726,6 +13862,7 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
     const grip=btn.getBoundingClientRect(),ended=endNoteInput(scope);
     if(!drag||!scope.isConnected)return;
     drag.compact=compactNoteDrag(scope,btn,drag.y,()=>{suppressClick=true;cleanup()},ended&&e.pointerType==="touch",grip);
+    touchFeedback(15);
    }
    drag.compact.move(e);
   };
@@ -13735,8 +13872,10 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
    suppressClick=suppressClick||moved||!!drag.slip||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=6;
    cleanup();
    if(next&&scope.isConnected&&readRecord()&&!window._saveBlocked){
+     const changed=needOrder(readRecord()).join()!==next.join();
      const saved=writeOrder(next);refresh();
      if(saved!==false)compact.reveal();
+     if(saved!==false&&changed)touchFeedback(10);
    }
    // preventDefault(pointerdown) 不阻止 click；由 click 開啟替代選單。
   };
@@ -15854,6 +15993,7 @@ selDelete.addEventListener("click", () => {
     applyFilter();
     onLocalChange("data");
     toast(`已刪除 ${n} 筆物件`);
+    touchFeedback(18);
   };
   const [id] = selected;
   askPropertyDelete(n === 1 ? items.find(item => item.id === id) : null, removeSelected, n);
@@ -15919,7 +16059,7 @@ function downloadBackup(){
   try { a.click(); } finally { URL.revokeObjectURL(url); }
 }
 document.getElementById("exportBtn").addEventListener("click", () => {
-  try { downloadBackup(); toast("已開始下載備份檔"); }
+  try { downloadBackup();touchFeedback(15); toast("已開始下載備份檔"); }
   catch { toast("無法匯出備份檔","請稍後再試。"); }
 });
 // 「備份到 Google 雲端」的實作在下方 Google 雲端同步 IIFE 內(用獨立的 drive.file 授權,不影響同步)
@@ -15996,7 +16136,7 @@ function confirmApplyBackup(parsed, sourceSignal){
     cloud.textContent = "Google 雲端資料。";
     desc.append("\n同步後也會更新 ", cloud);
   }
-  const accept = () => { if (!sourceSignal?.aborted) applyBackup(parsed); };
+  const accept = () => { if (!sourceSignal?.aborted && applyBackup(parsed)) touchFeedback(15); };
   askConfirm("匯入備份檔？", desc, accept, {action:"匯入備份",dataReplace:true});
   sourceSignal?.addEventListener("abort", () => { if (confirmCb === accept) closeConfirm(); }, {once:true});
 }
@@ -16021,7 +16161,13 @@ importFile.addEventListener("change", e => {
     reader.readAsText(file);
   }catch(err){readFailed();}
 });
-document.getElementById("importBtn").addEventListener("click", () => importFile.click());
+function feedbackForTouchClick(e){
+  if(e.detail>0 && (e.pointerType==="touch" || e.sourceCapabilities?.firesTouchEvents))touchFeedback(10);
+}
+document.getElementById("importBtn").addEventListener("click", e=>{
+  feedbackForTouchClick(e);
+  importFile.click();
+});
 // ---- Settings page ----
 const settingsView = document.getElementById("settings");
 document.getElementById("windowsFileSettings").hidden = !supportsWindowsFiles();
@@ -16099,7 +16245,12 @@ function closeSettings(event){
   window.scrollTo(0,0);
 }
 for(const gear of [document.getElementById("coverGear"),listGear]){
-  gear.addEventListener("click",e=>{e.stopPropagation();openSettings(gear,e.detail>0);});
+  gear.addEventListener("click",e=>{
+    e.stopPropagation();
+    if(settingsView.classList.contains("active"))return;
+    openSettings(gear,e.detail>0);
+    if(settingsView.classList.contains("active"))feedbackForTouchClick(e);
+  });
 }
 settingsBack.addEventListener("click",closeSettings);
 (function(){ const v = document.getElementById("verLine"); if (v) v.textContent = "物件總覽 · 更新日 " + APP_VERSION; })();
@@ -16120,6 +16271,7 @@ document.getElementById("themePicker").addEventListener("click", e=>{
   renderTabs();                // 重繪篩選膠囊:選中類別的字色依新主題重算
   applyFilter();               // 重繪:類別膠囊字色會依新主題底色重新判斷
   onLocalChange("settings");   // 改主題也即時同步到雲端
+  touchFeedback(15);
 });
 
 const linkDeleteUI={
@@ -16170,6 +16322,7 @@ function openLinkRename(id){
   linkRenameInput.value=slot.name;
   linkRenameConfirm.disabled=true;
   linkRenameDialog.showModal();
+  touchFeedback(10);
   linkRenameInput.select();
 }
 linkRenameInput.addEventListener("input",()=>{
@@ -16184,6 +16337,7 @@ linkRenameDialog.querySelector("form").addEventListener("submit",e=>{
   slot.name=value;
   renderLinkSettings();
   linkRenameDialog.close();
+  touchFeedback(15);
 });
 linkRenameDialog.addEventListener("keydown",e=>{if(e.key==="Escape")e.stopPropagation();});
 function linkDeleteImpact(slot, records=items){
@@ -16230,12 +16384,14 @@ linkAddSlot.addEventListener("click",()=>{
   const slot={id,name:"連結 "+suffix,color:colors[Math.max(0,slots.length-4)%colors.length],ink:"auto"};
   platformEdit.draft.linkSlots=[...slots,slot];
   renderLinkSettings();
+  touchFeedback(15);
   linkSettingsRows.querySelector(`[data-link-slot="${id}"] .link-setting-rename`)?.focus();
 });
 function openLinkDelete(id){
   window.applyPropertyRefresh?.(true);
   const slot=draftSlot(id);if(!slot||window._saveBlocked)return;
   showLinkDeleteImpact(linkDeleteImpact(slot));
+  touchFeedback(10);
 }
 linkDeleteUI.cancel.addEventListener("click",closeLinkDeleteConfirmation);
 linkDeleteUI.dialog.addEventListener("cancel",e=>{e.preventDefault();closeLinkDeleteConfirmation();});
@@ -16250,6 +16406,7 @@ document.getElementById("linkDeleteConfirm").addEventListener("click",()=>{
   if(impact.signature!==pendingLinkDelete.signature){showLinkDeleteImpact(impact,true);return;}
   const slots=platformEdit.draft.linkSlots,index=slots.indexOf(slot);
   slots.splice(index,1);
+  touchFeedback(18);
   if(platformEdit.base.linkSlots.some(s=>s.id===slot.id)){
     platformEdit.draft.deletedLinkSlots.push(slot.id);
     platformEdit.removals.set(slot.id,impact);
@@ -16369,6 +16526,7 @@ function endLinkDrag(commit){
   linkSettingsRows.classList.remove("is-sorting");
   drag.rows.forEach(row=>{row.style.transform="";row.classList.remove("dragging");});
   if(commit)moveLinkSlot(drag.slot,drag.target);
+  if(commit && drag.from!==drag.target)touchFeedback(10);
   return true;
 }
 linkSettingsRows.addEventListener("pointerdown",e=>{
@@ -16387,6 +16545,7 @@ linkSettingsRows.addEventListener("pointermove",e=>{
   if(!linkDrag.row.classList.contains("dragging")){
     if(Math.abs(linkDrag.y-linkDrag.startY)<5)return;
     linkDrag.row.classList.add("dragging");
+    touchFeedback(15);
     linkSettingsRows.classList.add("is-sorting");
   }
   if(!linkDrag.frame)linkDrag.frame=requestAnimationFrame(paintLinkDrag);
@@ -16510,6 +16669,7 @@ const catInkChoice=makeInkChoiceMenu(document.getElementById("catInkMenu"),catBg
   if(!saved)return;
   showInkValue(button,saved.ink||"auto");
   paintCategoryPreview(row.querySelector(".cat-color"),saved);
+  touchFeedback(10);
 });
 
 function updateCatNewClear(){
@@ -16605,6 +16765,7 @@ function openCatManager(){
   sizeCatManager();
   catListEl.parentElement.scrollTop=0;
   document.getElementById("catCloseX").focus({preventScroll:true});
+  touchFeedback(10);
 }
 function closeCatManager(){
   cancelCatDrag?.();
@@ -16648,6 +16809,7 @@ function openCategoryDelete(oldKey,anchor,opener){
         option.textContent="—";
       }
       option.onclick=()=>{
+        if(replacement!==key)touchFeedback(10);
         replacement=key;
         for(const other of list.children){
           other.tabIndex=other===option?0:-1;
@@ -16685,6 +16847,7 @@ function openCategoryDelete(oldKey,anchor,opener){
     try{commitCategoryChange(snapshot,oldKey,replacement??"",true);}
     catch(error){hint.textContent="尚未刪除。"+error.message;return;}
     dialog.close();
+    touchFeedback(18);
     if(catBg.classList.contains("open")){
       const position=Array.prototype.indexOf.call(catListEl.children,anchor.closest(".cat-item"));
       renderCatList();
@@ -16813,6 +16976,7 @@ function openCategoryPalette(key,trigger){
       }else if(trigger?.matches(".cat-color"))paintCategoryPreview(trigger,saved);
     }
     close(event);
+    if(changed)touchFeedback(15);
     if(trigger?.hasAttribute("data-table-category-color") && catmenu.classList.contains("show"))closeCatMenuAndFocus();
     if(!changed && !clear)notifyUnchanged();
   }
@@ -16821,6 +16985,7 @@ function openCategoryPalette(key,trigger){
   dialog.addEventListener("cancel",event=>{event.preventDefault();close();});
   dialog.addEventListener("keydown",event=>event.stopPropagation());
   dialog.showModal();
+  touchFeedback(10);
   dialog.querySelector(".fo-palette-close").focus({preventScroll:true});
 }
 const linkPaletteHead=document.createElement("div");linkPaletteHead.className="link-palette-head";
@@ -16938,7 +17103,9 @@ cpkHexEl.addEventListener("change", () => {if(paletteLinkSlot())commitLinkPalett
 cpkHexEl.addEventListener("keydown", e => { if (e.key === "Enter"){ if(paletteLinkSlot())commitLinkPaletteHex(); cpkHexEl.blur(); cpkCommit(); } });
 palettePop.querySelector(".cpk-presets").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
+  const prior=currentPaletteLinkColor();
   cpkSet(b.dataset.c, true); cpkCommit();
+  if(prior!==currentPaletteLinkColor())touchFeedback(10);
 });
 function openPalette(btn){
   if(palettePop.classList.contains("open"))closePalette();
@@ -16951,6 +17118,7 @@ function openPalette(btn){
     closePalette();
     const current=slot==="renamed"?platformEdit?.draft.renamedLinkColor:draftSlot(slot)?.color;
     if(slot && current?.toUpperCase()===original?.toUpperCase())notifyUnchanged();
+    if(slot && current?.toUpperCase()!==original?.toUpperCase())touchFeedback(15);
   };
   bindColorSwipe(palettePop,()=>{
     if(paletteFor!==btn)return;
@@ -16975,6 +17143,7 @@ function openPalette(btn){
   });
   cpkSet(btn.dataset.color || "#8494A0", false);
   palettePop.classList.add("open");
+  touchFeedback(10);
   const r = btn.getBoundingClientRect();
   const pw = palettePop.offsetWidth, ph = palettePop.offsetHeight;
   const vw=link?document.documentElement.clientWidth:window.innerWidth;
@@ -17040,6 +17209,7 @@ document.getElementById("catDone").addEventListener("click", ()=>{
     }catch(error){toast("排序尚未儲存",error.message);return;}
   }
   closeCatManager();
+  if(!untouched)touchFeedback(15);
   if(untouched)notifyUnchanged();
 });
 catBg.addEventListener("click", e => { if (e.target === catBg) closeCatManager(); });
@@ -17053,6 +17223,7 @@ function addCategory(){
   renderCatList();
   resetCatNew();
   toast("已新增類別");
+  touchFeedback(15);
 }
 document.getElementById("catAdd").addEventListener("click", addCategory);
 catNewEl.addEventListener("keydown", e => {
@@ -17109,6 +17280,7 @@ function dragCategoryRow(down,handle,row){
     started=true;
     if(nameButton)handle.setAttribute('data-dragged','');
     catListEl.classList.add('is-dragging');row.classList.add('dragging');
+    touchFeedback(15);
   }
   if(!nameButton)start();
   handle.setPointerCapture(down.pointerId);
@@ -17181,7 +17353,7 @@ function dragCategoryRow(down,handle,row){
     if(handle.hasPointerCapture(down.pointerId))handle.releasePointerCapture(down.pointerId);
     catListEl.classList.remove('is-dragging');row.classList.remove('dragging');rows.forEach(el=>el.style.transform='');
     cancelCatDrag=null;
-    if(commit&&row.isConnected&&catBg.classList.contains('open'))moveCategoryRow(from,target);
+    if(commit&&row.isConnected&&catBg.classList.contains('open')){moveCategoryRow(from,target);if(from!==target)touchFeedback(10);}
   }
   if(down.pointerType==='touch')handle.addEventListener('touchmove',consumeDrag,{passive:false});
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
@@ -17249,7 +17421,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
   for(const type of ["pointermove","pointerup"])document.addEventListener(type,e=>{
     const t=reopening;
     if(!t)return;
-    if(e.pointerId!==t.id || Math.hypot(e.clientX-t.x,e.clientY-t.y)>=3 ||
+    if(e.pointerId!==t.id || actionSwept(t.id) || Math.hypot(e.clientX-t.x,e.clientY-t.y)>=3 ||
         !t.hit.contains(document.elementFromPoint(e.clientX,e.clientY)))reopening=null;
     else if(type==="pointerup")t.released=true;
   },true);
@@ -17939,6 +18111,7 @@ let syncConnected = false, syncEmail = null;
     if (!gisReady()){ toast("Google 服務尚未載入","請稍候再試。"); return; }
     if (connecting){ toast("連結中…"); return; }
     fileAction?.abort();
+    if(upload)touchFeedback(15);
     fileAction = new AbortController();
     const {signal} = fileAction;
     let progress, target;
@@ -18213,13 +18386,14 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     }
   }
   window.refreshLed = refreshLed;
+  function confirmManualSync(){touchFeedback(15);}
   window.ledAction = function(){
     if(!syncConnected || needReauth){connect();return;}
     if(inFlight && navigator.onLine && !window._saveBlocked){
       startLampPulse();
       showSyncWork();
     }
-    syncNow(false,true);
+    syncNow(false,true,confirmManualSync);
   };
   function fmtSyncTime(ts){ const d=new Date(ts); const p=n=>String(n).padStart(2,"0"); return d.getFullYear()+"/"+p(d.getMonth()+1)+"/"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()); }
   window.renderLastSync = function(){ const el=document.getElementById("gLastSync"); if(!el) return; let ts=0; try{ ts=parseInt(localStorage.getItem("property_app_lastsync_v1")||"0",10);}catch(e){} el.textContent = ts ? fmtSyncTime(ts) : "尚未同步"; };
@@ -18308,20 +18482,20 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       if(!session.aborted && syncConnected && !needReauth)syncNow(force,true);
     },2000);
   }
-  async function syncNow(force,manual=false){
+  async function syncNow(force,manual=false,accepted){
     if(manual){clearTimeout(manualRetry);manualRetry=null;}
     const session = syncSession.signal;
     const locks=navigator.locks;
-    if(!locks || typeof locks.request!=="function")return syncNowUnlocked(force,manual);
+    if(!locks || typeof locks.request!=="function")return syncNowUnlocked(force,manual,accepted);
     // Coordinate only the network operation. Every window remains usable.
     let entered=false;
     try{return await locks.request("property-app-cloud-sync-v1",{ifAvailable:true},lock=>{
       entered=true;
       if(session.aborted || !syncConnected)return {ok:false,reason:"not_ready"};
-      if(lock)return syncNowUnlocked(force,manual);
+      if(lock)return syncNowUnlocked(force,manual,accepted);
       deferSync(force,manual);
       return {ok:false,reason:"busy"};
-    });}catch(e){if(!entered)return syncNowUnlocked(force,manual);throw e;}
+    });}catch(e){if(!entered)return syncNowUnlocked(force,manual,accepted);throw e;}
   }
   function choiceReady(ticket){
     if(!ticket || ticket!==pendingChoice || ticket.session.aborted || ticket.session!==syncSession.signal ||
@@ -18342,7 +18516,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
       throw new Error("editing_busy");
     }
   }
-  async function syncNowUnlocked(force,manual){
+  async function syncNowUnlocked(force,manual,accepted){
     if (!syncConnected || window._saveBlocked || !PropertyCore.ready) return { ok: false, reason: "not_ready" };
     if (needReauth) return { ok:false, reason:"reauth" };
     if (!navigator.onLine){
@@ -18365,6 +18539,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     const ticket = wasDirty && choiceReady(pendingChoice) ? pendingChoice : null;
     if (!ticket && window.isTableBusy()){ deferSync(false,manual); return { ok: false, reason: "busy" }; }
     if(manual)startLampPulse();
+    accepted?.();
     quietCheck = !manual && !pollRecoveryPending && syncCheckMatches();
     pollRecoveryPending = false;
     const thisRun = ++syncGen;
@@ -18628,13 +18803,14 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     askConfirm("解除 Google 連結？", "只會停止這台裝置的同步，雲端資料不會被刪除。", function(){
       stopLocalSync(); clearGToken(); saveAuth();
       toast("已解除連結");
+      touchFeedback(15);
     }, {action:"解除連結"});
   }
 
   // ---- wire buttons + init ----
   document.getElementById("gConnect").addEventListener("click", connect);
   document.getElementById("gDisconnect").addEventListener("click", disconnect);
-  document.getElementById("gSyncNow").addEventListener("click", function(){ if (needReauth) connect(); else syncNow(false,!!remoteProblem); });
+  document.getElementById("gSyncNow").addEventListener("click", function(){ if (needReauth) connect(); else syncNow(false,!!remoteProblem,confirmManualSync); });
   document.getElementById("cloudBtn").addEventListener("click", ()=>transferBackup(true));
   document.getElementById("cloudImportBtn").addEventListener("click", ()=>transferBackup(false));
   document.addEventListener("visibilitychange", function(){
@@ -19215,6 +19391,7 @@ function commitQuickPlatformLink(session,explicit=false){
   // A retry may already have saved these values: unchanged is OK only after ready().
   if(!quickLinkCloseOwned(session))return false;
   if(explicit&&!changed)notifyUnchanged();
+  if(explicit&&changed)touchFeedback(15);
   listCounter.refresh(getFilteredItems());
   return true;
 }
@@ -19258,6 +19435,7 @@ function commitQuickNoteLink(session,explicit=false){
   // Do not revert the editor after failure: the existing retry must save pending items.
   const closed=quickLinkCloseOwned(session); // note quick session intentionally remains active
   if(explicit && closed && unchanged)notifyUnchanged();
+  if(explicit&&closed&&!unchanged)touchFeedback(15);
   return closed;
 }
 function commitQuickLinksForCurrent(){
@@ -19617,6 +19795,7 @@ function handleQuickLinkClick(event){
         window.scrollTo(pos[2],pos[3]);
       };
       restorePosition();requestAnimationFrame(restorePosition);signal(step,rev);
+      touchFeedback(15);
     }
   }
   $('tryUndo').onclick=()=>travel(true);$('tryRedo').onclick=()=>travel(false);
@@ -19871,7 +20050,7 @@ const mountPropertyColorPicker = (() => {
       if((hex||null)!==color)setColor(hex||null);else refs.hex.value=hex||'';
       clearError();return true;
     }
-    panel.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;if(button.hasAttribute('data-clcp-reset'))setColor(options.resetTo||null,true,true,true);else if(button.hasAttribute('data-clcp-preset'))setColor(button.dataset.clcpPreset);},{signal});
+    panel.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;const before=color;if(button.hasAttribute('data-clcp-reset'))setColor(options.resetTo||null,true,true,true);else if(button.hasAttribute('data-clcp-preset'))setColor(button.dataset.clcpPreset);if(color!==before)touchFeedback(10);},{signal});
     refs.hue.addEventListener('input',()=>{hsv.h=Number(refs.hue.value);fromHSV();},{signal});
     refs.value.addEventListener('input',()=>{hsv.v=Number(refs.value.value);fromHSV();},{signal});
     refs.hex.addEventListener('input',()=>{const text=refs.hex.value.trim(),hex=parse(text);clearError();if(!text)setColor(null,false);else if(hex)setColor(hex,false);},{signal});
@@ -20048,6 +20227,7 @@ const mountPropertyColorPicker = (() => {
         syncHex(part);refreshPreview();
       }
     });
+    touchFeedback(10);
     const brightness=palette.querySelector(".clcp-value-row");
     const row=document.createElement("div");
     row.className="ct-brightness";
@@ -20169,7 +20349,7 @@ const mountPropertyColorPicker = (() => {
       }
       dialog.close();
       paintPropertyState(state,"columnText");
-      if(changes.length){window.scheduleSync?.();toast("已儲存欄位文字設定");}
+      if(changes.length){window.scheduleSync?.();touchFeedback(15);toast("已儲存欄位文字設定");}
       else notifyUnchanged();
     }catch(e){error.textContent="未能儲存。"+e.message;}
   }
@@ -20220,8 +20400,9 @@ const mountPropertyColorPicker = (() => {
     const b=e.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-close"))dialog.close();
     else if(b.hasAttribute("data-save"))save();
-    else if(b.hasAttribute("data-reset")){closePicker();session.reset=true;session.draft={head:{},body:{}};parts.forEach(syncHex);refreshPreview();}
+    else if(b.hasAttribute("data-reset")){if(parts.some(part=>Object.keys(session.draft[part]).length))touchFeedback(10);closePicker();session.reset=true;session.draft={head:{},body:{}};parts.forEach(syncHex);refreshPreview();}
     else if(b.hasAttribute("data-weight")){
+      const part=b.closest("fieldset").dataset.part;if((session.draft[part].weight??weightChoice(session.defaults[part].weight))!==Number(b.dataset.weight))touchFeedback(10);
       session.draft[b.closest("fieldset").dataset.part].weight=Number(b.dataset.weight);
       refreshPreview();
     }
@@ -20598,7 +20779,7 @@ function enableIconDrag(section){
    if(section.hasPointerCapture(g.id))section.releasePointerCapture(g.id);
    if(!g.ghost)return;
    g.ghost.remove();g.tile.classList.remove('drag-source');suppressClick=true;
-   if(commit){iconOrder=g.order;remember('icon-order',JSON.stringify(iconOrder))}
+   if(commit&&iconOrder.some((key,i)=>g.order[i]!==key)){touchFeedback(10);iconOrder=g.order;remember('icon-order',JSON.stringify(iconOrder))}
    display(iconOrder);
    for(const key of iconOrder)section.append(section.querySelector('[data-shape="'+key+'"]'));
  }
@@ -20609,7 +20790,7 @@ function enableIconDrag(section){
    end(false);suppressClick=false;
    const g=gesture={id:e.pointerId,tile,x:e.clientX,y:e.clientY,scroll:colorDialog.scrollTop,order:[...iconOrder]};
    g.timer=setTimeout(()=>{
-     if(gesture!==g)return;
+     if(gesture!==g||actionSwept(g.id))return;
      const rect=tile.getBoundingClientRect();g.ghost=tile.cloneNode(true);g.ghost.removeAttribute('data-shape');
      g.ghost.setAttribute('aria-hidden','true');g.ghost.tabIndex=-1;g.ghost.className='mark-drag-ghost';
      Object.assign(g.ghost.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
@@ -20642,7 +20823,7 @@ const modeDrafts=new Map();
 function addMarkSwitch(header,caption,checked,onChange){
  const label=document.createElement('label'),input=document.createElement('input');
  label.className='mark-inheritance';input.type='checkbox';input.setAttribute('role','switch');input.checked=checked;
- input.onchange=()=>onChange(input.checked);label.append(input,caption);header.append(label);
+ input.onchange=()=>{onChange(input.checked);touchFeedback(10)};label.append(input,caption);header.append(label);
  return input;
 }
 function setMode(next){
@@ -20663,7 +20844,7 @@ function setMode(next){
  };
  for(const [name,hex] of colors){
    const b=document.createElement('button');b.type='button';b.dataset.ink=hex;b.style.setProperty('--swatch',hex);b.textContent=name;
-   b.onclick=()=>picker.setColor(hex);palette.append(b);
+   b.onclick=()=>{if(inherit||draft!==hex)touchFeedback(10);picker.setColor(hex)};palette.append(b);
  }
  picker=mountPropertyColorPicker(panel,{textLabel:'標記顏色',color:draft,onPreview(c){
    inherit=custom&&!c;draft=c||(custom?defaultInk:factoryInk);syncSwatches();
@@ -20682,7 +20863,7 @@ function setMode(next){
  }else{
    colorReset.classList.add('mark-section-reset');colorReset.setAttribute('aria-label','標記顏色恢復預設');
    colorReset.textContent='恢復預設';
-   colorReset.onclick=event=>{event.stopPropagation();picker.setColor(factoryInk)};
+   colorReset.onclick=event=>{event.stopPropagation();if(draft!==factoryInk)touchFeedback(10);picker.setColor(factoryInk)};
  }
  syncSwatches();
  const section=document.createElement('fieldset');section.className='mark-shapes';
@@ -20697,16 +20878,18 @@ function setMode(next){
  }else{
    const reset=document.createElement('button');reset.type='button';reset.className='mark-section-reset';
    reset.textContent='恢復預設';reset.setAttribute('aria-label','標記圖示恢復預設');
-   reset.onclick=()=>{draftShape='star';lastPickedKey=null;showShape()};header.append(reset);
+   reset.onclick=()=>{if(draftShape!=='star')touchFeedback(10);draftShape='star';lastPickedKey=null;showShape()};header.append(reset);
  }
  const tiles=new Map();
  for(const key of iconOrder){
    const button=document.createElement('button');button.type='button';button.dataset.shape=key;
    const caption=key==='star'?'星星':markIcons[key][0];button.setAttribute('aria-label',caption);
    button.onclick=()=>{
+     const prevShape=draftShape;
      let {style}=shapeParts(draftShape||defaultShape);
      if(lastPickedKey===key)style=style==='solid'?'outline':'solid';
      draftShape=shapeID(key,style);lastPickedKey=key;showShape();
+     if(draftShape!==prevShape)touchFeedback(10);
    };
    tiles.set(key,[button,caption]);section.append(button);
  }
@@ -20723,7 +20906,7 @@ function setMode(next){
  host.prepend(section);showShape();stopIconDrag=enableIconDrag(section);colorDialog.scrollTop=keepScroll;
 
 }
-for(const b of modesUI)b.onclick=()=>setMode(b.dataset.mode==='custom');
+for(const b of modesUI)b.onclick=()=>{const next=b.dataset.mode==='custom';if(next!==custom){setMode(next);if(next===custom)touchFeedback(10)}};
 function openMark(b){
  if(colorDialog.open||isBlocked())return;
  const item=items.find(i=>i.id===b.dataset.markId);if(!item)return;
@@ -20747,7 +20930,7 @@ gutter.addEventListener('pointerdown',e=>{
  b.classList.add('mark-press');
  gutter.setPointerCapture(e.pointerId);
  g.timer=setTimeout(()=>{
-   if(hold!==g||!b.isConnected||colorDialog.open)return;
+   if(actionSwept(g.id)||hold!==g||!b.isConnected||colorDialog.open)return;
    ignoreTap=true;b.classList.remove('mark-press');openMark(b);
    if(colorDialog.open)buzzListSwitch();
  },550);
@@ -20755,13 +20938,13 @@ gutter.addEventListener('pointerdown',e=>{
 gutter.addEventListener('pointermove',e=>{
  const g=hold;if(!g||e.pointerId!==g.id||colorDialog.open)return;
  const dx=e.clientX-g.x,dy=e.clientY-g.y;
- if(!g.drag&&Math.hypot(dx,dy)<=6)return;
+ if(!g.drag&&Math.hypot(dx,dy)<=8)return;
  g.drag=true;ignoreTap=true;g.button.classList.remove('mark-press');clearTimeout(g.timer);
 
 });
 gutter.addEventListener('pointerup',e=>{
  const g=hold;if(!g||e.pointerId!==g.id)return;
- const tap=!ignoreTap&&g.button===document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-mark-id]');
+ const tap=!actionSwept(g.id)&&!ignoreTap&&g.button===document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-mark-id]');
  finishHold();if(tap)g.button.click();ignoreTap=true;
 });
 gutter.addEventListener('pointercancel',()=>{ignoreTap=true;finishHold()});
@@ -20778,6 +20961,7 @@ apply.onclick=()=>{
  }
  colorDialog.close();
  if(unchanged)notifyUnchanged();
+ if(!unchanged)touchFeedback(15);
 };
 // In the per-property editor Enter applies the draft through the same validation as the button.
 colorDialog.addEventListener('keydown',event=>{
@@ -20884,7 +21068,7 @@ gutter.addEventListener('click',e=>{
  if(ignoreTap&&e.detail)return;
  const b=e.target.closest('[data-mark-id]');if(!b||isBlocked()||colorDialog.open)return;
  e.preventDefault();const item=items.find(row=>row.id===b.dataset.markId);if(!item)return;
- const value=item.priorityMark||'';setMark(item.id,value,value?'':'1||',window._resetAt||0);
+ const value=item.priorityMark||'';if(setMark(item.id,value,value?'':'1||',window._resetAt||0))touchFeedback(10);
 });
 })();
 </script>
@@ -21426,7 +21610,9 @@ function choose(first,last,base,toggle){
 }
 function selectRows(){
  const {ids}=selectedMatrix();
+ const oldCount=selection.size;
  selection=new Set(ids.flatMap(id=>layoutFields().map(f=>token(id,f))));hideMenu(true);paint();
+ if(oldCount!==selection.size)touchFeedback(10);
 }
 const backgroundSurfaces='html,body,#app,#list,.list-header,.topbar,.tabs-row,.tabs,.search,.controls,.ctrl-right,#listCountSpace,#tableWrap,.tbody-wrap';
 function selectionBackground(e){
@@ -21914,7 +22100,7 @@ window.addEventListener('pointermove',e=>{
  if(touchCell?.id===e.pointerId&&touchCell.drag){
   queueCellSweep(touchCell.drag,e);return;
  }
- if(touchCell?.id===e.pointerId&&Math.hypot(e.clientX-touchCell.x,e.clientY-touchCell.y)>8){
+ if(touchCell?.id===e.pointerId&&outsideTouch(e,touchCell)){
   releaseTouchCell();swallowClick=true;
  }
  if(!gesture||e.pointerId!==gesture.id)return;
@@ -21930,7 +22116,7 @@ window.addEventListener('pointerup',e=>{
    releaseTouchCell();swallowClick=true;return;
   }
   const tap=touchCell;releaseTouchCell();swallowClick=true;
-  if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=8){
+  if(!outsideTouch(e,tap)){
    if(waitForCellClick)releasedCell=tap;
    else commitCellTap(tap);
   }
@@ -22012,6 +22198,7 @@ openLinksAction.onclick=()=>{
  }
  const websites=targets.length-files.length;
  if(websites)report('已送出 '+opened+' 個網頁開啟要求'+(opened<websites?'，'+(websites-opened)+' 個未能開啟':''));
+ if(opened || files.length)touchFeedback(10);
  if(files.length)openPropertyFiles(files);
 };
 function showMenu(x,y){
@@ -22028,7 +22215,7 @@ function showMenu(x,y){
  actions.querySelector('[data-clear-cells]').disabled=!!window._saveBlocked;
  fitMenu();actions.querySelector('button').focus({preventScroll:true});
 }
-badge.onclick=()=>{if(!menu.hidden){hideMenu();return;}const b=badge.getBoundingClientRect();showMenu(b.left,b.bottom+3);};
+badge.onclick=()=>{if(!menu.hidden){hideMenu();return;}const b=badge.getBoundingClientRect();showMenu(b.left,b.bottom+3);if(!menu.hidden)touchFeedback(10);};
 actions.querySelector('[data-end]').onclick=()=>{endTouchSelection();focusTable();};
 actions.querySelector('[data-rows]').onclick=selectRows;
 window.addEventListener('resize',()=>{if(!menu.hidden)fitMenu();});
@@ -22080,6 +22267,7 @@ window.addEventListener('copy',e=>{
   const clip=collectClipboard();
   e.clipboardData.setData('text/plain',clip.text);e.clipboardData.setData(richType,clip.meta);
   copiedRange=true;report('已複製 '+selection.size+' 格');
+  touchFeedback(15);
  }catch(err){report(err.message);}
 },true);
 actions.querySelector('[data-copy]').onclick=()=>{
@@ -22172,6 +22360,8 @@ function write(entries,operation,base=visibleState(),addCategory=''){
  if(!categoryFill || !window.applyCategoryCells?.(state,updates.keys()))paintPropertyState(state);
  window.propertyUndo?.refresh();window.scheduleSync?.();redraw();
  report(operation==='clear'?'已清空所選內容，可一次還原':'已更新 '+changed.length+' 筆物件，可一次還原');
+ if(operation==="fill")touchFeedback(15);
+ if(operation==="clear")touchFeedback(18);
 }
 const scrollUpHint=picker.querySelector('.bulk-scroll-up'),scrollDownHint=picker.querySelector('.bulk-scroll-down');
 const coverChevron=document.querySelector('#catsMore svg');
@@ -22285,6 +22475,7 @@ actions.querySelector('[data-fill]').onclick=()=>{
   apply.disabled=same===null;
  }
  picker.showModal();placePicker();
+ touchFeedback(10);
  choices.scrollTop=0;updateFillScrollHints();
  if(isCat){
   picker.style.setProperty('--category-top',(-picker.getBoundingClientRect().height/2)+'px');
@@ -22292,6 +22483,7 @@ actions.querySelector('[data-fill]').onclick=()=>{
  }else if(!hasOptions)editor.focus({preventScroll:true});
 };
 choices.onchange=e=>{
+touchFeedback(10);
  if(fill?.pick){error.textContent='';fill.pick(e.target.value);updateFillScrollHints();return;}
  input.value='';memo.value='';apply.disabled=false;error.textContent='';
 };
@@ -22331,6 +22523,7 @@ function clearSelectedCells(){
    write(keys.map(key=>[key,'']),'clear',base);copiedRange=false;focusTable();
   }catch(err){report(err.message);}
  });
+ touchFeedback(10);
 }
 actions.querySelector('[data-clear-cells]').onclick=clearSelectedCells;
 
@@ -22812,6 +23005,7 @@ function openExport(){
  groupBox.disabled=shot.fs.includes('cat');groupBox.checked=!groupBox.disabled&&options.group;
  ink.value=options.ink;density.value=options.density;
  stage.classList.remove('ix-large');dialog.querySelector('.ix-zoom').textContent='放大檢視';if(!renderPreview())return;dialog.showModal();dialog.querySelector('.ix-close').focus();
+ touchFeedback(10);
 }
 function renderPreview(){
  try{draw();dialog.querySelector('.ix-download').disabled=false;return true;}
@@ -22848,6 +23042,7 @@ async function copySelectionImage(event){
    png.catch(err=>{renderingError=err;});
    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
    report('已複製圖片，可直接貼上');
+   touchFeedback(15);
  }catch(err){
    report(renderingError?.message||'無法複製圖片，請確認剪貼簿權限或使用「匯出圖片」');
  }finally{
@@ -22864,6 +23059,7 @@ dialog.querySelector('.ix-download').onclick=async()=>{
  try{
    const url=URL.createObjectURL(await pngBlob(cv)),link=document.createElement('a');
    link.download=filename;link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
+   touchFeedback(15);
  }catch(err){report(err.message);}
 };
 
