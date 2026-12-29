@@ -4762,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29F";
+const APP_VERSION = "2026.12.29G";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -7222,6 +7222,7 @@ function showFieldOrder(focus,align="nearest"){
   const current=rows.get(key);
   current.firstElementChild.focus({preventScroll:true});
   current.scrollIntoView({block:align});
+  return dialog.open;
 }
 // A hold only opens the editor. Scrolling or releasing early is still a normal list interaction.
 (()=>{
@@ -7232,12 +7233,16 @@ function showFieldOrder(focus,align="nearest"){
     if(e.button!==0||!e.isPrimary||document.getElementById("fieldOrder"))return;
     const source=orderSource(e.target);
     if(!source)return;
+    const mobileHold=e.pointerType==="touch" && matchMedia("(pointer:coarse)").matches;
     const timer=setTimeout(()=>{
       abort();
       if(cancelledPickerPress(source.row,e.pointerId) || !source.row.isConnected ||
          !source.row.getClientRects().length || document.getElementById("fieldOrder"))return;
-      suppress=true;showFieldOrder(source);
-    },420);
+      // A category name starts a list drag at 6px, before the 9px hold tolerance.
+      if(mobileHold && source.row.matches(".cat-color[data-dragged]"))return;
+      suppress=true;
+      if(showFieldOrder(source) && mobileHold)buzzListSwitch();
+    },mobileHold?450:420);
     pending={...source,timer,x:e.clientX,y:e.clientY,id:e.pointerId};
   },true);
   window.addEventListener("pointermove",e=>{
@@ -15802,7 +15807,11 @@ cardsEl.addEventListener("click", e => {
   }
 });
 
-selCancel.addEventListener("click", exitSelectMode);
+selCancel.addEventListener("click", () => {
+  const wasSelecting = selectMode || tselMode;
+  exitSelectMode();
+  if (wasSelecting && !selectMode && !tselMode) buzzListSwitch();
+});
 // ---- 底部「已選 N 筆/刪除」工具列:跟著「視覺視窗」走 ----
 // 手機雙指放大後,position:fixed 貼的是「版面視窗」而不是你看到的那塊,工具列會被推到畫面外,
 // 看起來就變成「卡片選起來了、卻沒有刪除列」。這裡用 visualViewport 把它拉回可視範圍底部,
@@ -20247,6 +20256,7 @@ const mountPropertyColorPicker = (() => {
       if(!th.isConnected||!th.getClientRects().length||touchHeading(th)!==th)return;
       consumeRelease=true;
       open(th);
+      if (dialog.open && e.pointerType==='touch') buzzListSwitch();
     },500)};
   },{capture:true,passive:true});
   window.addEventListener('pointermove',e=>{
@@ -20581,6 +20591,7 @@ function enableIconDrag(section){
      g.ghost.setAttribute('aria-hidden','true');g.ghost.tabIndex=-1;g.ghost.className='mark-drag-ghost';
      Object.assign(g.ghost.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
      colorDialog.append(g.ghost);tile.classList.add('drag-source');section.setPointerCapture(g.id);
+     if(e.pointerType==='touch')buzzListSwitch();
    },500);
  });
  section.addEventListener('pointermove',e=>{
@@ -20696,7 +20707,12 @@ function openMark(b){
  editingId=item.id;baseMark=item.priorityMark||'';openEpoch=window._resetAt||0;
  colorDialog.querySelector(".mark-error").textContent="";modeDrafts.clear();const mark=markParts(baseMark);setMode(!!(mark.shape||mark.color));colorDialog.showModal();
 }
-gutter.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-mark-id]');if(b){e.preventDefault();openMark(b)}});
+gutter.addEventListener('contextmenu',e=>{
+ const b=e.target.closest('[data-mark-id]');if(!b)return;
+ e.preventDefault();
+ // The mobile context menu may arrive before the 550 ms hold completes.
+ if(e.pointerType!=='touch'&&!e.sourceCapabilities?.firesTouchEvents&&!hold)openMark(b);
+});
 // Let the native scroller handle pans and inertia. Cancel mark activation when a tap becomes a drag.
 let hold=null,ignoreTap=false;
 function finishHold(){if(hold){clearTimeout(hold.timer);hold.button.classList.remove('mark-press')}hold=null;}
@@ -20707,7 +20723,11 @@ gutter.addEventListener('pointerdown',e=>{
  const g=hold={id:e.pointerId,x:e.clientX,y:e.clientY,button:b};
  b.classList.add('mark-press');
  gutter.setPointerCapture(e.pointerId);
- g.timer=setTimeout(()=>{if(hold===g){ignoreTap=true;b.classList.remove('mark-press');openMark(b)}},550);
+ g.timer=setTimeout(()=>{
+   if(hold!==g||!b.isConnected||colorDialog.open)return;
+   ignoreTap=true;b.classList.remove('mark-press');openMark(b);
+   if(colorDialog.open)buzzListSwitch();
+ },550);
 });
 gutter.addEventListener('pointermove',e=>{
  const g=hold;if(!g||e.pointerId!==g.id||colorDialog.open)return;
@@ -21305,11 +21325,18 @@ const modeObserver=new MutationObserver(()=>{
 modeObserver.observe(document.getElementById('modeBtn'),{attributes:true,attributeFilter:['aria-pressed']});
 setupListSwitchTaps([touch]);
 setupSwitchPreview(touch);
+// Keep automatic cleanup (mode changes, reloads, etc.) silent.
+function endTouchSelection(){
+ const active=touchSelecting;
+ clear();
+ if(active&&!touchSelecting)buzzListSwitch();
+}
 touch.onclick=()=>{
- if(touchSelecting)clear();
+ if(touchSelecting)endTouchSelection();
  else if(available()){
   if(document.activeElement?.isContentEditable)focusTable();
   touchSelecting=true;clearBulkText();paintControls();
+  if(touchSelecting)buzzListSwitch();
  }
 };
 exitButton.onclick=()=>{clear();focusTable();};
@@ -21448,6 +21475,7 @@ function beginCellSweep(tap){
  swallowClick=true;waitForCellClick=false;anchor=tap.key;
  if(!selection.has(tap.key))toggleVisibleCell(tap.key,tap.el);
  if(document.activeElement!==table)focusTable();
+ if(touchCell===tap && tap.drag)buzzListSwitch();
 }
 function sweepTracks(fields){
  const links=linkSlotIds();
@@ -21978,7 +22006,7 @@ function showMenu(x,y){
  fitMenu();actions.querySelector('button').focus({preventScroll:true});
 }
 badge.onclick=()=>{if(!menu.hidden){hideMenu();return;}const b=badge.getBoundingClientRect();showMenu(b.left,b.bottom+3);};
-actions.querySelector('[data-end]').onclick=()=>{clear();focusTable();};
+actions.querySelector('[data-end]').onclick=()=>{endTouchSelection();focusTable();};
 actions.querySelector('[data-rows]').onclick=selectRows;
 window.addEventListener('resize',()=>{if(!menu.hidden)fitMenu();});
 window.visualViewport?.addEventListener('resize',()=>{if(!menu.hidden)fitMenu();});
