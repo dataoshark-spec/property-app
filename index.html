@@ -4762,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29C";
+const APP_VERSION = "2026.12.29D";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -10243,13 +10243,9 @@ function retainAddressEditPositions(sorted){
   return result;
 }
 let _searchDeb = null, queuedSearch = null, appliedSearch = "", keepSearchPane = false;
-function applyFilter(reason,addedId,tabSwitch=false){
+function applyFilter(reason,addedId,tabSwitch=false,preservePane=reason==="sync"){
   if(!tabSwitch)forgetTabSnapshot();
   if (switchingListView) return;
-  // A pending search can finish during the first swipe, even with zero hits.
-  // Keep the same native scroller for this refresh, then consume the flag.
-  const preservePane=reason==="sync" || (reason==="search" && keepSearchPane);
-  keepSearchPane=false;
   clearTimeout(_searchDeb);
   queuedSearch = null;
   if(checkedFilterFrame!==null||checkedFilterTask!==null)cancelCheckedFilterRefresh();
@@ -10466,7 +10462,9 @@ const searchClearBtn=document.getElementById("searchClear");
 let composingSearch=false, clearedSearch=false, searchSelection=null, searchFrame=0;
 function filterSearchResults(){
   queuedSearch=null;
-  if(searchEl.value!==appliedSearch)applyFilter("search");
+  // A preview and a late keyboard commit can both arrive during one swipe.
+  // Reuse the pane for this input until refocus or clear, never for other filters.
+  if(searchEl.value!==appliedSearch)applyFilter("search",undefined,false,keepSearchPane);
   else syncSearchHint();
 }
 function queueSearch(event){
@@ -10516,6 +10514,7 @@ searchEl.addEventListener("keydown",event=>{
   if((event.key==="Enter" || event.key==="Escape") && (composingSearch || event.isComposing || event.keyCode===229))event.stopPropagation();
 });
 searchClearBtn.addEventListener("click",()=>{
+  keepSearchPane=false;
   if(composingSearch)searchEl.blur();
   composingSearch=false;
   clearedSearch=true;
@@ -10535,10 +10534,13 @@ function syncSearchHint(){
 // Run before the multi-select handler consumes a cell press.
 window.addEventListener("pointerdown",event=>{
   if(event.pointerType!=="touch" || !event.isPrimary || document.activeElement!==searchEl ||
-     composingSearch || viewMode!=="table" || !tableWrap.contains(event.target))return;
-  keepSearchPane=queuedSearch!==null;
-  const end=searchEl.selectionEnd;
-  if(searchEl.selectionStart!==end)searchEl.setSelectionRange(end,end);
+     viewMode!=="table" || !tableWrap.contains(event.target))return;
+  // Blur can finalize a composition before or after the first scroll update.
+  keepSearchPane=composingSearch || queuedSearch!==null;
+  if(!composingSearch){
+    const end=searchEl.selectionEnd;
+    if(searchEl.selectionStart!==end)searchEl.setSelectionRange(end,end);
+  }
   searchEl.blur();
 },{capture:true,passive:true});
 searchEl.addEventListener("focus", syncSearchHint);
