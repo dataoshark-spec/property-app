@@ -1592,6 +1592,10 @@ try{
      decorative icons and text only when the row can display them. */
   .gen-btn,.dup-btn{content-visibility:hidden}
   .gen-open :is(.gen-btn,.dup-btn),tr:is(.row-actions-open,:focus-within) :is(.gen-btn,.dup-btn){content-visibility:visible}
+  /* Bound touch hit testing to nearby rows. Allow open panels, notes and focused editors to overflow. */
+  @media (pointer:coarse){
+    #tableWrap:not(.gen-open) .tbody-wrap tbody tr[data-id]:not(.exp-open,:focus-within,.row-actions-open){clip-path:inset(-12px)}
+  }
   /* Skip hidden action panels when hit-testing desktop rows. Their trigger
      stays available, and keyboard focus, open actions and expanded notes
      retain their normal overflow. Keep room for the row's painted edges. */
@@ -4763,7 +4767,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.30B";
+const APP_VERSION = "2026.12.30C";
 // A slow or coalesced out-and-back touch can end inside Chrome's tap radius.
 function outsideTouch(event,start){
   const far=p=>Math.hypot(p.clientX-start.x,p.clientY-start.y)>8;
