@@ -4763,13 +4763,13 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29L";
+const APP_VERSION = "2026.12.30A";
 // A slow or coalesced out-and-back touch can end inside Chrome's tap radius.
 function outsideTouch(event,start){
   const far=p=>Math.hypot(p.clientX-start.x,p.clientY-start.y)>8;
   return far(event)||event.getCoalescedEvents?.().some(far);
 }
-let actionTouch=null, tablePan=null;
+let actionTouch=null, tablePan=null, cardScrollAt=-Infinity;
 function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
 (()=>{
   const watch={capture:true,passive:true};
@@ -4795,8 +4795,10 @@ function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
     const control=e.target.closest(controls);
     // A slow fling can still produce a native click after scrollend. Decide at
     // pointerdown and consume only this contact, never the next tap or a keyboard click.
-    const stopOnly=!!tablePan && performance.now()-tablePan.time<140 && tablePan.pane.contains(e.target) &&
-      !e.target.closest('.col-resize') && (!e.target.closest('.thead-wrap') || tablePan.left!==tablePan.pane.scrollLeft);
+    const now=performance.now();
+    const stopOnly=(!!tablePan && now-tablePan.time<140 && tablePan.pane.contains(e.target) &&
+      !e.target.closest('.col-resize') && (!e.target.closest('.thead-wrap') || tablePan.left!==tablePan.pane.scrollLeft)) ||
+      (now-cardScrollAt<140 && viewMode==="card" && !!e.target.closest("#cards .card[data-id]"));
     if(!stopOnly && (!control || control.closest('.thead-wrap,.col-resize') || control.matches('#viewBtn,#modeBtn,#expFocusBtn')))return;
     actionTouch={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,stopOnly};
     window.addEventListener('pointermove',track,watch);
@@ -10668,30 +10670,36 @@ searchClearBtn.addEventListener("click",clearKeywordSearch);
 // During inertia Chrome can consume the tap as a stop, without a click.
 // Keep the existing switches and all moving row actions on their own handlers.
 (()=>{
-  let lastScroll=-Infinity;
   const passive={passive:true};
-  const fixed="#bulkCount,#searchHelpBtn,#fab,#sortBtn,#listGear,#listLed,#catManage,#backBtn,#listCountToggle,#listCountPrev,#listCountNext,#tryUndo,#tryRedo,#fltClearAll,#linkFilterBtn,#tabs .tab";
+  const fixed="#searchHelpBtn,#fab,#sortBtn,#listGear,#listLed,#catManage,#backBtn,#listCountToggle,#listCountPrev,#listCountNext,#tryUndo,#tryRedo,#fltClearAll,#linkFilterBtn,#tabs .tab";
   const header=".thead-wrap .th-flt";
   const drop=()=>{
     const start=listFlingTap;
     listFlingTap=null;
     start?.listeners?.abort();
   };
-  const leave=()=>{drop();lastScroll=-Infinity;tablePan=null;};
+  const leave=()=>{drop();cardScrollAt=-Infinity;tablePan=null;};
   const available=start=>viewMode===start.view && editMode===start.edit &&
     listView.classList.contains("active") && !document.hidden && !_overlayLock &&
     !start.el.disabled && (!start.pane || tableWrap.contains(start.pane)) &&
     (start.button || ((start.clear || !composingSearch) && !searchEl.disabled && !searchEl.readOnly));
   const hit=(el,t)=>el.contains(document.elementFromPoint(t.clientX,t.clientY));
   const outside=(start,t)=>!t || t.identifier!==start.id || Math.hypot(t.clientX-start.x,t.clientY-start.y)>8;
+  // Only the fixed selection bar can open the normal confirmation dialog.
+  // Capture selected rows on these two taps only, never on scroll or drag.
+  function selectionKey(){
+    if(!selectMode || !selected.size)return null;
+    const rows=items.filter(row=>selected.has(row.id));
+    return rows.length===selected.size ? JSON.stringify(rows) : null;
+  }
   function historyId(el){
     if(el.id==="tryUndo" || el.id==="tryRedo")
       return PropertyCore.local().history[el.id==="tryUndo"?"undo":"redo"].at(-1)?.id;
   }
   document.addEventListener("scroll",e=>{
-    if(e.target===document && viewMode==="card")lastScroll=performance.now();
+    if(e.target===document && viewMode==="card")cardScrollAt=performance.now();
   },passive);
-  document.addEventListener("scrollend",()=>{lastScroll=-Infinity;},passive);
+  document.addEventListener("scrollend",()=>{cardScrollAt=-Infinity;},passive);
   // Read position only at the two contacts, not on every scroll frame.
   tableWrap.addEventListener("scroll",e=>{
     if(tablePan?.pane===e.target)tablePan.time=performance.now();
@@ -10710,21 +10718,26 @@ searchClearBtn.addEventListener("click",clearKeywordSearch);
     if(e.touches.length!==1 || e.defaultPrevented)return;
     const t=e.touches[0],table=viewMode==="table",now=performance.now();
     let el=e.target,button=false,heading=false;
+    const pane=table && el.closest(".tbody-wrap");
     if(table){
-      const pane=el.closest(".tbody-wrap");
       if(pane && tableWrap.contains(pane))tablePan={pane,left:pane.scrollLeft,time:-Infinity};
       if(!prior || now-prior.time>=140 || !tableWrap.contains(prior.pane))return;
-      if(el!==searchEl && el!==searchClearBtn){
-        el=el.closest("button");
-        if(pane){
-          if(!el?.matches(header) || pane!==prior.pane || pane.scrollLeft!==prior.left)return;
-          heading=true;
-        }else if(!el?.matches(fixed))return;
-        if(!listView.contains(el) || tCellIsEditing(document.activeElement) ||
-           document.activeElement.matches("textarea,[contenteditable=true]"))return;
-        button=true;
+    }else if(viewMode!=="card" || now-cardScrollAt>=140)return;
+    let batch=false;
+    if(el!==searchEl && el!==searchClearBtn){
+      el=el.closest("button");
+      if(!el || !listView.contains(el))return;
+      if(pane){
+        if(!el.matches(header) || pane!==prior.pane || pane.scrollLeft!==prior.left)return;
+        heading=true;
+      }else{
+        batch=!table && (el===selCancel || el===selDelete);
+        if(!batch && !(table && el.id==="bulkCount") && !el.matches(fixed))return;
       }
-    }else if(now-lastScroll>=140 || (el!==searchEl && el!==searchClearBtn))return;
+      if(tCellIsEditing(document.activeElement) ||
+         document.activeElement.matches("textarea,[contenteditable=true]"))return;
+      button=true;
+    }
     const clear=el===searchClearBtn;
     const start={el,clear,button,heading,pane:table?prior.pane:null,left:prior?.left,
       id:t.identifier,x:t.clientX,y:t.clientY,time:e.timeStamp,focus:document.activeElement,
@@ -10735,6 +10748,12 @@ searchClearBtn.addEventListener("click",clearKeywordSearch);
       // The next pointerdown resets this guard. Keyboard and mouse are never swallowed.
       if(actionTouch)actionTouch.flingTap=true;
       if(button){
+        if(batch){
+          start.selection=selectionKey();
+          if(start.selection===null)return;
+          start.rows=items;
+          start.count=items.length;
+        }
         start.history=historyId(el);
         start.listeners=new AbortController();
         listen(el,start.listeners.signal);
@@ -10755,6 +10774,8 @@ searchClearBtn.addEventListener("click",clearKeywordSearch);
        e.changedTouches.length!==1 || outside(start,t) || e.timeStamp-start.time>350 ||
        !available(start) || document.activeElement!==start.focus || !hit(start.el,t))return;
     if(start.button){
+      if(start.selection && (items!==start.rows || items.length!==start.count ||
+         selectionKey()!==start.selection))return;
       if(actionTouch?.moved || historyId(start.el)!==start.history ||
          (start.heading && start.pane.scrollLeft!==start.left))return;
       if(e.cancelable)e.preventDefault();
@@ -12635,6 +12656,10 @@ document.addEventListener("pointerdown", e => {
 const isLink = t => t.closest("a, .chip, .more-links, .tel");
 
 function updateSelbar(){
+  if(listFlingTap?.selection){
+    listFlingTap.listeners.abort();
+    listFlingTap=null;
+  }
   selCount.textContent = `已選 ${selected.size} 筆`;
   selDelete.disabled = selected.size === 0;
 }
