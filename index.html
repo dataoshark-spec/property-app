@@ -4762,7 +4762,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.29G";
+const APP_VERSION = "2026.12.29H";
 const { UNKNOWN_DUE, DEFAULT_SORT, normalizeSort, dueValue, setDueValue } = PropertyCore;
 // ---- Helpers ----
 const NEED_URL_EDGE = "§§§§";  // 兩對空標題，只有網址與刪線無法由字串區分時才保存。
@@ -20236,7 +20236,7 @@ const mountPropertyColorPicker = (() => {
     preview.querySelectorAll("tr").forEach(tr=>tr.replaceChildren());
   });
   dialog.addEventListener("keydown",e=>e.stopPropagation());
-  let hold=null, consumeRelease=false;
+  let hold=null, consumeRelease=false, headingTouch=null;
   function cancelHold(){
     if(hold)clearTimeout(hold.timer);
     hold=null;
@@ -20247,7 +20247,7 @@ const mountPropertyColorPicker = (() => {
     return th&&tableWrap.contains(th)&&fields.includes(th.dataset.col)?th:null;
   }
   window.addEventListener('pointerdown',e=>{
-    cancelHold();consumeRelease=false;
+    cancelHold();consumeRelease=false;headingTouch=null;
     if(!e.isPrimary||e.button!==0)return;
     const th=touchHeading(e.target);
     if(!th)return;
@@ -20258,13 +20258,30 @@ const mountPropertyColorPicker = (() => {
       open(th);
       if (dialog.open && e.pointerType==='touch') buzzListSwitch();
     },500)};
+    if(e.pointerType==='touch')headingTouch=hold;
   },{capture:true,passive:true});
-  window.addEventListener('pointermove',e=>{
-    if(hold&&hold.id===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>8)cancelHold();
-  },{capture:true,passive:true});
-  for(const type of ['pointerup','pointercancel']){
-    window.addEventListener(type,e=>{if(hold?.id===e.pointerId)cancelHold();},{capture:true,passive:true});
+  // A short swipe can return to its origin and still generate a filter click.
+  // Remember the excursion even if scrolling already cancelled the hold timer.
+  function checkHeadingMotion(e){
+    const start=hold||headingTouch;
+    if(!start||start.id!==e.pointerId||start.moved)return;
+    // Chrome may combine the outward and return samples in a single move.
+    const outside=point=>Math.hypot(point.clientX-start.x,point.clientY-start.y)>8;
+    if(outside(e)||(e.pointerType==='touch'&&e.getCoalescedEvents?.().some(outside))){
+      start.moved=true;
+      cancelHold();
+    }
   }
+  window.addEventListener('pointermove',checkHeadingMotion,{capture:true,passive:true});
+  window.addEventListener('pointerup',e=>{
+    checkHeadingMotion(e);
+    if(hold?.id===e.pointerId)cancelHold();
+    if(headingTouch?.id===e.pointerId&&!headingTouch.moved)headingTouch=null;
+  },{capture:true,passive:true});
+  window.addEventListener('pointercancel',e=>{
+    if(hold?.id===e.pointerId)cancelHold();
+    if(headingTouch?.id===e.pointerId)headingTouch=null;
+  },{capture:true,passive:true});
   window.addEventListener('scroll',cancelHold,{capture:true,passive:true});
   window.addEventListener('blur',cancelHold);
   // Android may open a native select on the compatibility mousedown, before click.
@@ -20279,7 +20296,13 @@ const mountPropertyColorPicker = (() => {
     if((hold||consumeRelease||e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents)&&e.target.closest('.thead-wrap th[data-col]')&&!e.target.closest('.col-resize'))e.preventDefault();
   });
   window.addEventListener('click',e=>{
-    if(consumeRelease&&e.detail){consumeRelease=false;e.preventDefault();e.stopImmediatePropagation();}
+    if(!e.detail)return;
+    const swipe=headingTouch?.moved && (e.pointerId==null||e.pointerId===headingTouch.id) &&
+      e.target.closest?.('.thead-wrap .th-flt');
+    if(consumeRelease||swipe){
+      consumeRelease=false;headingTouch=null;
+      e.preventDefault();e.stopImmediatePropagation();
+    }
   },true);
 
   tableWrap.addEventListener("contextmenu",e=>{
