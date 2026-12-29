@@ -4763,7 +4763,7 @@ root.addEventListener("storage",e=>{
 })(typeof window==="undefined"?globalThis:window);
 </script>
 <script id="property-app-source" type="application/x-property-app">
-const APP_VERSION = "2026.12.30A";
+const APP_VERSION = "2026.12.30B";
 // A slow or coalesced out-and-back touch can end inside Chrome's tap radius.
 function outsideTouch(event,start){
   const far=p=>Math.hypot(p.clientX-start.x,p.clientY-start.y)>8;
@@ -10705,8 +10705,17 @@ searchClearBtn.addEventListener("click",clearKeywordSearch);
     if(tablePan?.pane===e.target)tablePan.time=performance.now();
   },{capture:true,passive:true});
   tableWrap.addEventListener("scrollend",e=>{
-    if(tablePan?.pane===e.target)tablePan=null;
+    if(tablePan?.pane!==e.target)return;
+    // A new finger can stop the previous fling after its own touchstart.
+    // Forget the old motion, but keep tracking this contact from the stopped position.
+    if(tablePan.held){
+      tablePan.time=-Infinity;
+      tablePan.left=e.target.scrollLeft;
+    }else tablePan=null;
   },{capture:true,passive:true});
+  const releasePan=()=>{if(tablePan)tablePan.held=false;};
+  tableWrap.addEventListener("touchend",releasePan,{capture:true,passive:true});
+  tableWrap.addEventListener("touchcancel",releasePan,{capture:true,passive:true});
   window.addEventListener("blur",leave);
   window.addEventListener("pagehide",leave);
   window.addEventListener("popstate",leave);
@@ -10720,7 +10729,7 @@ searchClearBtn.addEventListener("click",clearKeywordSearch);
     let el=e.target,button=false,heading=false;
     const pane=table && el.closest(".tbody-wrap");
     if(table){
-      if(pane && tableWrap.contains(pane))tablePan={pane,left:pane.scrollLeft,time:-Infinity};
+      if(pane && tableWrap.contains(pane))tablePan={pane,left:pane.scrollLeft,time:-Infinity,held:true};
       if(!prior || now-prior.time>=140 || !tableWrap.contains(prior.pane))return;
     }else if(viewMode!=="card" || now-cardScrollAt>=140)return;
     let batch=false;
