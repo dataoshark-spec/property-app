@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.02A";
+const APP_VERSION = "2027.01.02B";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -9107,7 +9107,8 @@ tableWrap.addEventListener("click", e=>{
     if (it){
       const fn = buildFileName(it);
       if (fn){
-        const done = () => { genBtn.classList.remove("gen-flash"); void genBtn.offsetWidth; genBtn.classList.add("gen-flash"); setTimeout(() => genBtn.classList.remove("gen-flash"), 500); toast("已複製檔名：", fn, "copied-value"); };
+        const origin=fingerFeedback;
+        const done = () => { touchFeedback(15,origin); genBtn.classList.remove("gen-flash"); void genBtn.offsetWidth; genBtn.classList.add("gen-flash"); setTimeout(() => genBtn.classList.remove("gen-flash"), 500); toast("已複製檔名：", fn, "copied-value"); };
         if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(fn).then(done).catch(() => { if (legacyCopy(fn)) done(); }); }
         else if (legacyCopy(fn)){ done(); }
       } else { toast("此物件資料不足，無法生成檔名"); }
@@ -9167,7 +9168,9 @@ tableWrap.addEventListener("click", e=>{
 function copyCellText(cell, overrideText){
   const text = (overrideText != null ? overrideText : (cell.dataset.fullDue ?? cell.textContent ?? "")).replace(/\s+/g, " ").trim();
   if (!text) return;
+  const origin=fingerFeedback;
   const ok = () => {
+    touchFeedback(15,origin);
     cell.classList.remove("saved"); void cell.offsetWidth; cell.classList.add("saved");
     setTimeout(() => cell.classList.remove("saved"), 700);
     toast("已複製：", text, "copied-value");
@@ -9192,7 +9195,9 @@ function legacyCopy(text){
 function copyFieldText(el){
   const text = (el.dataset.copy || "").replace(/\s+/g, " ").trim();
   if (!text) return;
+  const origin=fingerFeedback;
   const ok = () => {
+    touchFeedback(15,origin);
     el.classList.remove("copied"); void el.offsetWidth; el.classList.add("copied");
     setTimeout(() => el.classList.remove("copied"), 700);
     toast("已複製：", text, "copied-value");
@@ -9984,6 +9989,7 @@ function openMoreLinks(button){
   tableMorePanel.scrollTop=0;
   positionTableLinkPanel(tableMorePanel,anchor);
   tableMorePanel.querySelector("button").focus({preventScroll:true});
+  if(!tableMorePanel.hidden && tableMoreAnchor===anchor)touchFeedback(10);
 }
 tableMorePanel.addEventListener("click",e=>{
   const choice=e.target.closest("button[data-slot]"),anchor=tableMoreAnchor;
@@ -10218,18 +10224,20 @@ document.getElementById("lpDone").addEventListener("click",()=>finishLinkEditor(
 document.getElementById("lpClose").addEventListener("click",()=>finishLinkEditor(false));
 document.getElementById("lpClear").addEventListener("click", ()=>{ if(lpInput.value)touchFeedback(10); lpSession++; lpInput.value=""; lpRefresh(); lpInput.focus(); });
 document.getElementById("lpPaste").addEventListener("click", ()=>{
-  const session = ++lpSession, before = lpInput.value;
+  const session = ++lpSession, before = lpInput.value, origin=fingerFeedback;
   const current = () => session === lpSession && lpop.classList.contains("show") && lpInput.value === before;
   if (navigator.clipboard && navigator.clipboard.readText){
     navigator.clipboard.readText().then(t=>{
       if (!current()) return;
       lpInput.value=(t||"").trim(); lpRefresh(); lpInput.focus();
+      if(lpInput.value!==before)touchFeedback(10,origin);
     }).catch(()=>{ if (current()) lpInput.focus(); });
   } else lpInput.focus();
 });
 function copyWebsiteText(text, fallbackFocus, failed = () => toast("無法複製網址","請選取網址後手動複製。","copy-hint")){
   if (!text) return;
-  const copied = () => toast(propertyLocalPath(text)?"已複製路徑":"已複製網址");
+  const origin=fingerFeedback;
+  const copied = () => {touchFeedback(15,origin);toast(propertyLocalPath(text)?"已複製路徑":"已複製網址");};
   const fallback = () => {
     const ok = legacyCopy(text); fallbackFocus?.focus({preventScroll:true});
     if (ok) copied(); else failed();
@@ -14276,17 +14284,8 @@ function openNeedExp(tr, doFocus){
   if (!editMode)paintReadOnlyNotes(exp,it);
   if (editMode){
     exp.querySelectorAll(".nseg-t[contenteditable=true]").forEach(el => tableNeedTitles.set(el, el.textContent));
-    exp.querySelectorAll("button.nseg-tbtn").forEach(hb => {
-      hb.addEventListener("pointerdown", ev => {
-        ev.preventDefault();
-        toggleNeedHeading(exp);
-      });
-    });
-    exp.querySelectorAll("button.nseg-sbtn").forEach(sb => {
-      sb.addEventListener("pointerdown", ev => {
-        ev.preventDefault();
-        toggleNeedStrike(exp);
-      });
+    exp.querySelectorAll("button.nseg-tbtn,button.nseg-sbtn").forEach(button=>{
+      bindTableFormat(button,exp,button.dataset.seg,button.classList.contains("nseg-tbtn"));
     });
     if (doFocus) exp.querySelector(".nseg-ed")?.focus({preventScroll:true});
   }
@@ -14750,6 +14749,17 @@ function wrapRangeByLine(ed, srcRg, wrapFn, savedAfter){
   return made;
 }
 // 表格與卡片表單共用格式操作；選取範圍必須完整位於同一欄。
+function bindTableFormat(button,scope,segment,heading,ready){
+ button.addEventListener("pointerdown",e=>{if(e.button===0)e.preventDefault();});
+ button.addEventListener("click",e=>{
+  e.preventDefault();e.stopPropagation();
+  if(!button.isConnected || window._saveBlocked || (ready && !ready()))return;
+  const sel=window.getSelection(),range=sel?.rangeCount?sel.getRangeAt(0):null;
+  const ed=range&&!range.collapsed?needFormatEditor(scope,range):null;
+  if(!ed || ed.dataset.seg!==String(segment)){toast("先選取這一欄要格式化的文字");return;}
+  if(heading)toggleNeedHeading(scope);else toggleNeedStrike(scope);
+ });
+}
 function needFormatEditor(scope,range){
  const node=range.startContainer;
  const ed=needContentEditorFrom(node.nodeType===1?node:node.parentElement);
@@ -14791,6 +14801,7 @@ function toggleNeedStrike(exp){
   const after = editToNeed(ed);
   if (after !== before){
     commitNeedFormatChange(exp,ed,after);
+    touchFeedback(10);
   }
   reselectAfterNeedOp(ed, bookmark, pick);
 }
@@ -14851,6 +14862,7 @@ function toggleNeedHeading(exp){
   const after = editToNeed(ed);
   if (after !== before){
     commitNeedFormatChange(exp,ed,after);
+    touchFeedback(10);
   }
   reselectAfterNeedOp(ed, bookmark, pick);
 }
@@ -16230,6 +16242,7 @@ document.getElementById("linkToggle").addEventListener("click", function(){
   const expanded = lg.classList.toggle("collapsed") === false;   // toggle 後 collapsed 消失=展開
   this.setAttribute("aria-expanded", expanded ? "true" : "false");
   this.setAttribute("aria-label", expanded ? "收合連結欄位" : "展開連結欄位");
+  touchFeedback(10);
 });
 document.getElementById("modalClose").addEventListener("click", closeForm);
 document.getElementById("modalDelete").addEventListener("click", () => { if (editingId) deleteItem(editingId); });
@@ -19507,7 +19520,7 @@ function matchesVisibleInlineEdits(latest,previousSignature,nextSignature){
    rememberTableNeedEditor(ed,needSeg(item,info.sg));
    seg.querySelectorAll('.nseg-hbtn-ph').forEach(ph=>{
     const button=document.createElement('button');button.type='button';button.className='nseg-hbtn';button.textContent=ph.textContent;
-    button.addEventListener('pointerdown',event=>{event.preventDefault();if(!ready())return;if(button.textContent==='標題')toggleNeedHeading(exp);else toggleNeedStrike(exp);});
+    bindTableFormat(button,exp,info.sg,button.textContent==='標題',()=>ready()&&current?.ed===ed);
     ph.hidden=true;ph.after(button);current.addedButtons.push({ph,button});
    });
    ed.focus();const range=document.createRange();range.selectNodeContents(ed);range.collapse(false);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
@@ -22974,7 +22987,7 @@ function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
   control.selectedIndex=index;
   control.dispatchEvent(new Event('input',{bubbles:true}));
   control.dispatchEvent(new Event('change',{bubbles:true}));
-  if(dialog===columnTextDialog && control.selectedIndex===index)touchChoiceFeedback(event);
+  if(control.selectedIndex===index)touchChoiceFeedback(event);
  }
  dialog.addEventListener('pointerdown',e=>{
   if(e.button===0&&optionsControl(e.target)){e.preventDefault();return;}
@@ -22991,7 +23004,7 @@ function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
   else if(owner===control)closeChoice();
   else {
    openChoice(control);
-   if(dialog===columnTextDialog && owner===control && list)touchChoiceFeedback(e);
+   if(owner===control && list)touchChoiceFeedback(e);
   }
  },true);
  dialog.addEventListener('keydown',e=>{
@@ -23290,8 +23303,8 @@ async function copySelectionImage(event){
  }
 }
 for(const button of copyButtons)button.onclick=copySelectionImage;
-exportBtn.onclick=openExport;dialog.querySelector('.ix-close').onclick=()=>dialog.close();field.oninput=renderPreview;groupBox.onchange=renderPreview;
-dialog.querySelector('.ix-zoom').onclick=e=>{e.target.textContent=stage.classList.toggle('ix-large')?'符合視窗':'放大檢視'};
+exportBtn.onclick=openExport;dialog.querySelector('.ix-close').onclick=()=>dialog.close();field.oninput=renderPreview;groupBox.onchange=()=>{renderPreview();touchFeedback(10);};
+dialog.querySelector('.ix-zoom').onclick=e=>{e.target.textContent=stage.classList.toggle('ix-large')?'符合視窗':'放大檢視';touchFeedback(10)};
 dialog.querySelector('.ix-download').onclick=async()=>{
  const origin=fingerFeedback;
  if(!field.value.trim()){field.value=defaultImageTitle;draw();}
