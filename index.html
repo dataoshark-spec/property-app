@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.01D";
+const APP_VERSION = "2027.01.01E";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -8384,10 +8384,10 @@ function observeTableHeader(headWrap, bodyWrap){
 })();
 // 備註展開列:僅「編輯模式且焦點在可編輯段/標題」才算忙碌;唯讀展開不擋同步、不讓燈一直閃
 function isNeedExpEditing(){
-  const exp = tableWrap.querySelector(".needexp.editing");
-  if (!exp) return false;
   const a = document.activeElement;
-  if (!a || !exp.contains(a)) return false;
+  // On touch cancellation the list can contain thousands of rows. Start from the focused field.
+  const exp = a?.closest?.(".needexp.editing");
+  if (!exp || !tableWrap.contains(exp)) return false;
   if (a.classList && a.classList.contains("nseg-ed") && !a.classList.contains("needexp-view")) return true;
   if (a.dataset && a.dataset.titleedit) return true;
   return false;
@@ -8408,7 +8408,8 @@ window.isTableBusy = function({includeCategoryManager=true,choiceSnapshot=false}
   const cb = document.getElementById("calBg"); if (cb && cb.classList.contains("open")) return true;   // 日曆開啟中:延後同步,避免底下表格被重繪
   const fb = document.getElementById("fltBg"); if (!choiceSnapshot && fb && fb.classList.contains("open")) return true;   // 欄位篩選開啟中:同上
   if (linkFilterBg.classList.contains("open")) return true;
-  if(document.querySelector("#fieldOrder[open],.category-change-dialog[open]"))return true;
+  if(document.getElementById("fieldOrder")?.hasAttribute("open") ||
+     Array.prototype.some.call(document.getElementsByClassName("category-change-dialog"),d=>d.hasAttribute("open")))return true;
   if(document.querySelector(choiceSnapshot?"#bulkFillPicker[open]:not(.bulk-category)":"#bulkFillPicker[open]"))return true;
   const cbg = document.getElementById("catBg"); if (includeCategoryManager && cbg && cbg.classList.contains("open")) return true;
   const cf = document.getElementById("confirmBg"); if (cf && cf.classList.contains("open")) return true;
