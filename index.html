@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.01A";
+const APP_VERSION = "2027.01.01B";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -5811,26 +5811,35 @@ const listCounter=(()=>{
     layout();
   });
   button.addEventListener("pointerdown",e=>{
+    if(!e.isPrimary)return;
     ignoreClick=false;
-    if(e.button!==0||!e.isPrimary||pages.length<=1)return;
-    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0,width:button.clientWidth};
+    if(e.button!==0||(pages.length<=1&&e.pointerType!=="touch"))return;
+    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0,width:button.clientWidth,paged:pages.length>1};
     button.setPointerCapture(e.pointerId);
   });
+  button.addEventListener("touchmove",e=>{
+    if(!gesture||e.touches.length!==1||!e.cancelable)return;
+    const t=e.touches[0],dx=Math.abs(t.clientX-gesture.x),dy=Math.abs(t.clientY-gesture.y);
+    if(dx>8&&dx>dy*1.2)e.preventDefault();
+  },{passive:false});
   button.addEventListener("pointermove",e=>{
     if(!gesture||gesture.id!==e.pointerId)return;
     gesture.dx=e.clientX-gesture.x;gesture.dy=e.clientY-gesture.y;
-    if(Math.abs(gesture.dx)>8&&Math.abs(gesture.dx)>Math.abs(gesture.dy)*1.2){
+    if(gesture.paged&&Math.abs(gesture.dx)>8&&Math.abs(gesture.dx)>Math.abs(gesture.dy)*1.2){
       button.classList.add("dragging");
       const edge=(page===0&&gesture.dx>0)||(page===pages.length-1&&gesture.dx<0),limit=gesture.width*.8;
       position(Math.max(-limit,Math.min(limit,gesture.dx))*(edge?.18:1));
     }
   });
   function endGesture(e,cancel){
-    if(!gesture||gesture.id!==e.pointerId)return;
+    if(!gesture||(e&&gesture.id!==e.pointerId))return;
     const g=gesture;gesture=null;button.classList.remove("dragging");
     ignoreClick=cancel||Math.abs(g.dx)>8||Math.abs(g.dy)>8;
-    move(!cancel&&Math.abs(g.dx)>=24&&Math.abs(g.dx)>Math.abs(g.dy)*1.2?(g.dx<0?1:-1):0);
+    if(g.paged)move(!cancel&&Math.abs(g.dx)>=24&&Math.abs(g.dx)>Math.abs(g.dy)*1.2?(g.dx<0?1:-1):0);
   }
+  window.addEventListener("pointerdown",e=>{
+    if(gesture&&e.pointerType==="touch"&&!e.isPrimary)endGesture(null,true);
+  },{capture:true,passive:true});
   button.addEventListener("pointerup",e=>endGesture(e,false));
   button.addEventListener("pointercancel",e=>endGesture(e,true));
   button.addEventListener("lostpointercapture",e=>endGesture(e,true));
@@ -10960,7 +10969,9 @@ document.getElementById("backBtn").addEventListener("click", showCover);
   if (!led) return;
   let lpTimer = null, longFired = false;
   function startLP(e){
-    longFired = false; clearTimeout(lpTimer);
+    cancelLP();
+    if(!e.isPrimary||e.button!==0)return;
+    longFired = false;
     lpTimer = setTimeout(function(){
       if(actionSwept(e.pointerId))return;
       longFired = true;
@@ -12871,6 +12882,12 @@ function _cselDragEnd(e){
 document.addEventListener("pointermove", _cselDragMove);
 document.addEventListener("pointerup", _cselDragEnd);
 document.addEventListener("pointercancel", _cselDragEnd);
+window.addEventListener("pointerdown",e=>{
+  if(e.pointerType==="touch"&&!e.isPrimary){
+    if(pressTimer||pressCard)endPress();
+    if(cselDrag)_cselDragEnd();
+  }
+},{capture:true,passive:true});
 window.addEventListener("blur", () => { endPress(); _cselDragEnd(); });
 // 拖曳連選進行中:擋掉瀏覽器的原生捲動手勢,拖曳才不會被中斷(平常的捲動完全不受影響)
 cardsEl.addEventListener("touchmove", e => { if (cselDrag) e.preventDefault(); }, { passive:false });
