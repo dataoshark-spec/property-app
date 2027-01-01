@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.01B";
+const APP_VERSION = "2027.01.01C";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -5686,10 +5686,12 @@ const observeCardDueAlerts = (() => {
   };
 })();
 const tableWrap = document.getElementById("tableWrap");
+let rowActionsMayBeOpen=false;
 function tableRowActionsBlocked(){return tableWrap.matches(".bulk-on,.tsel-on");}
 function hideTableRowActions(){
   tableWrap.classList.remove("gen-open");
   tableWrap.querySelectorAll("tr.row-actions-open").forEach(row=>row.classList.remove("row-actions-open"));
+  rowActionsMayBeOpen=false;
   document.getElementById("fltGen").hidden=true;
 }
 const needHover = document.getElementById("needHover");
@@ -9000,7 +9002,10 @@ tableWrap.addEventListener("pointerover",e=>{
   const trigger=e.target.closest(".gen-edge,.gen-btn,.dup-btn");
   if(!trigger || (e.pointerType==="touch" && trigger.classList.contains("gen-edge")))return;
   const row=e.target.closest("tr[data-id]");
-  if(row && !row.classList.contains("exp-open"))row.classList.add("row-actions-open");
+  if(row && !row.classList.contains("exp-open")){
+    row.classList.add("row-actions-open");
+    rowActionsMayBeOpen=true;
+  }
 });
 tableWrap.addEventListener("pointerout",e=>{
   // 觸控的 pointerout 可能早於 click；由下一次點列外收起，避免放手前按鈕消失。
@@ -12776,9 +12781,9 @@ function toggleSelect(id, card = cardsEl.querySelector(`[data-id="${id}"]`)){
 function endPress(){
   clearTimeout(pressTimer); pressTimer = null;
   if (pressCard){ pressCard.classList.remove("lp-run"); pressCard = null; }
-  // 保險:多指觸控(雙指縮放)時 pressCard 會被後按的那指覆蓋,前一張卡的描邊沒人負責清 → 會卡住變成一圈綠框
-  cardsEl.querySelectorAll(".lp-run").forEach(el => el.classList.remove("lp-run"));
+  // 只有主指可取得 pressCard，換卡及第二指落下都會先呼叫 endPress。
 }
+const pressedCards = new WeakSet();
 
 cardsEl.addEventListener("pointerdown", e => {
   const card = e.target.closest("[data-id]");
@@ -12792,10 +12797,13 @@ cardsEl.addEventListener("pointerdown", e => {
   clearTimeout(pressTimer);
   const holdMs = editMode ? 1200 : 480;   // 編輯模式長按較久(1.2秒)才進刪除多選,避免誤觸
   if (editMode && !selectMode){                                  // 編輯模式:長按跑「進度描邊」,整圈畫滿即成立
+    // 同一張卡若在同一畫格重按，先讓移除舊描邊的樣式生效，再一起啟動兩段動畫。
+    if(pressedCards.has(card)){
+      const draw=card.querySelector(".lp-draw");
+      if(draw)void getComputedStyle(draw).animationName;
+    }
+    pressedCards.add(card);
     card.classList.add("lp-run");
-    card.querySelectorAll(".lp-draw, .lp-tip").forEach(el => {
-      el.style.animation = "none"; void el.getBoundingClientRect(); el.style.animation = "";
-    });   // 描邊與領頭光點一起歸零,每次都從頭(左上)開始
   }
   pressTimer = setTimeout(() => {
     card.classList.remove("lp-run");
@@ -12968,9 +12976,13 @@ function insideTableAction(button, point){
 }
 document.addEventListener("pointerdown", e => {
   if(!e.isPrimary || e.pointerType!=="touch" || !lastTouchTextTap?.cell.contains(e.target))lastTouchTextTap=null;
-  if(e.isPrimary)tableWrap.querySelectorAll("tr.row-actions-open").forEach(row=>{
-    if(!row.contains(e.target))row.classList.remove("row-actions-open");
-  });
+  if(e.isPrimary && rowActionsMayBeOpen){
+    rowActionsMayBeOpen=false;
+    tableWrap.querySelectorAll("tr.row-actions-open").forEach(row=>{
+      if(row.contains(e.target))rowActionsMayBeOpen=true;
+      else row.classList.remove("row-actions-open");
+    });
+  }
   if (!e.isPrimary){
     // 第二指即使落在表格外，也要中止第一指待判定的點按或長按。
     if (e.pointerType === "touch" && tableActionTouch){
@@ -17710,7 +17722,7 @@ function horizontalBackSwipe(dx,dy,elapsed){
 
   document.addEventListener("touchstart", function(e){
     if (e.touches.length !== 1 || e.target.closest?.(".need-order-handle") ||
-        document.querySelector("#imageExportPreview[open]")){ track = false; return; }
+        document.getElementById("imageExportPreview")?.hasAttribute("open")){ track = false; return; }
     const t = e.touches[0];
     sx = t.clientX; sy = t.clientY; st = Date.now(); track = true; cancelledPan=false;
     detailWasOpen = detailBg.classList.contains("open");
@@ -17739,7 +17751,9 @@ function horizontalBackSwipe(dx,dy,elapsed){
     /* search-help:end */
     if (modalBg.classList.contains("open")) skip = false;  // 編輯表單開啟時,允許滑動關閉
     if (detailWasOpen) skip = false;  // 詳情頁開啟時,允許滑動關閉(只回列表,不跳封面)
-    if (!skip && document.querySelector("#calBg.open,#linkFilterBg.open,dialog[open]")) skip = true;
+    if (!skip && (document.getElementById("calBg")?.classList.contains("open") ||
+        document.getElementById("linkFilterBg")?.classList.contains("open") ||
+        Array.prototype.some.call(document.getElementsByTagName("dialog"),d=>d.hasAttribute("open")))) skip = true;
   }, { passive: true });
 
   document.addEventListener("touchmove",e=>{
