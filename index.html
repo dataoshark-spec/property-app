@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.02C";
+const APP_VERSION = "2027.01.02E";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -3457,10 +3457,18 @@ window.openRecoveryDialog=function openRecoveryDialog({appName,reason,exportRaw,
     title.textContent="資料需要先檢查";
     detail.replaceChildren(reason||appName+"無法讀取本機資料。","\n",sentence("已暫停寫入與同步，建議先匯出原始資料。"));
     actions.replaceChildren();
-    add("export","匯出原始資料",async()=>{
+    add("export","匯出原始資料",async event=>{
       if(box.dataset.stage!=="rescue")return;
       busy("exporting");
-      try{await exportRaw();if(box.isConnected)home();}
+      try{
+        await exportRaw();
+        if(box.isConnected){
+          if(event.isTrusted&&event.pointerType==="touch"&&event.detail>0){
+            try{if(matchMedia("(pointer:coarse)").matches)navigator.vibrate?.(15);}catch(_){}
+          }
+          home();
+        }
+      }
       catch(e){if(box.isConnected)home(e?.message||"無法匯出原始資料，請稍後再試。");}
     });
     if(prepare)add("choose","選擇備份還原",()=>{
@@ -4847,16 +4855,34 @@ function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
 function touchChoiceFeedback(e){
  if(e?.detail>0 && (e.pointerType==="touch" || e.sourceCapabilities?.firesTouchEvents))touchFeedback(10);
 }
-let fingerFeedback=null;
+function paletteColorKey(hex){
+  return (hex||"").toUpperCase().replace(/^(#[0-9A-F]{6})FF$/,"$1");
+}
+let fingerFeedback=null, touchOrder=null;
+function guardOrderContact(event,cancel){
+  if(event.pointerType==="touch"&&event.isPrimary&&typeof cancel==="function")touchOrder={id:event.pointerId,cancel};
+}
+function interruptOrderContact(){
+  const order=touchOrder;
+  touchOrder=null;
+  order?.cancel();
+}
 function resetFingerFeedback(){fingerFeedback=null;}
 window.addEventListener("pointerdown",e=>{
+  if(e.pointerType==="touch" && !e.isPrimary)interruptOrderContact();
   fingerFeedback=e.isPrimary&&e.pointerType==="touch"&&e.button===0
     ? {id:e.pointerId,until:Infinity}:null;
 },{capture:true,passive:true});
 window.addEventListener("pointerup",e=>{
+  if(touchOrder?.id===e.pointerId)touchOrder=null;
   if(fingerFeedback?.id===e.pointerId)fingerFeedback.until=performance.now()+650;
 },{capture:true,passive:true});
-window.addEventListener("pointercancel",resetFingerFeedback,true);
+window.addEventListener("pointercancel",e=>{
+  if(touchOrder?.id===e.pointerId)interruptOrderContact();
+  resetFingerFeedback();
+},true);
+window.addEventListener("blur",interruptOrderContact);
+window.addEventListener("pagehide",interruptOrderContact);
 window.addEventListener("keydown",resetFingerFeedback,true);
 window.addEventListener("blur",resetFingerFeedback);
 window.addEventListener("pagehide",resetFingerFeedback);
@@ -4993,7 +5019,7 @@ async function openPropertyFiles(files){
       :error.message);
   }finally{openingPropertyFile=false;}
 }
-function openPropertyTarget(value){
+function openPropertyTarget(value,fromButton=false){
   const file=propertyLocalPath(value);
   if(file)return openPropertyFiles([file]);
   const href=propertyWebHref(value);
@@ -5001,7 +5027,7 @@ function openPropertyTarget(value){
     if(String(value??"").trim())toast("請輸入有效網址，或含磁碟代號的檔案或資料夾路徑。");
     return;
   }
-  if(/^tel:/i.test(href))return openExtUrl(href);
+  if(/^tel:/i.test(href)){openExtUrl(href);if(fromButton)touchFeedback(10);return;}
   let tab;
   try{
     tab=window.open("about:blank","_blank");
@@ -5011,6 +5037,7 @@ function openPropertyTarget(value){
     referrer.name="referrer";referrer.content="no-referrer";
     tab.document.head.append(referrer);
     tab.location.replace(href);
+    if(fromButton)touchFeedback(10);
     toast("已開啟網址");
   }catch{tab?.close();toast("無法開啟網址。");}
 }
@@ -7281,6 +7308,7 @@ function showFieldOrder(focus,align="nearest"){
     if(!line||!e.isPrimary||e.button!==0||drag)return;
     const grip=e.target.closest(".fopt-drag");
     const p={id:e.pointerId,line,x:e.clientX,start:e.clientY,top:list.scrollTop};
+    guardOrderContact(e,()=>{releasePress();stop(false);});
     if(e.pointerType==="touch"&&!grip){
       press={...p,time:e.timeStamp,scrollable:list.scrollHeight>list.clientHeight};
       line.classList.add("order-press");
@@ -9744,6 +9772,7 @@ function categorySearch({entry,list,hint,save,count=0,initial="",preview}){
   useNew.onclick=()=>{
     if(composing)return;
     update(true,null,true);
+      if(!save.disabled)touchFeedback(10);
     save.focus({preventScroll:true});
   };
   const resetQuery=watchQuery(entry,input,clear,()=>update(true),active=>{
@@ -10255,8 +10284,8 @@ lpCopyBtn.addEventListener("click", ()=>{
 });
 lpOpenBtn.addEventListener("click", ()=>{
   const value=lpInput.value.trim();
-  if(lpTableTarget)openPropertyTarget(value);
-  else if(value)openExtUrl(normUrl(value));
+  if(lpTableTarget)openPropertyTarget(value,true);
+  else if(value){const href=normUrl(value);if(href&&URL.canParse(href)){openExtUrl(href);touchFeedback(10);}}
 });
 
 // ---- toggle handlers ----
@@ -11879,6 +11908,7 @@ function renderCatOptions(stage){
         const current=catSelMenu.querySelector('.cselect-opt[aria-selected="true"]')?.dataset.key;
         const choice=current!=null&&current!==pendingKey?current:key;
         renderCatOptions({key,choice,color:pickerDraftCategory.colorUnset?"":pickerDraftCategory.color});
+        touchFeedback(10);
       });
       row.append(button);
     }
@@ -12567,9 +12597,19 @@ function showLegacyDraftNotice(){
  const p=document.createElement("div");p.textContent="找到未完成的草稿，已保留原檔。為避免蓋掉新資料，請先匯出核對，再填入需要的內容。";
  notice.appendChild(p);
  const download=document.createElement("button");download.type="button";download.className="nseg-hbtn";download.textContent="匯出舊草稿";download.style.marginTop="8px";
- download.onclick=()=>{let fields;try{fields=JSON.parse(raw)}catch(e){fields={raw}}PropertyCore.download({app:"property-form-draft",id:editingId||null,fields},"物件總覽_舊草稿.json")};
+ download.onclick=()=>{let fields;try{fields=JSON.parse(raw)}catch(e){fields={raw}}PropertyCore.download({app:"property-form-draft",id:editingId||null,fields},"物件總覽_舊草稿.json");touchFeedback(15)};
  const discard=document.createElement("button");discard.type="button";discard.className="nseg-hbtn";discard.textContent="捨棄舊草稿";discard.style.marginLeft="8px";
- discard.onclick=()=>askConfirm("捨棄這份舊草稿？","目前已儲存的物件資料不受影響。",()=>{try{draftStorage.removeItem(key);notice.hidden=true}catch(e){toast("尚未移除，請稍後重試")}});
+ discard.onclick=()=>{
+      askConfirm("捨棄這份舊草稿？","目前已儲存的物件資料不受影響。",()=>{
+        try{
+          if(draftStorage.getItem(key)!==raw){toast("草稿已更新，請重新開啟。");return;}
+          draftStorage.removeItem(key);
+          if(draftStorage.getItem(key)!==null){toast("尚未移除，請稍後重試");return;}
+          notice.hidden=true;touchFeedback(18);
+        }catch(e){toast("尚未移除，請稍後重試")}
+      });
+      touchFeedback(10);
+    };
  notice.append(download,discard);notice.hidden=false;
 }
 
@@ -13682,6 +13722,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
      gap:vertical?b.y-a.y-a.h:b.x-a.x-a.w,
      x0:e.clientX,y0:e.clientY,grabX:e.clientX-r.left-boxes[id].x,
      bar:parseFloat(getComputedStyle(head).top)||32};
+     guardOrderContact(e,abortDrag);
    handle.setPointerCapture(e.pointerId);
  }
  function lift(d){
@@ -13870,6 +13911,7 @@ function bindTableNoteOrder(scope,segments,handles,readRecord,writeOrder,refresh
        rows.get(active).classList.remove("picked");active=n;row.classList.add("picked");
        row.setPointerCapture(e.pointerId);
        held={pid:e.pointerId,y:e.clientY,pitch,carry,from:order.indexOf(n),to:-1,bounds:rect(list)};
+       guardOrderContact(e,dialog.interrupt);
      };
      const destination=dy=>clamp(held.from+Math.sign(dy)*Math.floor(Math.abs(dy)/held.pitch+.5),0,2);
      row.onpointermove=e=>{
@@ -14084,6 +14126,7 @@ function initNeedOrderControls(scope,readRecord,writeOrder){
    if(document.activeElement===btn)btn.blur();
    begin(btn);btn.classList.add("grip-held");
    drag={id:e.pointerId,btn,sg,x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,moved:false};
+   guardOrderContact(e,()=>{if(drag?.id===e.pointerId){suppressClick=true;cleanup();}});
    btn.setPointerCapture(e.pointerId);
   };
   btn.onpointermove=e=>{
@@ -16785,6 +16828,7 @@ linkSettingsRows.addEventListener("pointerdown",e=>{
   const row=handle.closest("[data-link-slot]"),from=rows.indexOf(row);
   const rowStep=rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().top;
   linkDrag={rows,row,from,target:from,rowStep,slot:Number(row.dataset.linkSlot),pointer:e.pointerId,startY:e.clientY,y:e.clientY,startScroll:linkSettingsScroller.scrollTop,frame:0};
+  guardOrderContact(e,()=>endLinkDrag(false));
   if(e.pointerType==="mouse")linkSettingsRows.setPointerCapture(e.pointerId);
 });
 linkSettingsRows.addEventListener("pointermove",e=>{
@@ -17181,7 +17225,7 @@ function openCategoryPalette(key,trigger){
   bindColorSwipe(dialog,()=>close());
   document.body.append(dialog);
   const host=dialog.querySelector(".category-palette-body");
-  const picker=mountPropertyColorPicker(host,{color:original,originalHex:original,resetTo:original,allowAlpha:true,
+  const picker=mountPropertyColorPicker(host,{color:original,originalHex:original,resetTo:original,allowAlpha:true,followState:()=>keepUnset,
     onPreview(value,reset){draft=value||original;keepUnset=category.colorUnset===true&&(!value||reset);}});
   const head=host.querySelector(".clcp-inline-head");
   head.querySelector("h3").remove();
@@ -17201,7 +17245,7 @@ function openCategoryPalette(key,trigger){
     if(!clear&&!picker.validate())return;
     if(fromCard&&(!catSel.classList.contains("open")||!catSelMenu.contains(trigger)))return close(event);
     const color=clear?"":draft;
-    const changed=clear ? !category.colorUnset : draft!==original||(category.colorUnset&&!keepUnset);
+    const changed=clear ? !category.colorUnset : paletteColorKey(draft)!==paletteColorKey(original)||(category.colorUnset&&!keepUnset);
     if(changed){
       const current=cats.find(cat=>cat.key===key);
       if((window._resetAt||0)!==epoch || (pending ? current||pickerDraftCategory!==category :
@@ -17614,6 +17658,7 @@ catListEl.addEventListener("pointerdown",e=>{
   if(!handle||e.button!==0||!e.isPrimary||cancelCatDrag)return;
   handle.removeAttribute('data-dragged');
   cancelCatDrag=dragCategoryRow(e,handle,handle.closest(".cat-item"));
+  guardOrderContact(e,cancelCatDrag);
 });
 catListEl.addEventListener("keydown",e=>{
   const handle=e.target.closest(".cat-drag");
@@ -18509,7 +18554,7 @@ function sortKeys(o){ const r = {}; Object.keys(o).sort().forEach(function(k){ r
     const url=URL.createObjectURL(new Blob([problem.raw],{type:"application/json"}));
     const a=document.createElement("a");
     a.href=url;a.download="物件總覽_雲端原始資料救援.json";
-    try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),10000)}
+    try{a.click();touchFeedback(15)}finally{setTimeout(()=>URL.revokeObjectURL(url),10000)}
   });
   function clearSyncCheck(){
     for(const id of ["listLed","coverLed","gDot"]){try{document.getElementById(id)?.classList.remove("sync-complete");}catch(_){}}
@@ -19107,7 +19152,7 @@ function showFormConflict(message){
  const notice=document.getElementById("legacyDraftNotice");notice.replaceChildren();notice.hidden=false;
  const p=document.createElement("div");p.textContent=message;
  const b=document.createElement("button");b.type="button";b.className="nseg-hbtn";b.textContent="匯出這份草稿";
- b.onclick=()=>PropertyCore.download({app:"property-form-draft",id:editingId,base:formBaseRec,values:readDraftRec()},"物件總覽_保留草稿.json");
+ b.onclick=()=>{PropertyCore.download({app:"property-form-draft",id:editingId,base:formBaseRec,values:readDraftRec()},"物件總覽_保留草稿.json");touchFeedback(15);};
  notice.append(p,b);notice.scrollIntoView({block:"nearest"});
 }
 function paintPropertyState(state,reason){
@@ -20023,7 +20068,7 @@ function handleQuickLinkClick(event){
       controls();
       if(e.code!=='HISTORY_CONFLICT'){toast(rev?'未能還原':'未能重做',e.message);return;}
       askConfirm('保留目前資料，略過這一步？',e.message+' 略過後可繼續操作其他紀錄。',()=>{
-        try{store.commit(null,{move,id:head.id,skip:true});controls();toast('已略過這一步');}
+        try{store.commit(null,{move,id:head.id,skip:true});controls();toast('已略過這一步');touchFeedback(15);}
         catch(error){controls();toast(error.message);}
       });
       $('confirmOk').textContent='略過這一步';
@@ -20282,8 +20327,8 @@ const mountPropertyColorPicker = (() => {
       refs.value.style.setProperty('--clcp-bright',hsvToHex({...hsv,v:100}));refs.valueLabel.textContent='明亮 '+Math.round(hsv.v)+'%';
       refs.swatch.style.background=color||'var(--surface-3)';refs.swatch.classList.toggle('is-original',!color);
       if(updateHex)refs.hex.value=color||'';
-      panel.querySelectorAll('[data-clcp-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.clcpPreset===color)));
-      panel.querySelector('[data-clcp-reset]').setAttribute('aria-pressed',String(color===(options.resetTo||null)));
+      panel.querySelectorAll('[data-clcp-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.clcpPreset===paletteColorKey(color))));
+      panel.querySelector('[data-clcp-reset]').setAttribute('aria-pressed',String(paletteColorKey(color)===paletteColorKey(options.resetTo)));
     }
     function clearError(){refs.error.textContent='';refs.hex.setAttribute('aria-invalid','false');}
     function setColor(value,updateHex=true,notify=true,reset=false){
@@ -20300,7 +20345,14 @@ const mountPropertyColorPicker = (() => {
       if((hex||null)!==color)setColor(hex||null);else refs.hex.value=hex||'';
       clearError();return true;
     }
-    panel.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;const before=color;if(button.hasAttribute('data-clcp-reset'))setColor(options.resetTo||null,true,true,true);else if(button.hasAttribute('data-clcp-preset'))setColor(button.dataset.clcpPreset);if(color!==before)touchFeedback(10);},{signal});
+    panel.addEventListener('click',event=>{
+      const button=event.target.closest('button');if(!button)return;
+      const before=paletteColorKey(color),followed=options.followState?.();
+      if(button.hasAttribute('data-clcp-reset'))setColor(options.resetTo||null,true,true,true);
+      else if(button.hasAttribute('data-clcp-preset'))setColor(button.dataset.clcpPreset);
+      else return;
+      if(paletteColorKey(color)!==before||options.followState?.()!==followed)touchFeedback(10);
+    },{signal});
     refs.hue.addEventListener('input',()=>{hsv.h=Number(refs.hue.value);fromHSV();},{signal});
     refs.value.addEventListener('input',()=>{hsv.v=Number(refs.value.value);fromHSV();},{signal});
     refs.hex.addEventListener('input',()=>{const text=refs.hex.value.trim(),hex=parse(text);clearError();if(!text)setColor(null,false);else if(hex)setColor(hex,false);},{signal});
@@ -21042,6 +21094,7 @@ function enableIconDrag(section){
    suppressClick=false;const tile=e.target.closest('button[data-shape]');if(!tile||!e.isPrimary||e.button!==0)return;
    end(false);suppressClick=false;
    const g=gesture={id:e.pointerId,tile,x:e.clientX,y:e.clientY,scroll:colorDialog.scrollTop,order:[...iconOrder]};
+   guardOrderContact(e,()=>{if(gesture===g){suppressClick=true;end(false);}});
    g.timer=setTimeout(()=>{
      if(gesture!==g||actionSwept(g.id))return;
      const rect=tile.getBoundingClientRect();g.ghost=tile.cloneNode(true);g.ghost.removeAttribute('data-shape');
@@ -21085,7 +21138,7 @@ function setMode(next){
  stopIconDrag();custom=next;picker?.destroy();picker=null;host.replaceChildren();draftShape=custom?markParts(baseMark).shape:defaultShape;
  for(const b of modesUI)b.setAttribute('aria-pressed',(b.dataset.mode==='custom')===custom);
  apply.textContent=custom?'套用至此物件':'儲存';
- draft=custom?(markParts(baseMark).color||defaultInk):defaultInk;inherit=custom&&!markParts(baseMark).color;
+ draft=custom?(markParts(baseMark).color.toUpperCase()||defaultInk):defaultInk;inherit=custom&&!markParts(baseMark).color;
  if(modeDrafts.has(custom))({draft,draftShape,inherit}=modeDrafts.get(custom));
 
  const palette=document.createElement('div');palette.className='mark-swatches';palette.setAttribute('role','group');palette.setAttribute('aria-label','基本顏色');
@@ -21099,7 +21152,7 @@ function setMode(next){
    const b=document.createElement('button');b.type='button';b.dataset.ink=hex;b.style.setProperty('--swatch',hex);b.textContent=name;
    b.onclick=()=>{if(inherit||draft!==hex)touchFeedback(10);picker.setColor(hex)};palette.append(b);
  }
- picker=mountPropertyColorPicker(panel,{textLabel:'標記顏色',color:draft,onPreview(c){
+ picker=mountPropertyColorPicker(panel,{textLabel:'標記顏色',color:draft,followState:()=>inherit,onPreview(c){
    inherit=custom&&!c;draft=c||(custom?defaultInk:factoryInk);syncSwatches();
  }});
  panel.querySelector('.clcp-hex').placeholder='標記色碼';
