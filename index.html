@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.01C";
+const APP_VERSION = "2027.01.01D";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -728,6 +728,7 @@ const APP_VERSION = "2027.01.01C";
     stroke-dasharray:2.5 98.5;stroke-dashoffset:101;opacity:0;
     filter:drop-shadow(0 0 4px var(--accent));}
   .lp-run .lp-ring{opacity:1;}
+  @media (pointer:coarse){#cards .card.lp-run .lp-ring{transition-delay:75ms;transition-duration:75ms}}
   .lp-run .lp-draw{animation:lpDraw var(--lp-ms,1200ms) linear forwards;}
   .lp-run .lp-tip{animation:lpTip var(--lp-ms,1200ms) linear forwards;}
   @keyframes lpDraw{
