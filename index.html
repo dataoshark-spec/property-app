@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2026.12.31A";
+const APP_VERSION = "2026.12.31B";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -4840,6 +4840,9 @@ function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
     if(e.target.matches?.(launcher))e.target.removeAttribute('data-pointer-focus');
   });
 })();
+function touchChoiceFeedback(e){
+ if(e?.detail>0 && (e.pointerType==="touch" || e.sourceCapabilities?.firesTouchEvents))touchFeedback(10);
+}
 function touchFeedback(ms){
   try{
     if(!window._saveBlocked && matchMedia('(pointer:coarse)').matches)navigator.vibrate?.(ms);
@@ -14082,7 +14085,11 @@ function initNeedFontControls(scope,readRecord,writeSize){
    e.stopPropagation();
    const it=readRecord();if(!it)return;
    const sg=+btn.dataset.seg,size=PropertyCore.fontSize(needFontPercent(it,sg)+ +btn.dataset.fontDelta);
-   if(size!==needFontPercent(it,sg))writeSize(sg,size);
+   if(size!==needFontPercent(it,sg)){
+    writeSize(sg,size);
+    const updated=readRecord();
+    if(updated && needFontPercent(updated,sg)===size)touchChoiceFeedback(e);
+   }
    refresh();
   });
  });
@@ -22903,7 +22910,7 @@ function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
   positionChoice();
   if(list)highlight([...list.children].findIndex(row=>row.getAttribute('aria-selected')==='true'));
  }
- function commitChoice(row){
+ function commitChoice(row,event){
   if(!row||!owner)return;
   const control=owner,index=Number(row.dataset.index);
   closeChoice();
@@ -22911,6 +22918,7 @@ function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
   control.selectedIndex=index;
   control.dispatchEvent(new Event('input',{bubbles:true}));
   control.dispatchEvent(new Event('change',{bubbles:true}));
+  if(dialog===columnTextDialog && control.selectedIndex===index)touchChoiceFeedback(event);
  }
  dialog.addEventListener('pointerdown',e=>{
   if(e.button===0&&optionsControl(e.target)){e.preventDefault();return;}
@@ -22923,9 +22931,12 @@ function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
   if(!control&&!row)return;
   halt(e);
   (control||owner)?.toggleAttribute('data-pointer-focus',e.detail>0);
-  if(row)commitChoice(row);
+  if(row)commitChoice(row,e);
   else if(owner===control)closeChoice();
-  else openChoice(control);
+  else {
+   openChoice(control);
+   if(dialog===columnTextDialog && owner===control && list)touchChoiceFeedback(e);
+  }
  },true);
  dialog.addEventListener('keydown',e=>{
   const control=optionsControl(e.target);
