@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.01E";
+const APP_VERSION = "2027.01.02A";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -12835,6 +12835,7 @@ function _cselDragStart(seedCard, pointerId){
   // 卡片若在長按期間被重繪(例:前景同步套用合併結果),閉包裡的是舊節點 → 改用 id 對回新節點
   if (i < 0 && seedCard && seedCard.dataset) i = arr.findIndex(c => c.dataset.id === seedCard.dataset.id);
   if (i < 0) return;
+  cardsEl.addEventListener("touchmove",preventCardDragScroll,{passive:false});
   cselDrag = { pointerId, cards: arr, anchor: i, cur: i, added: new Set(), x: pressX, y: pressY, raf: null };
   document.body.classList.add("dragsel");   // 拖曳中:覆蓋層穿透(見 CSS 註解)
 }
@@ -12887,6 +12888,7 @@ function _cselDragEnd(e){
     _cselUpdateRange(false);
   }
   cselDrag = null;
+  cardsEl.removeEventListener("touchmove",preventCardDragScroll);
   document.body.classList.remove("dragsel");
 }
 document.addEventListener("pointermove", _cselDragMove);
@@ -12900,7 +12902,7 @@ window.addEventListener("pointerdown",e=>{
 },{capture:true,passive:true});
 window.addEventListener("blur", () => { endPress(); _cselDragEnd(); });
 // 拖曳連選進行中:擋掉瀏覽器的原生捲動手勢,拖曳才不會被中斷(平常的捲動完全不受影響)
-cardsEl.addEventListener("touchmove", e => { if (cselDrag) e.preventDefault(); }, { passive:false });
+function preventCardDragScroll(e){ if (cselDrag && e.cancelable) e.preventDefault(); }
 cardsEl.addEventListener("pointerleave", endPress);
 cardsEl.addEventListener("contextmenu", e => {
   const fromMouse=e.button===2 && !e.sourceCapabilities?.firesTouchEvents &&
