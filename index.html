@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.02B";
+const APP_VERSION = "2027.01.02C";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -4801,7 +4801,10 @@ function actionSwept(id){return actionTouch?.id===id && !!actionTouch?.moved;}
     }
     if(actionTouch){stop();actionTouch=null;}
     if(e.pointerType!=='touch'||e.button!==0)return;
-    const control=e.target.closest(controls);
+    // A drag that returns to the same text can still generate a click.
+    // Apply the tap guard to copy targets only, leaving editing and bulk gestures alone.
+    const control=e.target.closest(controls) || e.target.closest('#detailBody .dtl-copy') ||
+      (!editMode && !tselMode && !tableWrap.classList.contains('bulk-on') && e.target.closest('#tableWrap .tcell[data-field]'));
     // A slow fling can still produce a native click after scrollend. Decide at
     // pointerdown and consume only this contact, never the next tap or a keyboard click.
     const now=performance.now();
@@ -6503,7 +6506,7 @@ function addLinkInkHelp(label,message,name){
     closeLinkInkHelp();if(wasOpen)return;
     linkInkHelpAnchor=button;linkInkHelpTip.textContent=message;
     (button.closest("dialog")||linkFilterBg).append(linkInkHelpTip);
-    linkInkHelpTip.hidden=false;button.setAttribute("aria-expanded","true");
+    linkInkHelpTip.hidden=false;button.setAttribute("aria-expanded","true");touchFeedback(10);
     positionLinkInkHelp();
   });
   return button;
@@ -10092,7 +10095,7 @@ function lpRefresh(typing=false,composing=false){
   document.getElementById("lpPaste").disabled=none;document.getElementById("lpClear").disabled=none;
   updateTableLinkKind(typing,composing);
 }
-lpNone.addEventListener("change",()=>{lpSession++;lpRefresh();});
+lpNone.addEventListener("change",e=>{lpSession++;lpRefresh();if(e.isTrusted)touchFeedback(10);});
 function openLinkPop(source,slot=Number(source.dataset.slot)){
   const itemId=source.closest("tr[data-id]")?.dataset.id;
   if(!itemId)return;
@@ -10229,7 +10232,8 @@ document.getElementById("lpPaste").addEventListener("click", ()=>{
   if (navigator.clipboard && navigator.clipboard.readText){
     navigator.clipboard.readText().then(t=>{
       if (!current()) return;
-      lpInput.value=(t||"").trim(); lpRefresh(); lpInput.focus();
+      const value=(t||"").trim(); if(!value){lpInput.focus();return;}
+        lpInput.value=value; lpRefresh(); lpInput.focus();
       if(lpInput.value!==before)touchFeedback(10,origin);
     }).catch(()=>{ if (current()) lpInput.focus(); });
   } else lpInput.focus();
@@ -10586,7 +10590,7 @@ document.getElementById("cats").addEventListener("click", e => {
   if (btn){ viewMode = "card"; saveViewMode(); openList(btn.dataset.cat); touchFeedback(10); }   // 首頁點類別一律進卡片檢視
 });
 document.getElementById("allBtn").addEventListener("click", () => { viewMode = "card"; saveViewMode(); openList(""); touchFeedback(10); });
-document.getElementById("coverSearch").addEventListener("click", function(){ viewMode = "card"; saveViewMode(); openList(""); searchEl.focus(); });
+document.getElementById("coverSearch").addEventListener("click", function(){ viewMode = "card"; saveViewMode(); openList(""); searchEl.focus(); if(listView.classList.contains("active"))touchFeedback(10); });
 desktopTabPointer.addEventListener("change", syncFilterTabsLayout);
 // Start on a tab (including pinned All) or a gap. Native touch and wheel
 // scrolling, the manager button and stationary long-press sorting stay separate.
@@ -11617,7 +11621,8 @@ function openFormLinkOptions(slot){
   touchFeedback(10);
   formLinkOptionName.focus();formLinkOptionName.select();
 }
-document.getElementById("formLinkOptionCancel").addEventListener("click",()=>finishFormLinkOptions(false));
+formLinkOptionNone.addEventListener("change",e=>{if(e.isTrusted)touchFeedback(10);});
+  document.getElementById("formLinkOptionCancel").addEventListener("click",()=>finishFormLinkOptions(false));
 document.getElementById("formLinkOptionDone").addEventListener("click",()=>finishFormLinkOptions(true));
 formLinkOptionName.addEventListener("keydown",e=>{
   if(e.isComposing||e.keyCode===229){
@@ -12446,6 +12451,7 @@ document.getElementById("detailBody").addEventListener("click", e => {
     fields.hidden = !fields.hidden;
     toggle.setAttribute("aria-expanded", String(!fields.hidden));
     if (!fields.hidden) alignDetailEmptyLines();
+      touchFeedback(10);
     return;
   }
   const cp = e.target.closest(".dtl-copy"); if (cp) copyFieldText(cp);
@@ -17451,7 +17457,7 @@ document.getElementById("catDone").addEventListener("click", ()=>{
     }catch(error){toast("排序尚未儲存",error.message);return;}
   }
   closeCatManager();
-  if(!untouched)touchFeedback(15);
+  if(reordered)touchFeedback(15);
   if(untouched)notifyUnchanged();
 });
 catBg.addEventListener("click", e => { if (e.target === catBg) closeCatManager(); });
@@ -22987,7 +22993,7 @@ function installDialogChoices(dialog,controls,{listClass="",minWidth=88}={}){
   control.selectedIndex=index;
   control.dispatchEvent(new Event('input',{bubbles:true}));
   control.dispatchEvent(new Event('change',{bubbles:true}));
-  if(control.selectedIndex===index)touchChoiceFeedback(event);
+  if(control.selectedIndex===index && (dialog.id!=='imageExportPreview'||!dialog.querySelector('.ix-download').disabled))touchChoiceFeedback(event);
  }
  dialog.addEventListener('pointerdown',e=>{
   if(e.button===0&&optionsControl(e.target)){e.preventDefault();return;}
@@ -23303,7 +23309,7 @@ async function copySelectionImage(event){
  }
 }
 for(const button of copyButtons)button.onclick=copySelectionImage;
-exportBtn.onclick=openExport;dialog.querySelector('.ix-close').onclick=()=>dialog.close();field.oninput=renderPreview;groupBox.onchange=()=>{renderPreview();touchFeedback(10);};
+exportBtn.onclick=openExport;dialog.querySelector('.ix-close').onclick=()=>dialog.close();field.oninput=renderPreview;groupBox.onchange=()=>{if(renderPreview())touchFeedback(10);};
 dialog.querySelector('.ix-zoom').onclick=e=>{e.target.textContent=stage.classList.toggle('ix-large')?'符合視窗':'放大檢視';touchFeedback(10)};
 dialog.querySelector('.ix-download').onclick=async()=>{
  const origin=fingerFeedback;
