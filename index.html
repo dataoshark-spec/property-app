@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.02G";
+const APP_VERSION = "2027.01.02H";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -1591,6 +1591,7 @@ const APP_VERSION = "2027.01.02G";
   /* 編輯模式:到期日欄「生成檔名」面板 — 滑到該格最左窄感應帶,面板從左滑入覆蓋整格,點任一處生成 */
   td.duewrap,td.tcat{position:relative;}
   .gen-edge{position:absolute;left:0;top:0;bottom:0;width:14px;z-index:3;}   /* 最左窄感應帶,不干擾日期編輯 */
+  @media (pointer:coarse) and (hover:none) and (any-hover:none){#tableWrap td.duewrap > .gen-edge{pointer-events:none;}} /* Let touch-only taps reach the date; keep hover and header actions. */
   .gen-btn,.dup-btn{position:absolute;left:0;top:0;bottom:0;width:100%;display:inline-flex;align-items:center;justify-content:center;
     border:none;border-right:1px solid var(--accent-tint-bd);background:var(--accent-tint);color:var(--accent-deep);cursor:pointer;
     opacity:0;pointer-events:none;transform:translateX(-100%);transition:transform .16s ease, background .12s;z-index:5;box-shadow:2px 0 7px rgba(0,0,0,.16);}
@@ -2480,6 +2481,11 @@ dialog.need-order-mini[open]{background:#091a2e38;z-index:1999999;overscroll-beh
   .property-link.on,.property-link.on:hover,.property-link.on:active{background:var(--link-color);border-color:var(--link-color);color:var(--link-ink);}
   .ptable tbody td.tlinks{padding:0 8px;}
   .tchips{--table-chip-width:30px;gap:3px;align-items:center;}
+  /* Only the links have a fixed-height row of buttons. Avoid laying out
+     distant button text on touch screens. Keep room for outlines and badges. */
+  @media (pointer:coarse) and (hover:none) and (any-hover:none){
+    #tableWrap .ptable tbody .tchips{content-visibility:auto;contain-intrinsic-block-size:auto 26px;overflow-clip-margin:10px}
+  }
   .tchip.property-link{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:0 0 var(--table-chip-width,30px);width:var(--table-chip-width,30px);height:26px;padding:0 2px;font-size:11.5px;font-weight:600;line-height:1.2;border-radius:7px;}
   .ptable.ro .tchip.property-link:not(.on){opacity:1;color:var(--text-faint);background:var(--surface-1);border-color:var(--line);}
   .links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;}
@@ -7615,6 +7621,9 @@ function tableDueMonthDay(full){
   if (year < 1 || month < 1 || month > 12 || date.getUTCFullYear() !== year + 1911 || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return raw;
   return raw.slice(-4);
 }
+// Give Chrome a direct touch target beside the mark gutter. Copying stays delegated.
+const dueTouchOnly=matchMedia("(pointer:coarse) and (hover:none) and (any-hover:none)");
+function dueCopyTarget(){}
 function fitTableDueDates(force = false, changedCell = null){
   const first=changedCell || tableWrap.querySelector(".tbody-wrap [data-full-due]");
   if(!first)return;
@@ -7625,7 +7634,9 @@ function fitTableDueDates(force = false, changedCell = null){
   const groups=new Map(),entries=[];
   // Read each shared style before measuring or changing any visible date.
   const dates=changedCell?[changedCell]:tableWrap.querySelectorAll(".tbody-wrap [data-full-due]");
+  const touchCopy=!editMode&&dueTouchOnly.matches;
   dates.forEach(el=>{
+    if(touchCopy&&el.classList.contains("tdue"))el.addEventListener("click",dueCopyTarget,{passive:true});
     if(el.dataset.fullDue===UNKNOWN_DUE)return;
     const weight=el.classList.contains("warn")||el.classList.contains("over")?"alert":"normal";
     let group=groups.get(weight);
@@ -20886,6 +20897,7 @@ const mountPropertyColorPicker = (() => {
 @media(forced-colors:active){#mark-color-dialog .mark-colormodes button[aria-pressed=true]{border:2px solid Highlight}}
 #mark-color-dialog footer{margin-top:14px}
 #mark-color-dialog .mark-palette:not(:empty){margin-top:12px}
+#mark-color-dialog .mark-draft-note{margin:8px 0 0;color:var(--ink-soft);font-size:13px;line-height:1.45}
 #mark-color-dialog{position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100dvh - 24px);overflow:auto}
 #mark-color-dialog .mark-palette p{font-size:13px;color:var(--ink-soft);margin:12px 0}
 #mark-color-dialog .mark-swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -21126,6 +21138,10 @@ function enableIconDrag(section){
 }
 
 const modeDrafts=new Map();
+const previewNote=document.createElement('div');
+previewNote.className='mark-draft-note';previewNote.hidden=true;
+previewNote.textContent='預覽中的日常預設尚未儲存，請回到「日常預設」儲存後生效。';
+host.before(previewNote);
 function addMarkSwitch(header,caption,checked,onChange){
  const label=document.createElement('label'),input=document.createElement('input');
  label.className='mark-inheritance';input.type='checkbox';input.setAttribute('role','switch');input.checked=checked;
@@ -21140,6 +21156,14 @@ function setMode(next){
  apply.textContent=custom?'套用至此物件':'儲存';
  draft=custom?(markParts(baseMark).color.toUpperCase()||defaultInk):defaultInk;inherit=custom&&!markParts(baseMark).color;
  if(modeDrafts.has(custom))({draft,draftShape,inherit}=modeDrafts.get(custom));
+ // Preview only. Empty shape and inherited ink remain references on save.
+ const daily=modeDrafts.get(false);
+ const previewShape=daily?.draftShape||defaultShape, previewInk=daily?.draft||defaultInk;
+ if(inherit)draft=previewInk;
+ function showDraftNote(){
+   previewNote.hidden=!(custom && ((!draftShape && previewShape!==defaultShape) ||
+                                   (inherit && previewInk!==defaultInk)));
+ }
 
  const palette=document.createElement('div');palette.className='mark-swatches';palette.setAttribute('role','group');palette.setAttribute('aria-label','基本顏色');
  const panel=document.createElement('div');host.append(palette,panel);
@@ -21147,13 +21171,14 @@ function setMode(next){
  const syncSwatches=()=>{
    for(const b of palette.children)b.setAttribute('aria-pressed',b.dataset.ink===draft);
    if(colorSwitch)colorSwitch.checked=inherit;
+   showDraftNote();
  };
  for(const [name,hex] of colors){
    const b=document.createElement('button');b.type='button';b.dataset.ink=hex;b.style.setProperty('--swatch',hex);b.textContent=name;
    b.onclick=()=>{if(inherit||draft!==hex)touchFeedback(10);picker.setColor(hex)};palette.append(b);
  }
  picker=mountPropertyColorPicker(panel,{textLabel:'標記顏色',color:draft,followState:()=>inherit,onPreview(c){
-   inherit=custom&&!c;draft=c||(custom?defaultInk:factoryInk);syncSwatches();
+   inherit=custom&&!c;draft=c||(custom?previewInk:factoryInk);syncSwatches();
  }});
  panel.querySelector('.clcp-hex').placeholder='標記色碼';
  for(const el of panel.querySelectorAll('[aria-label]'))el.setAttribute('aria-label',el.getAttribute('aria-label').replaceAll('字色','標記顏色'));
@@ -21163,12 +21188,13 @@ function setMode(next){
  if(custom){
    colorReset.hidden=true;
    colorSwitch=addMarkSwitch(head,'跟隨預設顏色',inherit,checked=>{
-     picker.setColor(checked?defaultInk:draft);
+     picker.syncColor(checked?previewInk:draft);
+     if(checked)draft=previewInk;
      inherit=checked;syncSwatches();
    });
  }else{
-   colorReset.classList.add('mark-section-reset');colorReset.setAttribute('aria-label','標記顏色恢復預設');
-   colorReset.textContent='恢復預設';
+   colorReset.classList.add('mark-section-reset');colorReset.setAttribute('aria-label','標記顏色恢復系統預設');
+   colorReset.textContent='恢復系統預設';
    colorReset.onclick=event=>{event.stopPropagation();if(draft!==factoryInk)touchFeedback(10);picker.setColor(factoryInk)};
  }
  syncSwatches();
@@ -21179,11 +21205,11 @@ function setMode(next){
  let lastPickedKey=null,shapeSwitch;
  if(custom){
    shapeSwitch=addMarkSwitch(header,'跟隨預設圖示',!draftShape,checked=>{
-     draftShape=checked?'':defaultShape;lastPickedKey=null;showShape();
+     draftShape=checked?'':previewShape;lastPickedKey=null;showShape();
    });
  }else{
    const reset=document.createElement('button');reset.type='button';reset.className='mark-section-reset';
-   reset.textContent='恢復預設';reset.setAttribute('aria-label','標記圖示恢復預設');
+   reset.textContent='恢復系統預設';reset.setAttribute('aria-label','標記圖示恢復系統預設');
    reset.onclick=()=>{if(draftShape!=='star')touchFeedback(10);draftShape='star';lastPickedKey=null;showShape()};header.append(reset);
  }
  const tiles=new Map();
@@ -21192,7 +21218,7 @@ function setMode(next){
    const caption=key==='star'?'星星':markIcons[key][0];button.setAttribute('aria-label',caption);
    button.onclick=()=>{
      const prevShape=draftShape;
-     let {style}=shapeParts(draftShape||defaultShape);
+     let {style}=shapeParts(draftShape||previewShape);
      if(lastPickedKey===key)style=style==='solid'?'outline':'solid';
      draftShape=shapeID(key,style);lastPickedKey=key;showShape();
      if(draftShape!==prevShape)touchFeedback(10);
@@ -21200,7 +21226,8 @@ function setMode(next){
    tiles.set(key,[button,caption]);section.append(button);
  }
  function showShape(){
-   const current=shapeParts(draftShape||defaultShape);
+   const current=shapeParts(draftShape||previewShape);
+   showDraftNote();
    if(shapeSwitch)shapeSwitch.checked=!draftShape;
    for(const [key,[b,caption]] of tiles){
      b.setAttribute('aria-pressed',key===current.key);
@@ -21278,7 +21305,8 @@ colorDialog.addEventListener('keydown',event=>{
  if(!event.repeat)apply.click();
 },true);
 colorDialog.addEventListener('close',()=>{
- if(!colorDialog.open)dismissOwnedToast(colorDialog);
+ if(colorDialog.open)return;
+ dismissOwnedToast(colorDialog);
  stopIconDrag();picker?.destroy();picker=null;schedule();
 });
 let frame=0;
