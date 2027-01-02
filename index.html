@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.02E";
+const APP_VERSION = "2027.01.02F";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -21990,7 +21990,20 @@ function beginCellSweep(tap){
  swallowClick=true;waitForCellClick=false;anchor=tap.key;
  if(!selection.has(tap.key))toggleVisibleCell(tap.key,tap.el);
  if(document.activeElement!==table)focusTable();
- if(touchCell===tap && tap.drag)buzzListSwitch();
+ if(touchCell===tap && tap.drag){
+  buzzListSwitch();
+  // Keep the current warning tint steady during a touch sweep. Only own
+  // running expiry animations, never a user-paused or unrelated animation.
+  if(pane.getAnimations){
+   const pulses=tap.drag.pulses=[];
+   try{
+    for(const a of pane.getAnimations({subtree:true})){
+     if(!/^rowPulse(?:Warn|Over)D?$/.test(a.animationName)||a.playState!=='running')continue;
+     a.pause();pulses.push(a);
+    }
+   }catch(_){ /* Animation support must not interrupt selection. */ }
+  }
+ }
 }
 function sweepTracks(fields){
  const links=linkSlotIds();
@@ -22231,6 +22244,12 @@ function releaseTouchCell(){
  if(!touchCell)return;
  clearTimeout(touchCell.timer);
  if(touchCell.drag?.raf)cancelAnimationFrame(touchCell.drag.raf);
+ // Success, second touch, cancellation and page exit share this cleanup.
+ for(const a of touchCell.drag?.pulses||[]){
+  try{
+   if(a.playState==='paused'&&a.effect?.target?.isConnected)a.play();
+  }catch(_){ /* An invalidated animation must not block release. */ }
+ }
  touchCell.el.removeAttribute('data-bulk-press');touchCell.el.removeAttribute('data-bulk-hold');
  touchCell=null;
 }
