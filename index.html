@@ -19,7 +19,7 @@ try{
 <link rel="apple-touch-icon" id="propertyTouchIcon">
 <link rel="manifest" id="propertyManifest">
 <script>
-const APP_VERSION = "2027.01.02F";
+const APP_VERSION = "2027.01.02G";
 (function(){
  var base=new URL("./",document.baseURI);
  // Match the exact icon URLs stored by the service worker, including its cache version.
@@ -23349,33 +23349,47 @@ function pngBlob(canvas){
  },'image/png'));
 }
 const copyButtons=actions.querySelectorAll('[data-copy-image]');
+function afterCopyNotice(){
+ // Let the working notice paint before drawing. A hidden tab may have no frames.
+ return new Promise(resolve=>{
+   const frame=requestAnimationFrame(()=>{clearTimeout(timer);setTimeout(resolve,0);});
+   const timer=setTimeout(()=>{cancelAnimationFrame(frame);resolve();},100);
+ });
+}
 async function copySelectionImage(event){
  const button=event.currentTarget;
- if(button.disabled||button.hidden)return;
+ if(button.disabled||button.hidden||!selection.size)return;
  const group=button.dataset.copyImage==='category';
  hideMenu(true);
  if(!navigator.clipboard?.write||!window.ClipboardItem){
    report('此瀏覽器無法複製圖片，請使用「匯出圖片」下載 PNG');return;
  }
- const origin=fingerFeedback;
  for(const control of copyButtons)control.disabled=true;
  const canvas=document.createElement('canvas');
- let renderingError;
+ let renderingError,progress,active=true;
  try{
-   // Register the clipboard write in the click handler, before rendering or PNG encoding.
-   const png=Promise.resolve().then(()=>{
-     const data=snapshot();
+   // Register in the trusted click. Freeze the selection before another input can change it.
+   const png=Promise.resolve().then(async()=>{
+     if(!active)throw new Error('複製已取消');
+     const data=snapshot(),options={...imageDefaults(),group};
      if(!data.fs.length)throw new Error('請先選取儲存格');
-     drawImageSheet(data,canvas,{...imageDefaults(),group});
+     await afterCopyNotice();
+     if(!active)throw new Error('複製已取消');
+     drawImageSheet(data,canvas,options);
      return pngBlob(canvas);
    });
    png.catch(err=>{renderingError=err;});
-   await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
-   report('已複製圖片，可直接貼上');
-   touchFeedback(15,origin);
+   const written=navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+   // Acknowledge acceptance once. Success still requires a completed write.
+   touchFeedback(15);
+   progress=toast('正在複製圖片…',null,'working');
+   await written;
+   if(progress===noticeRevision)report('已複製圖片，可直接貼上');
  }catch(err){
-   report(renderingError?.message||'無法複製圖片，請確認剪貼簿權限或使用「匯出圖片」');
+   if(progress===undefined||progress===noticeRevision)
+     report(renderingError?.message||'無法複製圖片，請確認剪貼簿權限或使用「匯出圖片」');
  }finally{
+   active=false;
    canvas.width=canvas.height=1;
    for(const control of copyButtons)control.disabled=false;
  }
@@ -23383,15 +23397,20 @@ async function copySelectionImage(event){
 for(const button of copyButtons)button.onclick=copySelectionImage;
 exportBtn.onclick=openExport;dialog.querySelector('.ix-close').onclick=()=>dialog.close();field.oninput=renderPreview;groupBox.onchange=()=>{if(renderPreview())touchFeedback(10);};
 dialog.querySelector('.ix-zoom').onclick=e=>{e.target.textContent=stage.classList.toggle('ix-large')?'符合視窗':'放大檢視';touchFeedback(10)};
-dialog.querySelector('.ix-download').onclick=async()=>{
- const origin=fingerFeedback;
- if(!field.value.trim()){field.value=defaultImageTitle;draw();}
+const downloadPng=dialog.querySelector('.ix-download');
+downloadPng.onclick=async()=>{
+ if(downloadPng.disabled||downloadPng.hasAttribute('aria-busy')||!shot)return;
+ if(!field.value.trim()){field.value=defaultImageTitle;if(!renderPreview())return;}
  const filename=field.value.trim().replace(/[\\/:*?"<>|]/g,'_')+'.png';
  try{
-   const url=URL.createObjectURL(await pngBlob(cv)),link=document.createElement('a');
+   const png=pngBlob(cv);
+   downloadPng.setAttribute('aria-busy','true');
+   downloadPng.textContent='產生中…';
+   touchFeedback(15);
+   const url=URL.createObjectURL(await png),link=document.createElement('a');
    link.download=filename;link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1200);
-   touchFeedback(15,origin);
  }catch(err){report(err.message);}
+ finally{downloadPng.textContent='下載 PNG';downloadPng.removeAttribute('aria-busy');}
 };
 
 
